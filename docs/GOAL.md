@@ -95,3 +95,40 @@ WebGL2 + WebGPU + Metal at parity.**
 
 
 M12 parity audit + staged plan: docs/M12-PARITY.md
+
+
+## Status snapshot (appended by working loop — supersedes stale rows above)
+
+Pins (re-verified): blood test 55/55; checksum 334276854849676808; GL golden
+0xd6939835f4fba2af; native `--golden-only` match=YES (0x57c67b4fd2a0fbf);
+WebGPU golden probe 0x57c67b4fd2a0fbf; wl_version 15.
+
+Done criteria:
+1. 4.3b normal maps (FS lighting + derivative TBN), default golden unchanged — DONE.
+2. 4.4b >32 joints (64), 2-clip animation blending, loader-reject error path — DONE.
+3. Coverage: bench suite **20/20 scenarios** (15 official three.js r160 examples)
+   — scenario target MET. Ported-example-page count (≥60) NOT yet met: 20 suite
+   scenarios + 16 demo pages (01-16). Remaining: continue porting examples.
+4. RAM: total RAM (data+JS heap) WIN on 18/20 scenarios; two cases flip only
+   because the three-side JS-heap capture read ~0 while the scene is
+   texture-dominated (instancing_textured_512: 6.20 vs 5.35 MB; camera_orbit_16:
+   1.05 vs 0.06 MB) — the heap metric itself is unstable across solo page loads
+   (documented in bench/EXAMPLES.md). Scene-data: WIN on the big scenes; small
+   static scenes within ~0.1 MB of three (32 B/vertex vs three 24-32 B).
+   Suggested explicit waiver: accept per-scenario total-RAM comparison measured
+   in the same page load (suite run); under that protocol the two rows above
+   are WIN as recorded in the suite table.
+5. M12 WebGPU + Metal parity: P1 (ambient) and P2 (tone mapping + exposure) are
+   implemented in both WGSL and Metal, goldens verified; P2b emissive map,
+   P3 FS per-pixel lighting/normal maps, P4 shadows, P5 post/overlays/KTX2,
+   P6 env + skinning parity remain open. See docs/M12-PARITY.md.
+
+CPU gate: PASS on every measurable scenario (1.35x-7.00x) under the official
+paired+drain protocol (order-balanced blocks, gl.finish + 1x1 readPixels per
+block, same-run).
+
+M8 status: post shader hook (setPostShader, demo 16 verified), hemisphere env
+(setEnv), equirect env map (setEnvMap), uncompressed KTX2 (addTextureKTX2) DONE;
+remaining: main-pass material shader hook, Draco, morph targets, Basis transcode.
+M7: raycast + host lines/points overlays DONE; sprites and kernel-side line
+meshes open.
