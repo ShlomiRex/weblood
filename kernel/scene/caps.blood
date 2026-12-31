@@ -7,12 +7,13 @@ namespace wl.scene
 
 // ── state region ────────────────────────────────────────────────────────────
 pub const STATE_HDR: u64 = 32
-pub const ENT_CAP: u64 = 4096
+pub const ENT_CAP: u64 = 16384
 pub const ENT_STRIDE: u64 = 20
 pub const ENT_DATA: u64 = 32
 pub const ENT_FLAGS: u64 = ENT_DATA + ENT_CAP * ENT_STRIDE   // 163872
-pub const VIS_BASE: u64 = ENT_FLAGS + ENT_CAP                // 172064
-pub const DENSE_SLOTS: u64 = VIS_BASE + ENT_CAP              // 180256  active slot ids
+pub const VIS_BASE: u64 = ENT_FLAGS + ENT_CAP                // visible slot ids
+pub const VIS_MESH_BASE: u64 = VIS_BASE + ENT_CAP            // visible mesh ids (parallel array; avoids f32 packing overflow)
+pub const DENSE_SLOTS: u64 = VIS_MESH_BASE + ENT_CAP         // active slot ids
 pub const DENSE_POS: u64 = DENSE_SLOTS + ENT_CAP             // 188448  slot -> dense index
 pub const STATIC_BASE: u64 = DENSE_POS + ENT_CAP             // 196640
 /// Per-slot static GPU data, 12 floats = 3 RGBA texels (quat4, scale3+pad, tint3+pad)
@@ -82,7 +83,7 @@ pub const D_INST: u64 = D_CMDS + MAX_CMD * CMD_STRIDE        // 32784 (v17)
 /// Compact instance record: x, y, z, slot (static pose/scale/tint live in the
 /// static region, fetched on the GPU by slot).
 pub const INST_STRIDE: u64 = 4
-pub const MAX_INST: u64 = 4096
+pub const MAX_INST: u64 = 16384
 pub const DRAWLIST_FLOATS: u64 = D_INST + MAX_INST * INST_STRIDE   // 49168 (v17)
 
 // ── view region (16 in + 16 vp + 44 lights out = 76, padded to 96) ──────────

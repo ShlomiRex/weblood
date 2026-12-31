@@ -13,8 +13,8 @@ import { AnimationMixer, createTween } from './wl_anim.js';
 import { Raycaster } from './wl_pick.js?v=2';
 import { OrbitControls, TrackballControls, PointerLockControls } from './wl_controls.js?v=1';
 export const ABI = {
-  VERSION: 15,
-  STATE_FLOATS: 149280, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 49168,
+  VERSION: 19,
+  STATE_FLOATS: 608032, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 98320,
   GEO_FLOATS: 8388608, MAX_GEO_FLOATS: 8388608, DEFAULT_GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
@@ -22,14 +22,14 @@ export const ABI = {
   H_ACTIVE: 11, H_VISIBLE: 12, H_PLAYER_H: 13,
   H_DENSE_N: 17, H_DIRTY_MIN: 18, H_DIRTY_MAX: 19, H_EV_COUNT: 20, H_ANIM_T: 21, H_ANIM_W: 26,
   H_SCENE_GEN: 22, H_DLIST_GEN: 23, H_DLIST_VIEWH: 24, H_DLIST_FRESH: 25,
-  PALETTE_BASE: 147744, MAX_BONES: 64,
-  EVENTS_BASE: 147488, EV_MAX: 64, EV_STRIDE: 4,
-  STATIC_BASE: 98336, STATIC_STRIDE: 12, ENT_CAP: 4096, ENT_FLAGS: 81952,
+  PALETTE_BASE: 606496, MAX_BONES: 64,
+  EVENTS_BASE: 606240, EV_MAX: 64, EV_STRIDE: 4,
+  STATIC_BASE: 409632, STATIC_STRIDE: 12, ENT_CAP: 16384, ENT_FLAGS: 327712,
   ENT_DATA: 32, ENT_STRIDE: 20, E_QUAT_X: 3, E_SCALE_X: 7, E_MESH: 10,
   G_ANIM_BASE: 3, G_ANIM_DUR: 4, G_SKIN_JOINTS: 5, G_NODE_COUNT: 6, G_TRACK_COUNT: 7,
   // draw-list
   D_CMD_COUNT: 0, D_INST_COUNT: 1, D_CMDS: 16, CMD_STRIDE: 8, D_INST: 32784, INST_STRIDE: 4,
-  MAX_INST_FLOATS: 4096 * 4,
+  MAX_INST_FLOATS: 16384 * 4,
   // view (input part) + output blocks
   V_EYE: 0, V_TARGET: 3, V_UP: 6, V_FOV: 9, V_ASPECT: 10, V_NEAR: 11, V_FAR: 12,
   V_TIME: 13, V_FRAME: 14, V_VP: 16, V_LIGHTS: 32, LIGHTS_FLOATS: 44,
@@ -2900,6 +2900,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         else if (v.length === 4) gl.uniform4fv(l, v);
         else if (v.length === 16) gl.uniformMatrix4fv(l, false, v);
         else if (v.length === 9) gl.uniformMatrix3fv(l, false, v);
+        else if (v && typeof v === 'object' && v.texSlot !== undefined) { this._bindU(v.unit | 0, this.textures[v.texSlot] || white); gl.uniform1i(l, v.unit | 0); }
       }
     } else {
       gl.uniform4f(this.uMatA, mat.r, mat.g, mat.b, mat.specPow);

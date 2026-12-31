@@ -82,3 +82,12 @@ Heap med 12.7 vs 81.5 MB. Limits: entity cap 4096, 4 point lights, grow-only are
 ## Campaign T2 probes (2026-12-31, R=1)
 tex upload 512² 1 MiB: med 0.2 vs 0.3 ms (mean 0.88 vs 0.28); pick 1000: med 0.1 vs 0.1 ms (p95 0.8 vs 0.2);
 4096 rotating meshes: 0.2 ms / 3 calls vs 1.7 ms / 1543 calls (8.5x CPU, 514x fewer calls). Raw: bench/results/2026-12-31-t2-probes-*.json
+
+
+## Optimization campaign — ENT_CAP 4096 -> 16384 (ABI 19, 2027-01-01)
+Kernel ENT_CAP and drawlist MAX_INST raised 4x to 16384; visible-list packing replaced by parallel slot/mesh scratch
+arrays (VIS_MESH_BASE) because slot*4096 exceeded f32 exact integers at slot > 4096. Static per-slot GPU texture is
+3 x 16384 RGBA32F (fits the 16384 max texture dimension). State region 149280 -> 608032 floats, drawlist 49168 -> 98320.
+Host ABI (wl.js), native/main.m, bench/hash.mjs, bench/replay-check.mjs and packages/core updated; wl_version 19.
+Sim checksum re-pinned (state layout changed): wasm 2490059443981788680 (0x228e77df14242608). Pins 55/55, GL golden
+0xd6939835f4fba2af unchanged, native golden 0x92cd3d0bb5ac71bd match=YES. Kernel 62564 B.

@@ -166,3 +166,11 @@ Raised flat-table caps so a real three.js game (hundreds/thousands of per-object
 - Kernel drawlist bucket arrays sized 4096 (= `wl.scene.MAX_MESH`, kept in sync by a literal),
   `native/main.m` constants updated, `./scripts/check-pins.sh` 55/55 tests, checksum pin unchanged,
   native golden = web pin `match=YES`, GL golden `0xd6939835f4fba2af` unchanged.
+
+
+## ABI v19 (2027-01-01) — capacity raise
+ENT_CAP 4096 -> 16384, MAX_INST 4096 -> 16384, new VIS_MESH_BASE region (parallel visible mesh-id array; slot and mesh are no
+longer bit-packed into one f32). ENT_FLAGS 327712, VIS_BASE 344096, VIS_MESH_BASE 360480, DENSE_SLOTS 376864, DENSE_POS 393248,
+STATIC_BASE 409632, EVENTS_BASE 606240, PALETTE_BASE 606496, STATE_FLOATS 608032, DRAWLIST_FLOATS 98320, MAX_INST_FLOATS 65536.
+Static GPU texture: 3 x ENT_CAP RGBA32F (height 16384 = GL max texture size on the target GPU).
+Sim state checksum pin changed (layout): 2490059443981788680 / 0x228e77df14242608 (bench/sums.tsv). Goldens unchanged.

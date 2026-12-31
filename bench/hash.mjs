@@ -11,7 +11,7 @@ const e = instance.exports;
 if (e.__wasm_call_ctors) e.__wasm_call_ctors();
 
 // Mirrors kernel/scene/caps.blood (ABI v1).
-const STATE_FLOATS = 149280, INPUT_FLOATS = 16, GEO_FLOATS = 2097152, STEP = 0.016666668;
+const STATE_FLOATS = 608032, INPUT_FLOATS = 16, GEO_FLOATS = 2097152, STEP = 0.016666668;
 
 const sp = e.blood_alloc(STATE_FLOATS * 4, 16) >>> 0;
 const ip = e.blood_alloc(INPUT_FLOATS * 4, 16) >>> 0;
