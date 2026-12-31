@@ -137,6 +137,25 @@ export class Weblood {
     const jn = Math.max(jb.length, 4), bn = Math.max(bb.length, 4);
     const jp = this.e.blood_alloc(jn, 16) >>> 0, bp = this.e.blood_alloc(bn, 16) >>> 0;
     if (!jp || !bp) throw new Error('blood_alloc failed (gltf buffers)');
+    // one-shot sizing: estimate the geometry region this document needs from the
+    // glTF counts and grow directly (avoids doubling through copy steps)
+    try {
+      const doc = JSON.parse(new TextDecoder().decode(jb));
+      const accs = doc.accessors || [];
+      let floats = 0;
+      for (const m of (doc.meshes || [])) for (const p of (m.primitives || [])) {
+        const pa = accs[(p.attributes || {}).POSITION];
+        floats += (pa ? pa.count | 0 : 0) * 16;
+        if (p.indices != null && accs[p.indices]) floats += accs[p.indices].count | 0;
+      }
+      const dataEnd = (this.geo[2] | 0) + 4096 + floats;
+      if (dataEnd > this.geoCap) {
+        let cap = this.geoCap;
+        while (cap < dataEnd) cap *= 2;
+        this._growGeo(Math.min(cap, ABI.MAX_GEO_FLOATS));
+        this._invalidateDlist();
+      }
+    } catch (e) { /* not plain JSON (or malformed): fall back to growth loop */ }
     let total = 0;
     const before = this.meshCount | 0;
     for (let attempt = 0; attempt < 8 && !total; attempt++) {
@@ -503,6 +522,31 @@ export class Weblood {
     this.gl.viewport(0, 0, saveW, saveH);
     this.view[ABI.V_ASPECT] = saveW / saveH;
     return '0x' + h.toString(16);
+  }
+
+  /** Release GL objects + wasm regions held by this engine (for hosts that
+   *  create a fresh Weblood per scene on a shared context). */
+  dispose() {
+    const gl = this.gl;
+    if (gl && !this.contextLost) {
+      try {
+        for (const c of (this._cmdVaos || [])) gl.deleteVertexArray(c.vao);
+        for (const m of (this.meshes || [])) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.vbo); gl.deleteBuffer(m.ebo); }
+        if (this.ibo) gl.deleteBuffer(this.ibo);
+        if (this.tex) gl.deleteTexture(this.tex);
+        for (const t of (this.textures || [])) gl.deleteTexture(t);
+        if (this.prog) gl.deleteProgram(this.prog);
+      } catch (e) { /* context gone */ }
+    }
+    this._cmdVaos = []; this.meshes = []; this.textures = [];
+    try {
+      this.e.blood_free(this.sp, ABI.STATE_FLOATS * 4);
+      this.e.blood_free(this.ip, ABI.INPUT_FLOATS * 4);
+      this.e.blood_free(this.vp, ABI.VIEW_FLOATS * 4);
+      this.e.blood_free(this.dp, ABI.DRAWLIST_FLOATS * 4);
+      this.e.blood_free(this.gp, this.geoCap * 4);
+    } catch (e) { /* never allocated */ }
+    this.disposed = true;
   }
 
   initGL(canvas) {

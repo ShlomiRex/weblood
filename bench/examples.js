@@ -26,6 +26,7 @@ import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const GH = 'https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/models/';
+const GT = 'https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/textures/';
 const SUZANNE_JSON = GH + 'json/suzanne_buffergeometry.json';
 const HELMET_GLTF = GH + 'gltf/DamagedHelmet/glTF/DamagedHelmet.gltf';
 const HELMET_BIN = GH + 'gltf/DamagedHelmet/glTF/DamagedHelmet.bin';
@@ -38,36 +39,46 @@ const threeCanvas = document.createElement('canvas');
 // ── helpers ─────────────────────────────────────────────────────────────────
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-/** Encode a three BufferGeometry as minimal glTF 2.0 (json bytes + bin bytes). */
-function encodeGltf(position, normal, uv, index) {
-  const parts = []; let off = 0; const bvs = [], accs = [], attrs = {};
-  const push = (arr, type, comp, count, name) => {
+/** Encode one or more three BufferGeometries as a minimal glTF 2.0 document. */
+function encodeGltfMany(geoms) {
+  const parts = []; let off = 0; const bvs = [], accs = [], meshes = [];
+  const push = (arr, type, comp, count) => {
     const b = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
     bvs.push({ buffer: 0, byteOffset: off, byteLength: b.byteLength });
     accs.push({ bufferView: bvs.length - 1, componentType: comp, count, type });
     parts.push(b); off += b.byteLength;
-    if (name) attrs[name] = accs.length - 1;
     return accs.length - 1;
   };
-  push(position instanceof Float32Array ? position : Float32Array.from(position), 'VEC3', 5126, position.length / 3, 'POSITION');
-  if (normal) push(normal, 'VEC3', 5126, normal.length / 3, 'NORMAL');
-  if (uv) push(uv, 'VEC2', 5126, uv.length / 2, 'TEXCOORD_0');
-  const idxAcc = push(index instanceof Uint16Array ? index : (index instanceof Uint32Array ? new Uint16Array(index) : Uint16Array.from(index)), 'SCALAR', 5123, index.length);
+  for (const g of geoms) {
+    let pos = g.position, nrm = g.normal, uv = g.uv, idx = g.index;
+    if (!(pos instanceof Float32Array)) pos = Float32Array.from(pos);
+    const attrs = { POSITION: push(pos, 'VEC3', 5126, pos.length / 3) };
+    if (nrm) attrs.NORMAL = push(nrm instanceof Float32Array ? nrm : Float32Array.from(nrm), 'VEC3', 5126, nrm.length / 3);
+    if (uv) attrs.TEXCOORD_0 = push(uv instanceof Float32Array ? uv : Float32Array.from(uv), 'VEC2', 5126, uv.length / 2);
+    if (!idx) { idx = new Uint16Array(pos.length / 3); for (let i = 0; i < idx.length; i++) idx[i] = i; }
+    if (!(idx instanceof Uint16Array)) idx = new Uint16Array(idx);
+    attrs_indices_push: {
+      meshes.push({ primitives: [{ attributes: attrs, indices: push(idx, 'SCALAR', 5123, idx.length), material: 0 }] });
+    }
+  }
   const bin = new Uint8Array(off); let p = 0;
   for (const part of parts) { bin.set(part, p); p += part.byteLength; }
   const doc = {
     asset: { version: '2.0' }, buffers: [{ byteLength: off }], bufferViews: bvs, accessors: accs,
     materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.8, 0.8, 0.85, 1], roughnessFactor: 0.6 } }],
-    meshes: [{ primitives: [{ attributes: attrs, indices: idxAcc, material: 0 }] }],
+    meshes,
   };
-  return { json: new TextEncoder().encode(JSON.stringify(doc)), bin };
+  return { json: new TextEncoder().encode(JSON.stringify(doc)), bin, count: meshes.length };
+}
+function encodeGltf(position, normal, uv, index) {
+  return encodeGltfMany([{ position, normal, uv, index }]);
 }
 
 /** Upload a generated glTF to the kernel; returns the new weblood mesh id. */
 async function bloodLoadGeometry(g) {
-  const total = await engine.loadGltfData(g.json, g.bin, null);
-  if (!total) throw new Error('weblood gltf load failed');
-  return total - 1;
+  const before = engine.meshCount | 0;
+  await engine.loadGltfData(g.json, g.bin, null);
+  return before;                     // first new mesh id
 }
 
 /** Reset the kernel state (clears all entities) and park the tunnel player
@@ -120,16 +131,20 @@ function threeBytes(scene) {
   return bytes;
 }
 
+let activeThreeCanvas = threeCanvas;
 function makeThree(camera) {
-  const renderer = new THREE.WebGLRenderer({ canvas: threeCanvas, antialias: false });
+  // fresh canvas per renderer: each example gets its own WebGL context
+  const canvas = document.createElement('canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
   renderer.setPixelRatio(1);
   renderer.setSize(W, H, false);
+  activeThreeCanvas = canvas;
   return { renderer, scene: new THREE.Scene(), camera };
 }
 function mount(which) {
   const stage = document.getElementById('stage');
   stage.innerHTML = '';
-  stage.appendChild(which === 'blood' ? bloodCanvas : threeCanvas);
+  stage.appendChild(which === 'blood' ? engine.canvas : activeThreeCanvas);
 }
 
 // ── assets loaded once ──────────────────────────────────────────────────────
@@ -138,18 +153,27 @@ let suzMeshId = -1;           // weblood mesh id for suzanne
 let helmetThree = null;       // { scene, camera, renderer }
 let helmetBloodMeshId = -1;
 
+/** Fresh engine (own canvas/GL context/wasm instance) per scenario so RAM
+ *  numbers reflect the scene, not everything loaded earlier in the run. */
+async function newEngine() {
+  if (engine && !engine.disposed) engine.dispose();
+  // one shared canvas / GL context; each engine rebuilds its own GL state
+  const e = await Weblood.load(bloodCanvas, { wasmUrl: '../host/web/wl.wasm' });
+  e.resize(W, H, 1);
+  engine = e;
+  return e;
+}
+let suzanneJson = null, helmetBufs = null, terrainData = null;
+async function ensureSuzanne() {
+  if (!suzanne) {
+    const doc = suzanneJson || (suzanneJson = await (await fetch(SUZANNE_JSON)).json());
+    const d = doc.data;
+    suzanne = { position: Float32Array.from(d.attributes.position.array), index: Uint16Array.from(d.index.array) };
+  }
+  return suzanne;
+}
 async function init() {
-  engine = await Weblood.load(bloodCanvas, { wasmUrl: '../host/web/wl.wasm' });
-  engine.resize(W, H, 1);
-  // Suzanne geometry: official BufferGeometryLoader JSON
-  const doc = await (await fetch(SUZANNE_JSON)).json();
-  const d = doc.data;
-  suzanne = { position: Float32Array.from(d.attributes.position.array), index: Uint16Array.from(d.index.array) };
-  suzMeshId = await bloodLoadGeometry(encodeGltf(suzanne.position, null, null, suzanne.index));
-  // DamagedHelmet (webgl_loader_gltf)
-  engine.input[ABI.I_KEYS] = 0;
-  await setupHelmet();
-  await setupTerrain();
+  // nothing heavy at init: assets load per scenario into fresh engines
 }
 
 // ═══ 1. webgl_instancing_performance ════════════════════════════════════════
@@ -168,6 +192,9 @@ function randomizeMatrix(rng) {
 }
 let ipBloodIds = [];
 async function setupInstPerf(count) {
+  await newEngine();
+  await ensureSuzanne();
+  suzMeshId = await bloodLoadGeometry(encodeGltf(suzanne.position, null, null, suzanne.index));
   const rng = mulberry32(1337);
   const rand = randomizeMatrix(rng);
   // three.js side
@@ -210,6 +237,9 @@ async function setupInstPerf(count) {
 // root rotation.x/y from time; camera fov 60 at (amount*.9)^3 diagonal.
 let dynBlood = null;
 async function setupInstDyn(amount) {
+  await newEngine();
+  await ensureSuzanne();
+  suzMeshId = await bloodLoadGeometry(encodeGltf(suzanne.position, null, null, suzanne.index));
   const count = amount ** 3;
   const offset = (amount - 1) / 2;
   // three.js side
@@ -293,13 +323,13 @@ async function setupHelmet() {
   const gltf = await new Promise((res, rej) => new GLTFLoader().load(HELMET_GLTF, res, undefined, rej));
   t.scene.add(gltf.scene);
   helmetThree = t;
-  // weblood side: same glTF through the kernel loader (textures decoded)
-  const total = await engine.loadGltf(HELMET_GLTF, HELMET_BIN);
-  if (!total) throw new Error('weblood helmet load failed');
-  helmetBloodMeshId = total - 1;
 }
 async function setupHelmetScene() {
-  bloodClear();
+  if (!helmetThree) await setupHelmet();
+  await newEngine();
+  const total = await engine.loadGltf(HELMET_GLTF, HELMET_BIN);
+  if (!total || total <= 3) throw new Error('weblood helmet load failed');
+  helmetBloodMeshId = total - 1;
   engine.spawn(helmetBloodMeshId, 0, 0, 0, 1);
   engine.setCamera([-1.8, 0.6, 2.7], [0, 0, -0.2], [0, 1, 0], 45 * Math.PI / 180, 0.25, 20);
   return {
@@ -381,14 +411,18 @@ async function setupTerrain() {
   const pos = geometry.attributes.position.array;
   const uv = geometry.attributes.uv.array;
   const idx16 = new Uint16Array(geometry.index.array);      // max index 65535, fits u16
-  terrainBloodMeshId = await bloodLoadGeometry(encodeGltf(pos, null, uv, idx16));
-  const matId = engine.geo[ABI.G_MESH_TBL + terrainBloodMeshId * ABI.MESH_HDR + ABI.MESH_MAT] | 0;
-  const slot = await engine.addTexture(canvasScaled.toDataURL('image/png'));
-  engine.setMaterialTex(matId, slot);
+  terrainData = { pos, uv, idx16, texUrl: (terrainTexUrl = canvasScaled.toDataURL('image/png')) };
 }
+let terrainTexUrl = null;
 async function setupTerrainScene() {
-  bloodClear();
-  engine.spawn(terrainBloodMeshId, 0, 0, 0, 1);
+  if (!terrainData) await setupTerrain();
+  await newEngine();
+  const g = encodeGltf(terrainData.pos, null, terrainData.uv, terrainData.idx16);
+  const firstId = await bloodLoadGeometry(g);
+  const matId = engine.geo[ABI.G_MESH_TBL + firstId * ABI.MESH_HDR + ABI.MESH_MAT] | 0;
+  const slot = await engine.addTexture(terrainTexUrl);
+  engine.setMaterialTex(matId, slot);
+  engine.spawn(firstId, 0, 0, 0, 1);
   engine.setCamera([100, 800, -800], [-100, 810, -800], [0, 1, 0], 60 * Math.PI / 180, 1, 10000);
   return {
     threeFrame: () => terrainThree.renderer.render(terrainThree.scene, terrainThree.camera),
@@ -398,17 +432,175 @@ async function setupTerrainScene() {
   };
 }
 
+
+// ═══ 5. webgl_geometries ════════════════════════════════════════════════════
+// Official: 12 primitives (Sphere, Icosahedron, Octahedron, Tetrahedron,
+// Plane, Box, Circle, Ring, Cylinder, Lathe, Torus, TorusKnot) sharing one
+// textured MeshPhongMaterial; camera orbits (cos/sin * 800, y 400), every mesh
+// rotates on x/y from the timer each frame.
+let geometriesData = null;
+async function setupGeometries() {
+  const UVTEX = GT + 'uv_grid_opengl.jpg';
+  if (!geometriesData) {
+    const cam = new THREE.PerspectiveCamera(45, W / H, 1, 2000);
+    cam.position.y = 400;
+    const t = makeThree(cam);
+    t.scene.add(new THREE.AmbientLight(0xcccccc, 1.5));
+    const pl = new THREE.PointLight(0xffffff, 2.5, 0, 0); cam.add(pl); t.scene.add(cam);
+    const map = await new THREE.TextureLoader().loadAsync(UVTEX);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 16; map.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.MeshPhongMaterial({ map, side: THREE.DoubleSide });
+    const lathePts = [];
+    for (let i = 0; i < 50; i++) lathePts.push(new THREE.Vector2(Math.sin(i * 0.2) * Math.sin(i * 0.1) * 15 + 50, (i - 5) * 2));
+    const defs = [
+      [new THREE.SphereGeometry(75, 20, 10), [-300, 0, 200]],
+      [new THREE.IcosahedronGeometry(75, 1), [-100, 0, 200]],
+      [new THREE.OctahedronGeometry(75, 2), [100, 0, 200]],
+      [new THREE.TetrahedronGeometry(75, 0), [300, 0, 200]],
+      [new THREE.PlaneGeometry(100, 100, 4, 4), [-300, 0, 0]],
+      [new THREE.BoxGeometry(100, 100, 100, 4, 4, 4), [-100, 0, 0]],
+      [new THREE.CircleGeometry(50, 20, 0, Math.PI * 2), [100, 0, 0]],
+      [new THREE.RingGeometry(10, 50, 20, 5, 0, Math.PI * 2), [300, 0, 0]],
+      [new THREE.CylinderGeometry(25, 75, 100, 40, 5), [-300, 0, -200]],
+      [new THREE.LatheGeometry(lathePts, 20), [-100, 0, -200]],
+      [new THREE.TorusGeometry(50, 20, 20, 20), [100, 0, -200]],
+      [new THREE.TorusKnotGeometry(50, 10, 50, 20), [300, 0, -200]],
+    ];
+    for (const [geo, pos] of defs) { const m = new THREE.Mesh(geo, material); m.position.set(pos[0], pos[1], pos[2]); t.scene.add(m); }
+    geometriesData = { t, geoms: defs.map(d => d[0]), positions: defs.map(d => d[1]), UVTEX };
+  }
+  await newEngine();
+  const g = encodeGltfMany(geometriesData.geoms.map(geo => ({
+    position: geo.attributes.position.array,
+    normal: geo.attributes.normal ? geo.attributes.normal.array : null,
+    uv: geo.attributes.uv ? geo.attributes.uv.array : null,
+    index: geo.index ? geo.index.array : null,
+  })));
+  const firstId = await bloodLoadGeometry(g);
+  const ids = [];
+  for (let i = 0; i < geometriesData.positions.length; i++) {
+    const p = geometriesData.positions[i];
+    ids.push(engine.spawn(firstId + i, p[0], p[1], p[2], 1));
+  }
+  const matId = engine.geo[ABI.G_MESH_TBL + firstId * ABI.MESH_HDR + ABI.MESH_MAT] | 0;
+  const slot = await engine.addTexture(geometriesData.UVTEX);
+  engine.setMaterialTex(matId, slot);
+  const t3 = geometriesData.t;
+  let time = 0;
+  const look = new THREE.Vector3(0, 0, 0);
+  const setBloodCam = (tm) => engine.setCamera([Math.cos(tm) * 800, 400, Math.sin(tm) * 800], [0, 0, 0], [0, 1, 0], 45 * Math.PI / 180, 1, 2000);
+  setBloodCam(0);
+  function threeFrame() {
+    time += 1 / 60;
+    const timer = time * 0.0001 * 60;   // Date.now() * 0.0001 advances 0.1 per second → 1/600 per frame
+    t3.camera.position.x = Math.cos(timer) * 800;
+    t3.camera.position.z = Math.sin(timer) * 800;
+    t3.camera.lookAt(look);
+    t3.scene.traverse(o => { if (o.isMesh === true) { o.rotation.x = timer * 5; o.rotation.y = timer * 2.5; } });
+    t3.renderer.render(t3.scene, t3.camera);
+  }
+  function bloodFrame() {
+    time += 1 / 60;
+    const timer = time * 0.0001 * 60;
+    setBloodCam(timer);
+    const hx = (timer * 5) / 2, hy = (timer * 2.5) / 2;
+    const cx = Math.cos(hx), sx = Math.sin(hx), cy = Math.cos(hy), sy = Math.sin(hy);
+    for (let i = 0; i < ids.length; i++) engine.setQuat(ids[i], sx * cy, cx * sy, sx * sy, cx * cy);
+    engine.render();
+  }
+  return {
+    threeFrame, bloodFrame,
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene) }),
+  };
+}
+
+// ═══ 6. webgl_geometry_extrude_shapes ═══════════════════════════════════════
+// Official: three ExtrudeGeometry shapes (closed-spline triangle tube, orange
+// zig-zag tube along a random spline, bevelled small extrusion); camera fixed
+// at (0, 0, 500) fov 45; per-frame = renderer.render.
+let extrudeData = null;
+async function setupExtrude() {
+  if (!extrudeData) {
+    const cam = new THREE.PerspectiveCamera(45, W / H, 1, 1000);
+    cam.position.set(0, 0, 500);
+    const t = makeThree(cam);
+    t.scene.background = new THREE.Color(0x222222);
+    t.scene.add(new THREE.AmbientLight(0x666666));
+    const light = new THREE.PointLight(0xffffff, 3, 0, 0); light.position.copy(cam.position); t.scene.add(light);
+    const closedSpline = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-60, -100, 60), new THREE.Vector3(-60, 20, 60), new THREE.Vector3(-60, 120, 60),
+      new THREE.Vector3(60, 20, -60), new THREE.Vector3(60, -100, -60),
+    ]);
+    closedSpline.curveType = 'catmullrom'; closedSpline.closed = true;
+    const extrudeSettings1 = { steps: 100, bevelEnabled: false, extrudePath: closedSpline };
+    const pts1 = [], count = 3;
+    for (let i = 0; i < count; i++) { const l = 20; const a = 2 * i / count * Math.PI; pts1.push(new THREE.Vector2(Math.cos(a) * l, Math.sin(a) * l)); }
+    const shape1 = new THREE.Shape(pts1);
+    const geometry1 = new THREE.ExtrudeGeometry(shape1, extrudeSettings1);
+    const material1 = new THREE.MeshLambertMaterial({ color: 0xb00000, wireframe: false });
+    t.scene.add(new THREE.Mesh(geometry1, material1));
+    const randomPoints = [];
+    for (let i = 0; i < 10; i++) randomPoints.push(new THREE.Vector3((i - 4.5) * 50, THREE.MathUtils.randFloat(-50, 50), THREE.MathUtils.randFloat(-50, 50)));
+    const randomSpline = new THREE.CatmullRomCurve3(randomPoints);
+    const extrudeSettings2 = { steps: 200, bevelEnabled: false, extrudePath: randomSpline };
+    const pts2 = [], numPts = 5;
+    for (let i = 0; i < numPts * 2; i++) { const l = i % 2 == 1 ? 10 : 20; const a = i / numPts * Math.PI; pts2.push(new THREE.Vector2(Math.cos(a) * l, Math.sin(a) * l)); }
+    const shape2 = new THREE.Shape(pts2);
+    const geometry2 = new THREE.ExtrudeGeometry(shape2, extrudeSettings2);
+    const material2 = new THREE.MeshLambertMaterial({ color: 0xff8000, wireframe: false });
+    t.scene.add(new THREE.Mesh(geometry2, material2));
+    const extrudeSettings3 = { depth: 20, steps: 1, bevelEnabled: true, bevelThickness: 2, bevelSize: 4, bevelSegments: 1 };
+    const geometry3 = new THREE.ExtrudeGeometry(shape2, extrudeSettings3);
+    const mesh3 = new THREE.Mesh(geometry3, [material1, material2]);
+    mesh3.position.set(50, 100, 50);
+    t.scene.add(mesh3);
+    extrudeData = { t, geoms: [geometry1, geometry2, geometry3], positions: [[0, 0, 0], [0, 0, 0], [50, 100, 50]] };
+  }
+  await newEngine();
+  const g = encodeGltfMany(extrudeData.geoms.map(geo => ({
+    position: geo.attributes.position.array,
+    normal: geo.attributes.normal ? geo.attributes.normal.array : null,
+    uv: geo.attributes.uv ? geo.attributes.uv.array : null,
+    index: geo.index ? geo.index.array : null,
+  })));
+  const firstId = await bloodLoadGeometry(g);
+  for (let i = 0; i < extrudeData.positions.length; i++) {
+    const p = extrudeData.positions[i];
+    engine.spawn(firstId + i, p[0], p[1], p[2], 1);
+  }
+  engine.setCamera([0, 0, 500], [0, 0, 0], [0, 1, 0], 45 * Math.PI / 180, 1, 1000);
+  const t3 = extrudeData.t;
+  return {
+    threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
+    bloodFrame: () => { engine.render(); },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene) }),
+  };
+}
+
 // ── scenario table + runner ─────────────────────────────────────────────────
 const scenarios = [
   { id: 'instancing_performance_1000', group: 'instperf', label: 'webgl_instancing_performance — 1 000 instances (static)', setup: () => setupInstPerf(1000) },
   { id: 'instancing_performance_4000', group: 'instperf', label: 'webgl_instancing_performance — 4 000 instances (static)', setup: () => setupInstPerf(4000) },
   { id: 'instancing_dynamic_1000',     group: 'instdyn',  label: 'webgl_instancing_dynamic — 1 000 instances (JS matrix update / frame)', setup: () => setupInstDyn(10) },
+  { id: 'instancing_dynamic_3375',     group: 'instdyn',  label: 'webgl_instancing_dynamic — 3 375 instances (JS matrix update / frame)', setup: () => setupInstDyn(15) },
   { id: 'loader_gltf_helmet',          group: 'gltf',     label: 'webgl_loader_gltf — DamagedHelmet (render only)', setup: () => setupHelmetScene() },
   { id: 'geometry_terrain_256',        group: 'terrain',  label: 'webgl_geometry_terrain — 256×256 terrain (render only)', setup: () => setupTerrainScene() },
+  { id: 'geometries_12',               group: 'geoms',    label: 'webgl_geometries — 12 primitives, orbit camera + per-mesh rotation', setup: () => setupGeometries() },
+  { id: 'geometry_extrude_shapes',     group: 'extrude',  label: 'webgl_geometry_extrude_shapes — 3 extruded shapes (render only)', setup: () => setupExtrude() },
 ];
 
 async function runScenario(s) {
   status(`running ${s.id}…`);
+  try {
+    await runScenarioInner(s);
+  } catch (e) {
+    status('error in ' + s.id + ': ' + (e && e.message || e));
+    window.__exErr = String(e && e.stack || e);
+  }
+}
+async function runScenarioInner(s) {
   const frames = await s.setup();
   mount('blood');
   await tick();
@@ -421,12 +613,12 @@ async function runScenario(s) {
   results.push({ id: s.id, group: s.group, label: s.label, bloodMs, threeMs, ratio, info: frames.info ? frames.info() : null, mem: frames.mem ? frames.mem() : null });
   render();
 }
-async function runAll() { for (const s of scenarios) await runScenario(s); status('done'); }
+async function runAll() { window.__exErr = null; for (const s of scenarios) await runScenario(s); if (!window.__exErr) status('done'); }
 
 // ── UI ──────────────────────────────────────────────────────────────────────
 function status(t) { document.getElementById('status').textContent = t; }
 function render() {
-  const order = { instperf: 0, instdyn: 1, gltf: 2, terrain: 3 };
+  const order = { instperf: 0, instdyn: 1, gltf: 2, terrain: 3, geoms: 4, extrude: 5 };
   const sorted = [...results].sort((a, b) => (order[a.group] - order[b.group]) || a.id.localeCompare(b.id));
   let html = '<tr><th class="l">scenario (official three.js example)</th><th>weblood ms</th><th>three.js ms</th><th>speedup</th><th>weblood RAM</th><th>three.js data</th></tr>';
   for (const r of sorted) {
@@ -452,6 +644,8 @@ document.getElementById('run-instperf').onclick = () => (async () => { for (cons
 document.getElementById('run-instdyn').onclick = () => (async () => { for (const s of scenarios.filter(x => x.group === 'instdyn')) await runScenario(s); status('done'); })();
 document.getElementById('run-gltf').onclick = () => runScenario(scenarios.find(s => s.group === 'gltf'));
 document.getElementById('run-terrain').onclick = () => runScenario(scenarios.find(s => s.group === 'terrain'));
+document.getElementById('run-geoms').onclick = () => runScenario(scenarios.find(s => s.group === 'geoms'));
+document.getElementById('run-extrude').onclick = () => runScenario(scenarios.find(s => s.group === 'extrude'));
 
 init().then(() => { status('ready — run all scenarios'); window.__exEngine = engine; window.__exReady = true; })
   .catch(e => { status('init error: ' + (e && e.stack || e)); window.__exErr = String(e && e.stack || e); });

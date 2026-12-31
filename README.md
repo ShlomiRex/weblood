@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: ABI v9.1 — official three.js example benchmarks PASS (weblood faster on all 5)** — drawlist cache + host cached-replay path + per-command VAOs + conditional bone upload + adaptive geo region (1 MiB default); suite: instancing_performance 5.00×/4.33×, instancing_dynamic 2.05×, loader_gltf 4.20×, geometry_terrain 4.67× (bench/EXAMPLES.md). Memory: fixed kernel state ~1.7 MB, geo adaptive; shared GPU textures not yet beaten (kernel keeps a second copy of geometry — next step). Checksum `1203806613869929992`, 55 tests.
+**Status: ABI v9.2 — 8 official three.js r160 examples ported 1:1, CPU gate PASS (2.1×–10×), RAM gate FAIL (honest: weblood larger) — see bench/EXAMPLES.md** — verdict on GUI/Stats removal, deviations and per-scene pros/cons is documented there. Emit fixed to 16 mesh buckets; host dispose(); one-shot geo sizing. Checksum `1203806613869929992`, 55 tests, goldens unchanged. Next: memory work (drop kernel geometry copy after upload, 32-byte unskinned vertices, reclaimable geo growth).
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)
