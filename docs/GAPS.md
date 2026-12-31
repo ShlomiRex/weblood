@@ -228,7 +228,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | colour space (sRGB decode / output encode, gated) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | cube maps (static env samplerCube; cube RTs waived) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
-| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ✅ G14.1+2 phong/basic/lambert/depth/emissive/toon/normal/matcap/standard(GGX metal-rough)/physical(GGX) + alphaTest (WGSL `setMaterial(m,{kind,emissive,emissiveIntensity,metalness,roughness,alphaTest,color})`; probes basic a367f4.., lambert f99d10.., depth 13443e.., emis f0e639.., std-dielectric ea2f84.., std-metal 491219.., physical bb1870.., toon e13a1c.., normal 2ff75d.., pin restored; alphaTest discards when texture alpha < cutoff — default texture opaque so hash unchanged) · ✅ G14.4 maps MR (G,B)*metal/rough) / AO (R)*lit / emissive (+); sRGB textures (`addTexture(url,{srgb:true})` → rgab8unorm-srgb) · ⏳ normal/env/bump/disp maps, side/wireframe/polygonOffset, vertex colours, cube/equirect, compressed KTX2/DDS/HDR, clearcoat/sheen (2026-12-31, G14.5+); sampler controls API (setSampler) added | ✅ G14.1+2 MSL: kind/emissive/toon/normal/matcap/GGX/alphaTest branches + camera globals (native sets kind 0 → golden unchanged) · ⏳ same remainder (G14.3+) |
+| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ✅ G14.1+2 phong/basic/lambert/depth/emissive/toon/normal/matcap/standard(GGX metal-rough)/physical(GGX) + alphaTest (WGSL `setMaterial(m,{kind,emissive,emissiveIntensity,metalness,roughness,alphaTest,color})`; probes basic a367f4.., lambert f99d10.., depth 13443e.., emis f0e639.., std-dielectric ea2f84.., std-metal 491219.., physical bb1870.., toon e13a1c.., normal 2ff75d.., pin restored; alphaTest discards when texture alpha < cutoff — default texture opaque so hash unchanged) · ✅ G14.4 maps MR (G,B)*metal/rough) / AO (R)*lit / emissive (+); sRGB textures (`addTexture(url,{srgb:true})` → rgab8unorm-srgb); G14.6 side culling (back/front/double pipeline variants; probe back → hash 491219871829d998, double/front → pin) + polygonOffset (depthBias/slopeScale pipeline variants; probe no z-fight → hash unchanged) · ⏳ normal/env/bump/disp maps, vertex colours, wireframe, cube/equirect, compressed KTX2/DDS/HDR, clearcoat/sheen (2026-12-31, G14.7+) | ✅ G14.1+2 MSL: kind/emissive/toon/normal/matcap/GGX/alphaTest branches + camera globals (native sets kind 0 → golden unchanged) · ⏳ same remainder (G14.3+) |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | normal map (derivative TBN) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
@@ -505,3 +505,12 @@ using camera + world position. WebGPU host `setToneMapping(on, exposure, mode)`,
 color)`, `setFogColor`. Probes: aces 995016fb02a3031e, reinhard 6fa9bb57b8318ba7, cineon f1469082ace44ee8,
 agx 08e2ce41fd31a54, neutral 0f636449032cb4dd, linear b0c05d63f7f82b52, fog 6128463231ec1d94; tone/fog off
 → pin 0x92cd3d0bb5ac71bd; native match=YES.
+
+
+### G14.6 DONE (WGSL) 2026-12-31
+Side culling + polygonOffset pipeline variants on WebGPU: pipelines now built from a cached descriptor via
+`getPipeline(cull, bias, slope)`; `setMaterial(m,{side:'back'|'front'|'double', polygonOffset:[factor,units]})`
+selects a per-command pipeline (cullMode none/back/front + depthBias/depthBiasSlopeScale). Probes: pin;
+side back → 491219871829d998 (backfaces culled → visible change); side double/front → pin; polygonOffset
+variant builds, hash unchanged (no z-fighting in the probe scene). MSL side/polygonOffset deferred (native
+pipeline state is static single variant).

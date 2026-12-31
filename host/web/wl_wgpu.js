@@ -481,7 +481,7 @@ export class WeBloodWgpu {
       { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
     ]});
     this.l0 = bgl0; this.l1 = bgl1;
-    this.pipeline = device.createRenderPipeline({
+    const pipeDesc = {
       layout: device.createPipelineLayout({ bindGroupLayouts: [bgl0, bgl1] }),
       vertex: {
         module, entryPoint: 'vs',
@@ -500,7 +500,13 @@ export class WeBloodWgpu {
       fragment: { module, entryPoint: 'fs', targets: [{ format: this.format }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
       depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
-    });
+    };
+    this._pipeBase = pipeDesc;
+    this.pipeline = device.createRenderPipeline(pipeDesc);
+    this._pipeCache = new Map();
+    this._pipeCache.set('none:0:0', this.pipeline);
+    this.matSide = this.matSide || [];
+    this.matBias = this.matBias || [];
 
     // globals: vp (16) + lights (44) + ambient (4) + tone (4) = 272 bytes
     this.globalsBuf = device.createBuffer({ size: 352, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -549,6 +555,20 @@ export class WeBloodWgpu {
     this.createMaterialGroups();
   }
 
+  /** G14.6: pipeline variant cache — cull mode ('none'|'back'|'front') + depth bias (polygonOffset). */
+  getPipeline(cull = 'none', bias = 0, slope = 0) {
+    const key = cull + ':' + bias + ':' + slope;
+    let pl = this._pipeCache.get(key);
+    if (pl) return pl;
+    const device = this.device;
+    const base = this._pipeBase;
+    pl = device.createRenderPipeline(Object.assign({}, base, {
+      primitive: { topology: 'triangle-list', cullMode: cull },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal', depthBias: bias, depthBiasSlopeScale: slope },
+    }));
+    this._pipeCache.set(key, pl);
+    return pl;
+  }
   createMaterialGroups() {
     const device = this.device;
     const keepU = this.matU || [];
@@ -631,6 +651,13 @@ export class WeBloodWgpu {
       for (const k of ['mr', 'ao', 'emis']) if (opts.maps[k] !== undefined) { mm[k] = opts.maps[k] | 0; if (opts.maps[k]) this.createMaterialGroups(); }
       u[24] = mm.mr ? 1 : 0; u[25] = mm.ao ? 1 : 0; u[26] = mm.emis ? 1 : 0;
     }
+    if (opts.side !== undefined) {
+      this.matSide[m] = opts.side === 'double' ? 'none' : (opts.side === 'front' ? 'front' : 'back');
+    }
+    if (opts.polygonOffset !== undefined) {
+      const po = opts.polygonOffset || [0, 0];
+      this.matBias[m] = po;
+    }
     if (opts.uvTransform !== undefined) {
       const t = opts.uvTransform || {};
       const off = t.offset || [0, 0], rep = t.repeat || [1, 1], rot = t.rotation || 0;
@@ -644,7 +671,7 @@ export class WeBloodWgpu {
     const u = this.matU && this.matU[m];
     if (!u) return null;
     const kind = ['phong', 'basic', 'lambert', 'toon', 'matcap', 'normal', 'depth', 'standard', 'physical'][u[8] | 0] || 'phong';
-    return { kind: kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15], metalness: u[5], roughness: u[6], alphaTest: u[9], uvTransform: { offset: [u[16], u[17]], repeat: [u[18], u[19]], rotation: Math.atan2(u[21], u[20]) }, maps: { mr: u[24] > 0.5, ao: u[25] > 0.5, emis: u[26] > 0.5 } };
+    return { kind: kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15], metalness: u[5], roughness: u[6], alphaTest: u[9], uvTransform: { offset: [u[16], u[17]], repeat: [u[18], u[19]], rotation: Math.atan2(u[21], u[20]) }, maps: { mr: u[24] > 0.5, ao: u[25] > 0.5, emis: u[26] > 0.5 }, side: (this.matSide && this.matSide[m]) || 'none', polygonOffset: (this.matBias && this.matBias[m]) || [0, 0] };
   }
 
   /** Cull + emit in the kernel, then record one instanced drawIndexed per command. */
@@ -689,6 +716,7 @@ export class WeBloodWgpu {
     });
     if (n > 0) {
       pass.setPipeline(this.pipeline);
+      this._curPipe = this.pipeline;
       pass.setBindGroup(0, this.group0);
       const cmds = this.dl[ABI.D_CMD_COUNT] | 0;
       for (let c = 0; c < cmds; c++) {
@@ -697,6 +725,12 @@ export class WeBloodWgpu {
         const mesh = this.meshes[meshIx];
         if (!mesh || count <= 0) continue;
         const matIx = this.geo[ABI.G_MESH_TBL + meshIx * ABI.MESH_HDR + ABI.MESH_MAT] | 0;
+        {
+          const cull = (this.matSide && this.matSide[matIx]) || 'none';
+          const po = (this.matBias && this.matBias[matIx]) || null;
+          const pl = (cull === 'none' && !po) ? this.pipeline : this.getPipeline(cull, po ? po[1] | 0 : 0, po ? po[0] : 0);
+          if (pl !== this._curPipe) { pass.setPipeline(pl); this._curPipe = pl; }
+        }
         pass.setBindGroup(1, this.matGroups[matIx] || this.matGroups[0]);
         pass.setVertexBuffer(0, mesh.vbo);
         pass.setVertexBuffer(1, this.instanceBuf, first * 16);
