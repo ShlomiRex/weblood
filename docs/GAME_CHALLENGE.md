@@ -621,3 +621,16 @@ Visual mismatches still open (dark scene, black sky with white blob):
 - Remaining visual artifact: tall white panel on the start gantry (textured sign mesh renders white).
 - Still open approximations: onBeforeCompile effects, InstancedMesh single instance, LOD highest level,
   split-screen scissor, HDR post skipped, painted-sky RT -> gradient fallback, PMREM env -> neutral IBL.
+
+### Scenery parity: normalized attributes + real instancing (2026-12-31)
+- BufferAttribute.normalized + _normFloat(): typed/normalized attributes (Uint8 normals padded to 4,
+  Uint16 UVs, Uint8x4 RGBA colours in nature.js foliage) are converted to floats; padded normals pack
+  to 3 (3d5197a). This turned the blob green and fixed foliage colours.
+- InstancedMesh is now expanded into real engine entities: one entity per instance with pos/quat/scale
+  from instanceMatrix * world and optional per-instance tint (980d837). Trees, grass, crowd dots,
+  banners and sponsor boards now scatter correctly; per-mesh cap 1500 with a gap note when hit.
+- Result on Sunrise Speedway: gantry banner textured ("SUNRISE SPEEDWAY"), trees along verges, crowd
+  in stands, rivals on track, HUD/minimap live: 355 frames, 192 calls, 1.21M tris, 0 JS errors.
+- Remaining approximations: no clouds (painted-sky RT -> gradient fallback), car paint/glass
+  onBeforeCompile livery patches, Points FX skipped (drift smoke), mirrored banner text on box back
+  face, scene slightly darker than three.js, HDR post skipped.
