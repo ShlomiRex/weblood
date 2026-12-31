@@ -6,3 +6,4 @@ EXPECTED="$(grep -oE '^[0-9a-f]{64}  index\.html$' games/sunny-meadow/UPSTREAM.m
 ACTUAL="$(shasum -a 256 games/sunny-meadow/index.html | cut -d' ' -f1)"
 if [ "$EXPECTED" != "$ACTUAL" ]; then echo "FAIL sunny-meadow index.html modified $(echo $ACTUAL) != $(echo $EXPECTED)"; exit 1; fi
 echo "ok sunny-meadow index.html unmodified ($ACTUAL)"
+(cd games/catapult-blade && shasum -a 256 -q -c UNMODIFIED.sha256 >/dev/null && echo "ok catapult-blade unmodified (18 files)") || { echo FAIL catapult-blade modified; exit 1; }

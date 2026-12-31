@@ -5,7 +5,8 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {
   const u = e.request.url;
-  if (u.startsWith('https://unpkg.com/three@')) {
+  const p = new URL(u).pathname;
+  if (u.startsWith('https://unpkg.com/three@') || p.endsWith('/vendor/three.module.js')) {
     e.respondWith(fetch('/games/three-compat/three.module.js', { cache: 'no-store' }).then((r) => new Response(r.body, {
       headers: { 'Content-Type': 'application/javascript' },
     })));
