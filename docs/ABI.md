@@ -1,11 +1,13 @@
-# weblood ABI v8
+# weblood ABI v9
 
 The complete host ↔ kernel contract. Three sources must stay in sync:
 `kernel/scene/caps.blood` (source of truth), `host/web/wl.js` (`ABI` object), this file.
 Bump `wl_version()` on any change (v1 → v2: lights block, geo registry, mesh-grouped commands; v2 → v3: dense active list, static per-slot region, 4-float instance records; v3 → v4: glTF loader, wl_hero, geo region 1M floats, MAX_MESH 16; v4 → v5: vertex stride 8 (uv2), material texture slot, wl_spawn static props;
 v5 → v6: per-mesh bounding radius (MESH_RADIUS), wl_render gains the geo slice,
 glTF node hierarchy transforms; v6 → v7: kernel→host event ring in the state region; v7 → v8: skinning (64-byte
-vertex: joints+weights), animation block in geo, bone palette in state, wl_step gains geo).
+vertex: joints+weights), animation block in geo, bone palette in state, wl_step gains geo;
+  v8 → v9: geo region doubled to 2 097 152 floats for the 256×256 terrain example
+  (state layout, checksum and golden pins unchanged)).
 
 Everything crossing the ABI is **f32** in flat linear memory. Numbers only — no strings,
 no objects, no callbacks. The kernel has zero host imports.
@@ -14,7 +16,7 @@ no objects, no callbacks. The kernel has zero host imports.
 
 | export | JS call | returns |
 |---|---|---|
-| `wl_version` | `wl_version()` | ABI version (8) |
+| `wl_version` | `wl_version()` | ABI version (9) |
 | `wl_reset` | `wl_reset(statePtr, stateLen, seed)` | — |
 | `wl_step` | `wl_step(statePtr, stateLen, inputPtr, inputLen, dt, geoPtr, geoLen)` | substeps run (also advances the animator) |
 | `wl_render` | `wl_render(statePtr, stateLen, viewPtr, viewLen, dlPtr, dlLen, geoPtr, geoLen)` | instance count (geo slice supplies per-mesh cull radius) |
@@ -133,11 +135,13 @@ verts/18i, shiny), 2 quad (4v/6i, matte).
 - `node bench/check-sums.mjs` — the wasm kernel reproduces the pinned hash (native == wasm).
 - `window.__wl.golden()` in the example → pinned `bench/goldens.tsv`: webgl2 `0x57c67b4fd2a0fbf`,
   webgpu/native-metal `0x8d4054537d642325` (ABI v8 shader branch shifted Metal codegen by an ULP).
-- `bench/compare.html` — steady-state CPU table + committed gate: weblood frame speedup
+- `bench/examples.html` — official three.js r160 examples ported 1:1 (apples-to-apples
+  CPU benchmarks; gate: weblood ≥ three.js on every example; archive in bench/EXAMPLES.md).
+- (removed: `bench/compare.html` — legacy twin table) — steady-state CPU table + committed gate: weblood frame speedup
   ≥1.25× vs the three.js twin at every N (currently 4.7× / 2.7× / 1.9× at N=500/2000/8000;
   see docs/PHASE3-FINDINGS.md).
 - glTF (`wl_gltf_load`): native tests in `kernel/gltf/buffers.blood`; browser check in
   `examples/04-gltf-model/` (textured gem + spawned base quad; see docs/PHASE4-FINDINGS.md).
-- Scenario benchmarks: `bench/scenarios.html` — 13 scenarios (tunnel sim/emit/frame at
+- (removed: old synthetic `bench/scenarios.html`) — 13 scenarios (tunnel sim/emit/frame at
   multiple N, static props, glTF scenes), gate all twin scenarios ≥1.25×; archive in
   `bench/RESULTS.md`.

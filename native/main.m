@@ -19,7 +19,7 @@
 #define INPUT_FLOATS 16
 #define VIEW_FLOATS 96
 #define DRAWLIST_FLOATS 131600
-#define GEO_FLOATS 1048576
+#define GEO_FLOATS 2097152
 #define H_DIST 0
 #define H_SPEED 1
 #define H_TARGET_LANE 3

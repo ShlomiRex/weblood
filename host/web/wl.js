@@ -8,8 +8,8 @@
 // The numbers below mirror kernel/scene/caps.blood — keep all three in sync
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 export const ABI = {
-  VERSION: 8,
-  STATE_FLOATS: 295712, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 1048576,
+  VERSION: 9,
+  STATE_FLOATS: 295712, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 2097152,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
   H_ALIVE: 5, H_FRAME: 6, H_ACC: 7, H_CAP: 8, H_SEED: 9, H_PREV_KEYS: 10,
@@ -18,6 +18,7 @@ export const ABI = {
   PALETTE_BASE: 295200, MAX_BONES: 32,
   EVENTS_BASE: 294944, EV_MAX: 64, EV_STRIDE: 4,
   STATIC_BASE: 196640, STATIC_STRIDE: 12, ENT_CAP: 8192,
+  ENT_DATA: 32, ENT_STRIDE: 20, E_QUAT_X: 3, E_SCALE_X: 7, E_MESH: 10,
   // draw-list
   D_CMD_COUNT: 0, D_INST_COUNT: 1, D_CMDS: 16, CMD_STRIDE: 8, D_INST: 528, INST_STRIDE: 4,
   MAX_INST_FLOATS: 8192 * 4,
@@ -107,6 +108,12 @@ export class Weblood {
     ]);
     const jb = new Uint8Array(await jres.arrayBuffer());
     const bb = new Uint8Array(await bres.arrayBuffer());
+    return this.loadGltfData(jb, bb, jsonUrl);
+  }
+
+  /** In-memory glTF load through the same kernel loader (data-URI / generated
+   *  glTF: no external image decoding when jsonUrl is null). */
+  async loadGltfData(jb, bb, jsonUrl = null) {
     const jn = Math.max(jb.length, 4), bn = Math.max(bb.length, 4);
     const jp = this.e.blood_alloc(jn, 16) >>> 0, bp = this.e.blood_alloc(bn, 16) >>> 0;
     if (!jp || !bp) throw new Error('blood_alloc failed (gltf buffers)');
@@ -119,7 +126,7 @@ export class Weblood {
     this.meshCount = total;
     // material textures stay host-side: decode images[] (PNG/JPEG) -> slots 1..n.
     // (v1: texture slot = image index + 1; textures[i].source == i.)
-    if (total > 0) {
+    if (total > 0 && jsonUrl) {
       const doc = JSON.parse(new TextDecoder().decode(jb));
       const imgs = doc.images || [];
       const base = new URL(jsonUrl, location.href);
@@ -154,6 +161,32 @@ export class Weblood {
   spawn(mesh, x, y, z, scale) {
     return this.e.wl_spawn(this.sp, ABI.STATE_FLOATS, mesh, x, y, z, scale) >>> 0;
   }
+
+  // ── per-entity transform writes (for dynamic scenes): straight into the
+  //    state entity record, dirty-marked so the static GPU texture re-uploads ──
+  _entBase(id) { return ABI.ENT_DATA + (id - 1) * ABI.ENT_STRIDE; }
+  _dirtySlot(slot) {
+    const s = this.state;
+    if (slot < s[ABI.H_DIRTY_MIN]) s[ABI.H_DIRTY_MIN] = slot;
+    if (slot + 1 > s[ABI.H_DIRTY_MAX]) s[ABI.H_DIRTY_MAX] = slot + 1;
+  }
+  setPos(id, x, y, z) {
+    const b = this._entBase(id);
+    this.state[b] = x; this.state[b + 1] = y; this.state[b + 2] = z;
+    this._dirtySlot(id - 1);
+  }
+  setQuat(id, x, y, z, w) {
+    const b = this._entBase(id) + ABI.E_QUAT_X;
+    this.state[b] = x; this.state[b + 1] = y; this.state[b + 2] = z; this.state[b + 3] = w;
+    this._dirtySlot(id - 1);
+  }
+  setScale(id, sx, sy = sx, sz = sx) {
+    const b = this._entBase(id) + ABI.E_SCALE_X;
+    this.state[b] = sx; this.state[b + 1] = sy; this.state[b + 2] = sz;
+    this._dirtySlot(id - 1);
+  }
+  setMesh(id, mesh) { this.state[this._entBase(id) + ABI.E_MESH] = mesh; this._dirtySlot(id - 1); }
+  setTint(id, r, g, b) { const o = this._entBase(id) + 12; this.state[o] = r; this.state[o + 1] = g; this.state[o + 2] = b; this.state[o + 3] = 1; this._dirtySlot(id - 1); }
 
   /** Upload an image (PNG/JPEG) as a texture slot; returns the slot index (1+n). */
   async addTexture(url) {

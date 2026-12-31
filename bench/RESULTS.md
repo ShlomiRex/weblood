@@ -1,3 +1,6 @@
+> NOTE: the synthetic scenario suite below rev 1–5 was replaced in ABI v9 by
+> `bench/EXAMPLES.md` — official three.js r160 examples ported 1:1 (apples-to-apples).
+
 # Scenario benchmark results (baseline archive)
 
 Harness: `bench/scenarios.html` + `bench/scenarios.js`.

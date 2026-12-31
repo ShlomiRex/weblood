@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: Phase 6 complete incl. 6.3 skinning+animation (ABI v8)** — 64-byte vertices (joints+weights), glTF JOINTS/WEIGHTS/skins/animations loader, `wl.anim` kernel animator (track sampling → bone palette), skinning branches in WebGL2/WGSL/MSL hosts, `examples/05-skinned` waving 3-joint strip (numerically verified: exact T·Rz(22°)·T⁻¹ palette), per-backend golden pins (gl 0x57c67b4fd2a0fbf, gpu/metal 0x8d4054537d642325), checksum `9025040131850049032`, 55 tests, kernel 60.5 KB (64 KB gate). Suite rev 5: all ≥1.4× except tunnel_sim_500 1.20× (recorded open item).
+**Status: ABI v9 — official three.js example benchmarks (apples-to-apples)** — `bench/examples.html` ports 4 official three.js r160 examples 1:1 (instancing_performance, instancing_dynamic, loader_gltf, geometry_terrain); old synthetic scenarios removed; honest gate FAIL: weblood 1.15× on dynamic instancing, 2.8–3.6× on terrain, 0.05×/0.03× on static instancing (three does zero per-frame CPU there; kernel re-emits every entity per frame) and 0.33–0.39× on the single-mesh glTF frame (fixed host overhead). See bench/EXAMPLES.md. Checksum `9025040131850049032`, 55 tests, ABI v9 (geo 2M floats).
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)
