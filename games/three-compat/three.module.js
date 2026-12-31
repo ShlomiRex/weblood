@@ -260,6 +260,27 @@ function geoOf(g) {
   bg._wlGeo = g;
   return bg;
 }
+export class LatheGeometry extends BufferGeometry {
+  constructor(points = [], segments = 12, phiStart = 0, phiLength = Math.PI * 2) {
+    super();
+    const n = points.length, pos = [], uv = [], idx = [];
+    for (let i = 0; i <= segments; i++) {
+      const phi = phiStart + (phiLength * i) / segments, sp = Math.sin(phi), cp = Math.cos(phi);
+      for (let j = 0; j < n; j++) { const p = points[j]; pos.push(p.x * sp, p.y, p.x * cp); uv.push(i / segments, j / Math.max(1, n - 1)); }
+    }
+    for (let i = 0; i < segments; i++) {
+      for (let j = 0; j < n - 1; j++) {
+        const a = i * n + j, b = (i + 1) * n + j, c = (i + 1) * n + j + 1, d = i * n + j + 1;
+        idx.push(a, d, b, b, d, c);
+      }
+    }
+    this.attributes.position = new BufferAttribute(new Float32Array(pos), 3);
+    this.attributes.uv = new BufferAttribute(new Float32Array(uv), 2);
+    this.index = { array: new Uint32Array(idx), itemSize: 1, count: idx.length };
+    this.computeVertexNormals();
+    return this;
+  }
+}
 export class SphereGeometry extends BufferGeometry { constructor(r = 1, ws = 32, hs = 16 /* phiStart.. ignored */) { super(); return geoOf(G.sphere(r, ws, hs)); } }
 export class BoxGeometry extends BufferGeometry { constructor(w = 1, h = 1, d = 1, ws = 1, hs = 1, ds = 1) { super(); return geoOf(G.box(w, h, d, ws, hs, ds)); } }
 export class PlaneGeometry extends BufferGeometry { constructor(w = 1, h = 1, ws = 1, hs = 1) { super(); return geoOf(G.plane(w, h, ws, hs)); } }
