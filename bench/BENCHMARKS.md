@@ -627,3 +627,8 @@ Verdict: bytes/frame beats three (48 B vs 64 B per instance); CPU at 10k: precom
 ### Optimization pass 16 — point lights 64 (GL standard path)
 - setLights cap 16 -> 64; u_pointPos/u_pointCol [64] (256 floats each); campaign probe: 8 requested -> 8 applied, 64 -> 64 applied, CPU 0.0 ms.
   Legacy u_ld shader variants + WGSL still 4. 256-light stress remains above our 64 cap.
+
+
+### Optimization pass 17 — point lights 256 (GL standard path)
+- setLights cap 256; u_pointPos/u_pointCol [256] (1024 floats each; 512 vec4 uniform array compiles on ANGLE Metal).
+  Campaign probe: 8 -> 8, 64 -> 64, 256 -> 256 applied, no shader errors. Legacy u_ld shader variants + WGSL host still 4.

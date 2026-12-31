@@ -189,3 +189,7 @@ requires a dedicated GPU instance-buffer path (host uploads 64B/instance directl
 
 ## Optimization pass 16 — point lights 64 (2027-01-01)
 setLights cap 64; u_pointPos/u_pointCol [64]; probe 8->8, 64->64 applied, CPU 0.0 ms. Legacy u_ld + WGSL still 4; 256 > cap.
+
+
+## Optimization pass 17 — point lights 256 (2027-01-01)
+setLights cap 256; u_pointPos/u_pointCol [256]; probe 8/8, 64/64, 256/256 applied, compiles on ANGLE Metal. Legacy u_ld + WGSL still 4.

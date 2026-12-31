@@ -217,7 +217,7 @@ function testLights(N) {
     const pts = Array.from({ length: N }, (_, i) => ({ pos: [Math.cos(i) * 3, 2 + (i % 3), Math.sin(i) * 3], color: [1, 0.9, 0.8], intensity: 4, range: 12 }));
     eng.setLights({ points: pts });
     const r = measure(() => eng.render());
-    const applied = Math.min(N, 64);
+    const applied = Math.min(N, 256);
     eng.setLights({ points: [] }); eng.setScale(e, 0);
     return { ...r, requested: N, applied, appliedNote: 'host caps point lights at 4' };
   }
@@ -363,6 +363,7 @@ async function testSoak() {
       if (ONLY.includes('be10')) OUT.tests.batch_euler_10000 = testBatchEulerN(10000);
       if (ONLY.includes('be100')) OUT.tests.batch_euler_100000 = testBatchEulerN(100000);
       if (ONLY.includes('lights64')) OUT.tests.lights_64 = testLights(64);
+      if (ONLY.includes('lights256')) OUT.tests.lights_256 = testLights(256);
       if (ONLY.includes('batch16')) OUT.tests.batch_16384 = testBatchDynamic(16384);
       OUT.done = true; log('done'); return;
     }
