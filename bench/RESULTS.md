@@ -14,6 +14,26 @@ static grid; the glTF scene is engine-only (no twin).
 
 
 
+
+## Baseline — 2026-12-31 rev 4 (ABI v7, spawner stagger + replay)
+
+Changes: tunnel spawner staggered (z = 46 + idx*4 — obstacle stream, no wall),
+checksum re-pinned `14764265917262124552` (0xcce535a097d0d608), golden hash
+re-pinned `0x57c67b4fd2a0fbf`; replay (seed + input stream) added to both hosts;
+three.js twin mirrors the stagger.
+
+| scenario | weblood ms | three ms | speedup |
+|---|---|---|---|
+| tunnel sim only, N=500 / 2000 / 8000 | 0.0032 / 0.0070 / 0.0152 | 0.0053 / 0.0120 / 0.0393 | **1.68× / 1.71× / 2.59×** |
+| tunnel transform only, N=2000 / 8000 | 0.0102 / 0.0403 | 0.0273 / 0.1122 | **2.69× / 2.78×** |
+| tunnel full frame, N=500 / 2000 / 8000 | 0.0053 / 0.0165 / 0.0568 | 0.0593 / 0.0883 / 0.2013 | **11.13× / 5.35× / 3.54×** |
+| static props, 256 / 1024 / 4096 | 0.0037 / 0.0122 / 0.0333 | 0.0637 / 0.0735 / 0.0935 | **17.36× / 6.04× / 2.80×** |
+| glTF scene 64 / 256 (engine only) | 0.0012 / 0.0060 | — | — |
+
+Gate (all twin scenarios >= 1.25x): **PASS** (slowest: sim_500 1.68x).
+The stagger also halved the visible set (frustum culls the far tail), so emit and
+frame numbers improved vs rev 3.
+
 ## Baseline — 2026-12-31 rev 3 (ABI v6, Phase 4.6)
 
 Changes: glTF node hierarchy transforms (TRS/matrix, parent chain), per-mesh

@@ -36,7 +36,7 @@ function stepWorld(w, dt) {
   let spawned = 0;
   while (active < mode.n && spawned < 256) {
     const i = w.spawn_index;
-    w.obs.push({ lane: (i * 7 + Math.floor(i / 2)) % 3, z: FAR, half: ((i * 5 + Math.floor(i / 7)) % 4) === 0 ? 0.55 : 0.38, active: true });
+    w.obs.push({ lane: (i * 7 + Math.floor(i / 2)) % 3, z: FAR + i * 4, half: ((i * 5 + Math.floor(i / 7)) % 4) === 0 ? 0.55 : 0.38, active: true });
     w.spawn_index++; active++; spawned++;
   }
   for (const o of w.obs) {

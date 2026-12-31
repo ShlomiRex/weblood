@@ -1,5 +1,9 @@
 # Phase 5 — production host (in progress)
 
+> Pins quoted below (`0xa781995fd824a07c`, `17807658503570470610`) are as of Phase 5;
+> the Phase 6 spawner stagger re-pinned them to `0x57c67b4fd2a0fbf` /
+> `14764265917262124552` — see docs/PHASE6-FINDINGS.md.
+
 ## 5.2 npm package @weblood/core (v0.7.0) — DONE
 
 - `packages/core/`: `package.json` (ESM, exports map, files list), `index.js`

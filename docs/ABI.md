@@ -127,7 +127,7 @@ verts/18i, shiny), 2 quad (4v/6i, matte).
   outward pyramid faces), dense list compaction, dirty-range marking, grouped emit,
   frustum culling, and the pinned 600-step state checksum `13260048706667335663`.
 - `node bench/check-sums.mjs` — the wasm kernel reproduces the pinned hash (native == wasm).
-- `window.__wl.golden()` in the example → pinned `bench/goldens.tsv`: `0xa781995fd824a07c`.
+- `window.__wl.golden()` in the example → pinned `bench/goldens.tsv`: `0x57c67b4fd2a0fbf`.
 - `bench/compare.html` — steady-state CPU table + committed gate: weblood frame speedup
   ≥1.25× vs the three.js twin at every N (currently 4.7× / 2.7× / 1.9× at N=500/2000/8000;
   see docs/PHASE3-FINDINGS.md).

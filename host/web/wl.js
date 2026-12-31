@@ -196,6 +196,14 @@ export class Weblood {
 
   /** One host frame: writes the key mask, runs fixed 60 Hz sub-steps. */
   step(dtSeconds) {
+    // replay mode: inputs + dt come from the recording (deterministic kernel)
+    if (this._replay) {
+      const f = this._replay.frames[this._replay.i];
+      if (!f) return 0;
+      this._replay.i++;
+      this.input[ABI.I_KEYS] = f[0];
+      return this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, f[1]);
+    }
     let keys = this.keys;
     if (this.gamepad) {
       const pad = this.pollGamepad();
@@ -208,7 +216,50 @@ export class Weblood {
       }
     }
     this.input[ABI.I_KEYS] = keys;
-    return this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, dtSeconds);
+    const r = this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, dtSeconds);
+    if (this._rec) this._rec.frames.push([keys, dtSeconds]);
+    return r;
+  }
+
+  // ── replay: a run is (seed, [(keys, dt)...]) — the kernel is deterministic ─
+  /** Reset to the seed and start recording the input stream. */
+  startRecording() {
+    const seed = this.state[ABI.H_SEED] || 1;
+    this._replay = null;
+    this.reset(seed);
+    this._rec = { seed, frames: [] };
+    return this;
+  }
+  /** Stop recording; returns {abi, seed, frames, endHash} (endHash = state hash). */
+  stopRecording() {
+    const r = this._rec;
+    this._rec = null;
+    if (!r) return null;
+    return { abi: this.abi, seed: r.seed, frames: r.frames, endHash: this.stateHash() };
+  }
+  /** Replaying? true while recorded frames remain. */
+  get replaying() { return !!(this._replay && this._replay.i < this._replay.frames.length); }
+  /** Reset to the replay's seed and feed recorded inputs from step(). */
+  startReplay(rec) {
+    this._rec = null;
+    this.reset(rec.seed);
+    this._replay = { frames: rec.frames, i: 0, expect: rec.endHash, matched: null };
+    return this;
+  }
+  stopReplay() { this._replay = null; }
+  /** When a replay reaches its last frame, true if the state hash matches. */
+  replayVerified() {
+    if (!this._replay || this.replaying) return null;
+    if (this._replay.matched === null) this._replay.matched = this.stateHash() === this._replay.expect;
+    return this._replay.matched;
+  }
+  /** FNV-1a 64 hash of the whole state region (hex string) — replay parity check. */
+  stateHash() {
+    const bytes = new Uint8Array(this.e.memory.buffer, this.sp, ABI.STATE_FLOATS * 4);
+    let h = 0xcbf29ce484222325n;
+    const P = 0x100000001b3n, M = (1n << 64n) - 1n;
+    for (let i = 0; i < bytes.length; i++) h = ((h ^ BigInt(bytes[i])) * P) & M;
+    return '0x' + h.toString(16);
   }
 
   /** Poll the first connected gamepad: [x, y, aPressed]. null if none. */

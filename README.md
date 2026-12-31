@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: Phase 5 complete (ABI v7)** — WebGPU backend (`host/web/wl_wgpu.js`, WGSL, pixel-identical golden hash `0xa781995fd824a07c` with WebGL2, opt-in via `engine.js` loadEngine, WebGL2 default), npm `@weblood/core` v0.7.0, kernel→host event ring + gamepad + WebAudio, examples 01–04, docs site (`site/index.html`), scenario suite 13 scenarios all faster than three.js (gate PASS). 53 tests, kernel 41.9 KB, checksum `17807658503570470610`. Docs: docs/ABI.md, docs/PHASE*-FINDINGS.md, bench/RESULTS.md. Next: Phase 6 (native target, replay, skinning) or the gameplay pass on the tunnel spawner wall.
+**Status: Phase 6 in progress (ABI v7)** — 6.0 spawner stagger (obstacle stream, tunnel now playable), 6.1 replay: run = (seed, input stream) reproduced bit-exactly (bench/replay-check.mjs + press V in example 02), checksum `14764265917262124552`, golden `0x57c67b4fd2a0fbf`, suite rev 4 gate PASS (frame 11.1×/5.35×/3.54×). Next: 6.2 native macOS Metal host.
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

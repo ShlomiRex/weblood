@@ -16,12 +16,29 @@ const KEYMAP = {
   r: ABI.KEY_RESTART, R: ABI.KEY_RESTART,
   Escape: ABI.KEY_ESC,
 };
-addEventListener('keydown', e => { w.unlockAudio(); const b = KEYMAP[e.key]; if (b) { w.setKey(b, true); e.preventDefault(); } });
+addEventListener('keydown', e => {
+  w.unlockAudio();
+  if (e.key === 'v' || e.key === 'V') { toggleReplay(); e.preventDefault(); return; }
+  const b = KEYMAP[e.key]; if (b) { w.setKey(b, true); e.preventDefault(); }
+});
+function toggleReplay() {
+  if (mode === 'live') {
+    const rec = w.stopRecording();
+    if (!rec || rec.frames.length < 2) { w.reset(1); w.startRecording(); return; }
+    lastRec = rec; replayOk = null; replayHold = 0;
+    w.startReplay(rec); mode = 'replay';
+  } else {
+    w.stopReplay(); w.reset(1); w.startRecording(); replayHold = 0; mode = 'live';
+  }
+}
 addEventListener('pointerdown', () => w.unlockAudio());
 addEventListener('keyup', e => { const b = KEYMAP[e.key]; if (b) w.setKey(b, false); });
 addEventListener('resize', () => { w.resize(innerWidth, innerHeight, DPR()); });
 
 const hud = document.getElementById('hud');
+// replay state: the kernel is deterministic, so (seed, inputs) is the whole run
+let mode = 'live', lastRec = null, replayHold = 0, replayOk = null;
+w.startRecording();
 let frames = 0, cpuSum = 0, cpuN = 0, fpsN = 0, fpsT0 = performance.now();
 let deadFrames = 0;
 let last = performance.now();
@@ -47,9 +64,16 @@ function frameBody() {
   if (frames > 30) { cpuSum += ms; cpuN++; }   // skip warm-up frames
   frames++;
 
-  // auto-restart shortly after a crash, exercising the kernel's restart edge:
-  // hold the key bit while dead, release it the moment the world is alive again
-  if (w.state[ABI.H_ALIVE] < 0.5) {
+  if (mode === 'replay') {
+    // ghost replay: inputs come from the recording; verify the state hash at the end
+    if (!w.replaying) {
+      replayOk = w.replayVerified();
+      replayHold++;
+      if (replayHold > 30) { w.stopReplay(); w.reset(1); w.startRecording(); mode = 'live'; replayHold = 0; }
+    }
+  } else if (w.state[ABI.H_ALIVE] < 0.5) {
+    // auto-restart shortly after a crash, exercising the kernel's restart edge:
+    // hold the key bit while dead, release it the moment the world is alive again
     deadFrames++;
     if (deadFrames >= 40) w.setKey(ABI.KEY_RESTART, true);
   } else {
@@ -64,10 +88,13 @@ function frameBody() {
     hud.textContent = `weblood · tunnel-runner — ABI ${w.abi}\n` +
       `distance ${w.state[ABI.H_DIST].toFixed(0)}   speed ${w.state[ABI.H_SPEED].toFixed(1)}   visible ${w.state[ABI.H_VISIBLE].toFixed(0)}\n` +
       `cpu/frame ${cpu.toFixed(3)} ms   fps ${fps.toFixed(0)}` +
-      (w.state[ABI.H_ALIVE] < 0.5 ? '\nCRASHED — press R to restart' : '');
+      (mode === 'replay' ? `\nREPLAY of last run — inputs from recording (${lastRec ? lastRec.frames.length : 0} frames)` +
+        (replayOk === true ? '  verified ✓' : replayOk === false ? '  MISMATCH ✗' : '') :
+        w.state[ABI.H_ALIVE] < 0.5 ? '\nCRASHED — press R to restart' : '') +
+      (mode === 'live' && replayOk === true ? '\nlast replay: verified ✓' : '');
     cpuSum = 0; cpuN = 0; fpsN = 0; fpsT0 = now;
   }
   requestAnimationFrame(frame);
 }
-window.__wl = { w, ABI, golden: () => w.golden() };
+window.__wl = { w, ABI, golden: () => w.golden(), toggleReplay, mode: () => mode, replayOk: () => replayOk };
 requestAnimationFrame(frame);
