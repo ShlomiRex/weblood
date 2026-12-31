@@ -961,7 +961,19 @@ export class WebGLRenderer {
       else if (v && v.isVector2) { uniforms[k] = [v.x, v.y]; decls.push('uniform vec2 ' + k + ';'); }
       else if (v && v.isVector4) { uniforms[k] = [v.x, v.y, v.z, v.w]; decls.push('uniform vec4 ' + k + ';'); }
       else if (v && v.isTexture) {
-        if (v.__slot !== undefined && _custUnit < 16) { uniforms[k] = { texSlot: v.__slot, unit: _custUnit++ }; decls.push('uniform sampler2D ' + k + ';'); }
+        let slot = v.__slot;
+        if (slot === undefined && w) {
+          if (this._skyFallbackSlot === undefined) {
+            const cv = document.createElement('canvas'); cv.width = 8; cv.height = 64; const cx = cv.getContext('2d');
+            const gr = cx.createLinearGradient(0, 0, 0, 64);
+            gr.addColorStop(0, '#6fa8e0'); gr.addColorStop(0.55, '#bcd6ee'); gr.addColorStop(1, '#e6ecf2');
+            cx.fillStyle = gr; cx.fillRect(0, 0, 8, 64);
+            try { this._skyFallbackSlot = w.addTextureCanvas(cv) | 0; } catch (e) { this._skyFallbackSlot = 0; }
+          }
+          slot = this._skyFallbackSlot;
+          this._gap('ShaderMaterial texture uniform ' + k + ' bound to fallback sky gradient');
+        }
+        if (slot !== undefined && _custUnit < 16) { uniforms[k] = { texSlot: slot, unit: _custUnit++ }; decls.push('uniform sampler2D ' + k + ';'); }
         else this._gap('ShaderMaterial texture uniform ' + k + ' not bound');
       }
       else if (typeof v === 'number') { uniforms[k] = v; decls.push('uniform float ' + k + ';'); }
