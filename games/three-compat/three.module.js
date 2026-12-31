@@ -555,7 +555,7 @@ export class FogExp2 {
   constructor(color = 0xffffff, density = 0.00025) { this.isFogExp2 = true; this.color = new Color(color); this.density = density; }
 }
 export class Texture {
-  constructor(image) { this.image = image; this.needsUpdate = false; this.colorSpace = ''; this.wrapS = ClampToEdgeWrapping; this.wrapT = ClampToEdgeWrapping; this.anisotropy = 1; this.flipY = true; this.repeat = new Vector2(1, 1); this.offset = new Vector2(0, 0); this.__slot = undefined; }
+  constructor(image) { this.image = image; this.needsUpdate = false; this.colorSpace = ''; this.userData = {}; this.wrapS = ClampToEdgeWrapping; this.wrapT = ClampToEdgeWrapping; this.anisotropy = 1; this.flipY = true; this.repeat = new Vector2(1, 1); this.offset = new Vector2(0, 0); this.__slot = undefined; }
   dispose() {}
 }
 export class CanvasTexture extends Texture {
