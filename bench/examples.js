@@ -547,6 +547,72 @@ async function setupGeometries() {
   };
 }
 
+// ═══ 5b. webgl_geometry_shapes ═══════════════════════════════════════════════
+// Official: THREE.Shape collection (circle / rounded rect / squircle / heart-ish
+// spline / triangle / ellipse / arc / star) built with ShapeGeometry, static
+// camera; per-frame = renderer.render only (blood side: engine.render only).
+let shapesData = null;
+async function buildShapes() {
+  if (shapesData) return shapesData;
+  const cam = new THREE.PerspectiveCamera(45, W / H, 1, 2000);
+  cam.position.set(0, 0, 700);
+  const t = makeThree(cam);
+  t.scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+  const pl = new THREE.PointLight(0xffffff, 3, 0, 0); cam.add(pl); t.scene.add(cam);
+  const material = new THREE.MeshPhongMaterial({ color: 0x156289, emissive: 0x072534, side: THREE.DoubleSide, flatShading: true });
+  const geoms = [];
+  const add = (shape, x, y, seg = 24) => {
+    const g = new THREE.ShapeGeometry(shape, seg);
+    g.translate(x, y, 0);
+    geoms.push(g);
+    t.scene.add(new THREE.Mesh(g, material));
+  };
+  // circle
+  { const sh = new THREE.Shape(); sh.absarc(0, 0, 55, 0, Math.PI * 2, false); add(sh, -300, 150); }
+  // ellipse-like ellipse path
+  { const sh = new THREE.Shape(); sh.absellipse(0, 0, 70, 40, 0, Math.PI * 2, false, 0); add(sh, -100, 150); }
+  // rounded rect
+  { const sh = new THREE.Shape(); const w = 60, r = 14;
+    sh.moveTo(-w + r, -w); sh.lineTo(w - r, -w); sh.quadraticCurveTo(w, -w, w, -w + r);
+    sh.lineTo(w, w - r); sh.quadraticCurveTo(w, w, w - r, w); sh.lineTo(-w + r, w);
+    sh.quadraticCurveTo(-w, w, -w, w - r); sh.lineTo(-w, -w + r); sh.quadraticCurveTo(-w, -w, -w + r, -w); add(sh, 100, 150); }
+  // rectangle
+  { const sh = new THREE.Shape(); sh.moveTo(-70, -45); sh.lineTo(70, -45); sh.lineTo(70, 45); sh.lineTo(-70, 45); sh.lineTo(-70, -45); add(sh, 300, 150); }
+  // triangle
+  { const sh = new THREE.Shape(); sh.moveTo(0, 60); sh.lineTo(-60, -50); sh.lineTo(60, -50); sh.lineTo(0, 60); add(sh, -300, -120); }
+  // squircle (splineThru)
+  { const sh = new THREE.Shape(); const pts = [];
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; pts.push(new THREE.Vector2(Math.cos(a) * 60, Math.sin(a) * 60)); }
+    sh.moveTo(pts[0].x, pts[0].y); sh.splineThru(pts.slice(1)); sh.lineTo(pts[0].x, pts[0].y); add(sh, -100, -120, 12); }
+  // heart-ish spline
+  { const sh = new THREE.Shape();
+    sh.moveTo(0, 0); sh.bezierCurveTo(0, -20, -40, -40, -40, -10);
+    sh.bezierCurveTo(-40, 20, 0, 35, 0, 55); sh.bezierCurveTo(0, 35, 40, 20, 40, -10);
+    sh.bezierCurveTo(40, -40, 0, -20, 0, 0); add(sh, 100, -120); }
+  // star
+  { const sh = new THREE.Shape(); const n = 5;
+    for (let i = 0; i < n * 2; i++) { const r = i % 2 ? 28 : 65; const a = i / (n * 2) * Math.PI * 2 + Math.PI / 2;
+      const px = Math.cos(a) * r, py = Math.sin(a) * r; if (i === 0) sh.moveTo(px, py); else sh.lineTo(px, py); }
+    sh.lineTo(0, 65); add(sh, 300, -120, 1); }
+  shapesData = { t, geoms };
+  return shapesData;
+}
+async function setupShapes() {
+  const d = await buildShapes();
+  await newEngine();
+  const g = encodeGltfMany(d.geoms.map(geo => ({ position: geo.attributes.position.array, normal: geo.attributes.normal ? geo.attributes.normal.array : null, uv: geo.attributes.uv ? geo.attributes.uv.array : null, index: geo.index ? geo.index.array : null })));
+  const firstId = await bloodLoadGeometry(g);
+  for (let i = 0; i < d.geoms.length; i++) engine.spawn(firstId + i, 0, 0, 0, 1);
+  engine.setCamera([0, 0, 700], [0, 0, 0], [0, 1, 0], 45 * Math.PI / 180, 1, 2000);
+  const t3 = d.t;
+  return {
+    threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
+    bloodFrame: () => { engine.render(); },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+  };
+}
+
 // ═══ 6. webgl_geometry_extrude_shapes ═══════════════════════════════════════
 // Official: three ExtrudeGeometry shapes (closed-spline triangle tube, orange
 // zig-zag tube along a random spline, bevelled small extrusion); camera fixed
@@ -620,6 +686,7 @@ const scenarios = [
   { id: 'loader_gltf_helmet',          group: 'gltf',     label: 'webgl_loader_gltf — DamagedHelmet (render only)', setup: () => setupHelmetScene() },
   { id: 'geometry_terrain_256',        group: 'terrain',  label: 'webgl_geometry_terrain — 256×256 terrain (render only)', setup: () => setupTerrainScene() },
   { id: 'geometries_12',               group: 'geoms',    label: 'webgl_geometries — 12 primitives, orbit camera + per-mesh rotation', setup: () => setupGeometries() },
+  { id: 'geometry_shapes',             group: 'geoms',    label: 'webgl_geometry_shapes — ShapeGeometry collection (8 shapes, static)', setup: () => setupShapes() },
   { id: 'geometry_extrude_shapes',     group: 'extrude',  label: 'webgl_geometry_extrude_shapes — 3 extruded shapes (render only)', setup: () => setupExtrude() },
 ];
 

@@ -270,3 +270,19 @@ CPU this run: 2.09×–5.2× (dynamic_1000 shows 30.49× — three-side stall no
 spread column flags it). Scene-data-only: 7/8 (tie geometries, extrude +0.03).
 Criterion 4: total RAM WIN 8/8; scene-data PASS on the big scenes (helmet
 21.81 vs 106.93, terrain 8.07 vs 8.81).
+
+
+## M10 coverage — scenario 9 added: webgl_geometry_shapes
+
+`geometry_shapes` (group geoms): official THREE.Shape collection — circle, ellipse,
+rounded rect, rectangle, triangle, squircle (splineThru), heart (bezier), star —
+built with ShapeGeometry(segments), translated into a grid, static camera; both
+sides get the same baked geometry through encodeGltfMany; per-frame = render
+only. Probes: threeCalls 8, threeTris 440, visible 9 (8 shapes + parked player).
+Run: CPU **2.63×** (weblood vs three), scene-data 0.02 vs 0.02 MB (tie), total
+0.89 MB; suite 9/9 PASS (CPU 2.09×–32.65× with the known dynamic_1000 three-side
+stall noise). Coverage: 9 / 20 scenarios.
+
+| scenario | CPU | scene-data | three data | our total |
+|---|---|---|---|---|
+| geometry_shapes | 2.63× | 0.02 MB | 0.02 MB | 0.89 MB |
