@@ -408,3 +408,16 @@ and the game screenshot is still white -> one more draw-path bug remains (entity
 - FS: `base = v_tint * u_matA.rgb * texS.rgb` (line 3323); phong line 3203 `v_tint * u_matA.rgb * lit`.
   Next: read uniform u_matA/u_static tint in the isolated probe right after render to see which factor is
   white, and check v_tint (per-entity slot tint texture upload in _pushMeshVao/updateStaticTex path).
+
+
+### Engine verified correct in isolation; shim forwards transparent/opacity (2026-12-31)
+Isolated no-shim probes:
+- basic red box -> px (200,50,50), u_matA (0.8,0.2,0.2) : colour path OK
+- standard green box lit side -> px (9,24,8) : standard kind OK
+- standard white + vertex colours (0.1,0.8,0.1) lit -> px (4,32,4) : vcol path OK
+Game data verified: meshColors[6] = 0.48,0.89,0.61 green; materials coloured (wood 0.63,0.38,0.23; water
+0.61,0.91,1); terrain vcol true, hasCol true, ambient [0,0,0], errors 0.
+Shim now forwards transparent/opacity/blending via opts.mat (host setMaterial supports them).
+Still observed: gameplay view mostly white/pale shapes (water disc pale, distant ridge white) over pastel
+sky; terrain green tint not visually confirmed. Next: isolate by hiding all non-terrain entities
+(wl_ flags or shim filter) and screenshot terrain alone; check uMatD.w at draw.

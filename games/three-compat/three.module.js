@@ -345,6 +345,8 @@ export class WebGLRenderer {
     if (mat.side === DoubleSide) o.side = 'double'; else if (mat.side === BackSide) o.side = 'front'; else o.side = 'back';
     if (mat.vertexColors) { o.vertexColors = true; }
     if (mat.blending === AdditiveBlending) o.blending = 'additive';
+    if (mat.transparent || o.transparent) o.mat = Object.assign({}, o.mat, { transparent: true, opacity: mat.opacity !== undefined ? mat.opacity : 1 });
+    if (mat.blending === AdditiveBlending) o.mat = Object.assign({}, o.mat, { blending: 'additive' });
     if (mat.alphaTest) o.alphaTest = mat.alphaTest;
     if (mat.map) this._gap('Material.map texture loading not wired in shim yet');
     return o;
