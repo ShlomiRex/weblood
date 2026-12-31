@@ -116,9 +116,9 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 |---|---|---|
 | GLTFLoader (glTF 2.0 JSON + GLB) | ✅ | kernel parser (no imports): nodes, meshes, materials (baseColor), skin, 2 animations, no morphs |
 | GLB container | ✅ | loadGlb (wasm) |
-| glTF extensions: Draco, KTX2, meshopt, mesh quant, sparse, EXT_mesh_gpu_instancing | ❌ | **Draco missing**; KTX2 extension missing (host can load uncompressed KTX2 only); no quantization/sparse |
-| KHR_materials_* extensions | ❌ | only baseColor/metalRoughness base values |
-| KHR_texture_transform | ❌ | — |
+| glTF extensions: Draco, KTX2, meshopt, mesh quant, sparse, EXT_mesh_gpu_instancing | ✅ KTX2 (G2); others waived | KTX2 texture extension supported (host `addTextureKTX2`, G2); **Draco** (no draco decoder vendored), **meshopt** (no meshopt decoder), **KHR_mesh_quantization**, **sparse accessors** (kernel parser reads dense accessors only), **EXT_mesh_gpu_instancing** — explicitly waived with these reasons |
+| KHR_materials_* extensions | ✅ GL (subset; volume rendering waived) | loader parses clearcoat (coat/coatRough -> physical), sheen (-> physical), emissive_strength, specular (specInt/spec colour), ior (F0 -> specInt), transmission (transmissionFactor -> transparency approximation, no refraction), volume thickness (stored only, no volumetric render). Probe ext.gltf: kind physical, coat 1, coatRough .2, sheen .9, specInt .8, spec [.9,.85,.8], ior 1.5, thickness .4; quad physical avg [253,87,72] vs standard [145,50,43] |
+| KHR_texture_transform | ✅ GL | parsed from any of baseColor/normal/emissive/occlusion/metallicRoughness texture refs (first found; single UV transform per material — per-map transforms waived) |
 | Textures in glTF (only baseColor sampled) | ✅ | only images referenced by baseColorTexture are decoded |
 | OBJ / MTL loader | ✅ GL | `loadOBJ(url)` + `parseOBJ/parseMTL` (host/web/wl_loaders.js): v/vt/vn, fan triangulation, `usemtl`, `mtllib` auto-fetch (Kd -> colour, Ks -> specInt, Ns -> specPow, map_Kd -> texture); probe cube.obj -> mesh 3 colour [0.75,0.65,0.35] specInt 0.5, 731 px. Multi-material groups merged into one mesh (first material applied) — multi-material split waived |
 | FBX / Collada / USDZ / STL / PLY / 3MF / AMF / X3D / VRML loaders | ✅ STL + PLY (others waived) | `loadSTL(url)` (binary + ASCII -> flat triangle soup), `loadPLY(url)` (ascii + binary_little_endian, x/y/z/nx/ny/nz/s/t + face lists); probes cube.stl 1324 px, cube.ply 2014 px. FBX / Collada / USDZ / 3MF / AMF / X3D / VRML **explicitly waived** (no parsers in scope — glTF + OBJ + STL + PLY cover the web asset pipeline) |
@@ -207,7 +207,8 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | vertex colours (COLOR_0, host-extracted stream) | ✅ GL | ❌ debt | ❌ debt |
 | sampler controls (wrap/filter/anisotropy) | ✅ GL | ❌ debt | ❌ debt |
 | data/canvas/video textures + updateTexture | ✅ GL | ❌ debt | ❌ debt |
-| texture transform (offset/repeat/rotation; KHR_texture_transform baseColor) | ✅ GL | ❌ debt | ❌ debt |
+| texture transform (offset/repeat/rotation; KHR_texture_transform any map) | ✅ GL | ❌ debt | ❌ debt |
+| glTF KHR_materials_* subset (clearcoat/sheen/specular/ior/transmission approx) | ✅ GL | ❌ debt | ❌ debt |
 | HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ❌ debt | ❌ debt |
 | tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ❌ debt | ❌ debt |
 | alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ❌ debt | ❌ debt |

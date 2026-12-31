@@ -487,7 +487,23 @@ export class Weblood {
           emisFactor: m.emissiveFactor || [0, 0, 0],
           emisInt: ((m.emissiveFactor && (m.emissiveFactor[0] + m.emissiveFactor[1] + m.emissiveFactor[2]) > 0)
             ? ((m.extensions && m.extensions.KHR_materials_emissive_strength && m.extensions.KHR_materials_emissive_strength.emissiveStrength) || 1) : 0) };
-        { const kt = pbr && pbr.baseColorTexture && pbr.baseColorTexture.extensions && pbr.baseColorTexture.extensions.KHR_texture_transform; if (kt) e.uv = kt; }
+        {
+          const cands = [pbr && pbr.baseColorTexture, m.normalTexture, m.emissiveTexture, m.occlusionTexture, pbr && pbr.metallicRoughnessTexture];
+          for (const t of cands) { const kt = t && t.extensions && t.extensions.KHR_texture_transform; if (kt) { e.uv = kt; break; } }
+        }
+        {
+          const mx = m.extensions || {};
+          const cc = mx.KHR_materials_clearcoat, sh = mx.KHR_materials_sheen, tr = mx.KHR_materials_transmission, sp = mx.KHR_materials_specular, io = mx.KHR_materials_ior, vo = mx.KHR_materials_volume;
+          e.alphaFactor = (pbr && pbr.baseColorFactor) ? pbr.baseColorFactor[3] : 1;
+          e.clearcoat = (cc && cc.clearcoatFactor != null) ? cc.clearcoatFactor : 0;
+          e.clearcoatRough = (cc && cc.clearcoatRoughnessFactor != null) ? cc.clearcoatRoughnessFactor : 0;
+          e.sheen = (sh && sh.sheenColorFactor) ? Math.min(1, (sh.sheenColorFactor[0] + sh.sheenColorFactor[1] + sh.sheenColorFactor[2]) / 3) : 0;
+          e.transmission = (tr && tr.transmissionFactor != null) ? tr.transmissionFactor : 0;
+          e.specInt = (sp && sp.specularFactor != null) ? sp.specularFactor : null;
+          e.specCol = (sp && sp.specularColorFactor) ? sp.specularColorFactor : null;
+          e.ior = (io && io.ior != null) ? io.ior : 0;
+          e.thickness = (vo && vo.thicknessFactor != null) ? vo.thicknessFactor : 0;
+        }
         if (this.mapsEnabled) {
           const occ = m.occlusionTexture, em = m.emissiveTexture;
           if (occ && occ.index != null) { e.ao = srcOf(occ) + 1; used.add(e.ao - 1); }
@@ -602,6 +618,13 @@ export class Weblood {
           if (d.alphaMode === 'BLEND') { d.transparent = true; d.opacity = (md.alphaFactor != null ? md.alphaFactor : 1.0); }
           if (md.emisFactor && (md.emisFactor[0] + md.emisFactor[1] + md.emisFactor[2]) > 0) { d.emis = md.emisFactor.slice(0, 3); d.emisInt = md.emisInt || 1; }
           if (md.uv) d.uvX = { offset: md.uv.offset || [0, 0], repeat: md.uv.scale || [1, 1], rot: md.uv.rotation || 0 };
+          if (md.clearcoat > 0 || md.sheen > 0) { d.coat = md.clearcoat || 0; d.coatRough = md.clearcoatRough || 0.1; d.sheen = md.sheen || 0; d.kind = 'physical'; d.kindIx = 9; }
+          if (md.transmission > 0) { d.transmission = md.transmission; d.transparent = true; d.opacity = Math.min(d.opacity, Math.max(0.05, 1 - md.transmission * 0.7)); }   // approximation: alpha blend, no refraction
+          if (md.specInt != null) d.specInt = md.specInt;
+          if (md.specCol) d.spec = md.specCol.slice(0, 3);
+          if (md.ior > 0) { d.ior = md.ior; const f0 = Math.pow((md.ior - 1) / (md.ior + 1), 2); d.specInt = (md.specInt !== undefined ? md.specInt : 1) * Math.max(0.2, Math.min(1, f0 / 0.04)); }
+          if (md.thickness > 0) d.thickness = md.thickness;
+          if (md.alphaFactor != null && d.alphaMode === 'BLEND' && !(md.transmission > 0)) d.opacity = md.alphaFactor;
           this._invalidateDlist(); }
       }
       this._matLoaded = firstNew + newCount;
@@ -2074,7 +2097,7 @@ export class Weblood {
         kind: 0, r: base.r, g: base.g, b: base.b, specPow: base.specPow, specInt: base.specInt,
         metal: ex.metal || 0, rough: ex.rough !== undefined ? ex.rough : 1,
         emis: [1, 1, 1], emisInt: 0, aoInt: 0.8, alphaTest: 0, side: 2, wire: false, polyOff: [0, 0],
-        envInt: 1, matcapInt: 1, bumpScale: 1, dispScale: 0, custom: null, customSrc: null, vcol: false, coat: 0, coatRough: 0.1, sheen: 0, uvX: null, transparent: false, opacity: 1.0, blending: 'normal', visible: true, renderOrder: 0, layers: 0xffffffff, drawRange: null,
+        envInt: 1, matcapInt: 1, bumpScale: 1, dispScale: 0, custom: null, customSrc: null, vcol: false, coat: 0, coatRough: 0.1, sheen: 0, transmission: 0, ior: 0, thickness: 0, uvX: null, transparent: false, opacity: 1.0, blending: 'normal', visible: true, renderOrder: 0, layers: 0xffffffff, drawRange: null,
         maps: { ao: ex.aoSlot || 0, emis: ex.emisSlot || 0, nrm: ex.nrmSlot || 0, bump: 0, alpha: 0, matcap: 0, disp: 0, env: 0, mr: ex.mrSlot || 0 },
       };
     }
