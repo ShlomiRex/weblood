@@ -266,6 +266,34 @@ export class Weblood {
   /** Force the next render to re-emit + re-establish GL state. */
   _invalidateDlist() { if (this.state) this.state[ABI.H_DLIST_GEN] = -1; this._lastMat = -1; }
 
+  /** G6: decode an audio file (wav/mp3/ogg via WebAudio decodeAudioData). Returns metadata + AudioBuffer; no playback engine. */
+  async loadAudio(url) {
+    const buf = await (await fetch(url, { cache: 'no-store' })).arrayBuffer();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ac = this.audioCtx || (this.audioCtx = new AC());
+    const ab = await new Promise((res, rej) => ac.decodeAudioData(buf.slice(0), res, rej));
+    return { duration: ab.duration, sampleRate: ab.sampleRate, channels: ab.numberOfChannels, length: ab.length, buffer: ab };
+  }
+  /** G6: text as a texture — rasterized with the browser canvas 2D text engine (system fonts) -> texture slot.
+   *  opts: { size (px, 64), color ('#fff'), bg (optional fill), font, weight ('bold'), pad (8) }. */
+  addTextTexture(text, opts = {}) {
+    const fontPx = opts.size || 64;
+    const pad = opts.pad !== undefined ? opts.pad : 8;
+    const font = `${opts.weight || 'bold'} ${fontPx}px ${opts.font || 'ui-monospace, Menlo, monospace'}`;
+    const cv = document.createElement('canvas');
+    const ctx = cv.getContext('2d');
+    ctx.font = font;
+    const w = Math.ceil(ctx.measureText(text).width + pad * 2);
+    cv.width = w; cv.height = Math.ceil(fontPx * 1.35 + pad * 2);
+    const c2 = cv.getContext('2d');
+    c2.font = font; c2.textBaseline = 'middle';
+    if (opts.bg) { c2.fillStyle = opts.bg; c2.fillRect(0, 0, cv.width, cv.height); }
+    c2.fillStyle = opts.color || '#ffffff';
+    c2.fillText(text, pad, cv.height / 2);
+    const slot = this.addTextureCanvas(cv, { wrap: 'clamp', aniso: 4 });
+    return slot;
+  }
+
   /** G6: Wavefront OBJ loader (auto-loads mtllib relative to objUrl). Returns mesh id (spawn it). */
   async loadOBJ(objUrl, opts = {}) {
     const base = objUrl.replace(/[^/]*$/, '');

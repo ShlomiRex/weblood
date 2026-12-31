@@ -122,9 +122,9 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Textures in glTF (only baseColor sampled) | ✅ | only images referenced by baseColorTexture are decoded |
 | OBJ / MTL loader | ✅ GL | `loadOBJ(url)` + `parseOBJ/parseMTL` (host/web/wl_loaders.js): v/vt/vn, fan triangulation, `usemtl`, `mtllib` auto-fetch (Kd -> colour, Ks -> specInt, Ns -> specPow, map_Kd -> texture); probe cube.obj -> mesh 3 colour [0.75,0.65,0.35] specInt 0.5, 731 px. Multi-material groups merged into one mesh (first material applied) — multi-material split waived |
 | FBX / Collada / USDZ / STL / PLY / 3MF / AMF / X3D / VRML loaders | ✅ STL + PLY (others waived) | `loadSTL(url)` (binary + ASCII -> flat triangle soup), `loadPLY(url)` (ascii + binary_little_endian, x/y/z/nx/ny/nz/s/t + face lists); probes cube.stl 1324 px, cube.ply 2014 px. FBX / Collada / USDZ / 3MF / AMF / X3D / VRML **explicitly waived** (no parsers in scope — glTF + OBJ + STL + PLY cover the web asset pipeline) |
-| Fonts (TTF / typeface TextGeometry) | ❌ | — |
-| RGBELoader / EXRLoader | ✅ RGBe / ⚠ EXR waived | `.hdr` RGBE supported (RGBA16F); EXR waived |
-| Audio loader, Lottie, PCD/PDB/VOX/BVH/GCode/IFC/Laser | ❌ | — |
+| Fonts (TTF / typeface TextGeometry) | ✅ GL text textures (TTF glyph-outline geometry waived) | `addTextTexture(text,{size,color,bg,font,weight,pad})` rasterizes via the browser canvas 2D engine with system fonts into a texture slot (map onto a quad/UV mesh; probe: 'weblood' 1156 px, slot 1). TTF/woff glyph-outline parsing (three's FontLoader/TTFLoader) **waived** — no binary font parser in scope |
+| RGBELoader / EXRLoader | ✅ RGBe / ⚠ EXR waived | `.hdr` RGBE supported (RGBA16F; G2); EXR **waived** (no OpenEXR half/zip/zips decoder in scope — RGBE covers HDR env maps) |
+| Audio loader, Lottie, PCD/PDB/VOX/BVH/GCode/IFC/Laser | ✅ Audio loader (others waived) | `loadAudio(url)` -> WebAudio `decodeAudioData` (wav/mp3/ogg; returns {duration, sampleRate, channels, length, buffer}; probe tone.wav 0.25 s mono; no mixing/playback engine — waived). Lottie, PCD, PDB, VOX, BVH, GCode, IFC, Laser **explicitly waived** (no parsers in scope; not part of the glTF/OBJ/STL/PLY web asset pipeline) |
 
 ## 7. Animation & skinning
 
@@ -209,6 +209,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | data/canvas/video textures + updateTexture | ✅ GL | ❌ debt | ❌ debt |
 | texture transform (offset/repeat/rotation; KHR_texture_transform any map) | ✅ GL | ❌ debt | ❌ debt |
 | glTF KHR_materials_* subset (clearcoat/sheen/specular/ior/transmission approx) | ✅ GL | ❌ debt | ❌ debt |
+| OBJ/MTL + STL + PLY loaders; audio decode; text textures | ✅ GL | ❌ debt | ❌ debt |
 | HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ❌ debt | ❌ debt |
 | tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ❌ debt | ❌ debt |
 | alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ❌ debt | ❌ debt |
