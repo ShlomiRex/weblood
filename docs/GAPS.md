@@ -228,7 +228,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | colour space (sRGB decode / output encode, gated) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | cube maps (static env samplerCube; cube RTs waived) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
-| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ✅ G14.1 phong/basic/lambert/depth + emissive (MatU.matC kind + emis, `setMaterial(m,{kind,emissive,emissiveIntensity}), material(m)`; probes basic a367f4.., lambert f99d10.., depth 13443e.., emis f0e639.., default pin restored 0x92cd3d0bb5ac71bd) · ⏳ toon/matcap/normal/standard(GGX)/physical, alphaTest, side/wireframe/polygonOffset, bump/disp (2026-12-31, G14.2+) | ✅ G14.1 MSL kind/emissive branches (native host sets kind 0 → golden unchanged); GGX/maps/alphaTest etc ⏳ 2026-12-31 (G14.2+) |
+| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ✅ G14.1+2 phong/basic/lambert/depth/emissive/toon/normal/matcap/standard(GGX metal-rough)/physical(GGX) + alphaTest (WGSL `setMaterial(m,{kind,emissive,emissiveIntensity,metalness,roughness,alphaTest,color})`; probes basic a367f4.., lambert f99d10.., depth 13443e.., emis f0e639.., std-dielectric ea2f84.., std-metal 491219.., physical bb1870.., toon e13a1c.., normal 2ff75d.., pin restored; alphaTest discards when texture alpha < cutoff — default texture opaque so hash unchanged) · ⏳ side/wireframe/polygonOffset, bump/disp, full physical clearcoat/sheen (2026-12-31, G14.3+) | ✅ G14.1+2 MSL: kind/emissive/toon/normal/matcap/GGX/alphaTest branches + camera globals (native sets kind 0 → golden unchanged) · ⏳ same remainder (G14.3+) |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | normal map (derivative TBN) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
@@ -468,3 +468,12 @@ GOAL.md "Phase 2" table and docs/STATUS.md.
   hold (WebGPU pin 0x92cd3d0bb5ac71bd restored after kind toggles; native match=YES).
   Remaining G14: toon/matcap/normal/standard(GGX)/physical shading, alphaTest, side/wireframe/polygonOffset,
   vertex colours attr, map set + sampler controls + texture transform + sRGB, compressed/cube/HDR textures.
+
+
+### G14.2 DONE 2026-12-31
+WGSL+MSL: GGX metal-rough standard/physical (metalness = matB.y, roughness = matB.z, camera pos added to
+globals as `cam`), toon 2-band ramp, normal-visualisation, matcap (base texture as matcap via normal-xy
+lookup), alphaTest discard (matC.y). WebGPU host `setMaterial` accepts metalness/roughness/alphaTest.
+Probes: stdDielectric ea2f842082247f02, stdMetal 491219871829d998, physical bb1870d497848a31, toon
+e13a1cc5d34809aa, normal 2ff75d48531d0698, matcap a367f43db6e867c8 (=unlit on the default white tex),
+alphaTest unchanged (opaque default texture), restore pin 0x92cd3d0bb5ac71bd; native match=YES.

@@ -13,6 +13,7 @@ struct Globals {
   tone: vec4<f32>,         // M12 P2: x = toneMapping on, y = exposure
   env: vec4<f32>,          // M12 P6a: rgb = hemisphere top colour, w = on/off
   envBot: vec4<f32>,       // M12 P6a: rgb = hemisphere bottom colour
+  cam: vec4<f32>,          // G14: camera world position (PBR view vector)
 };
 @group(0) @binding(0) var<uniform> G: Globals;
 // static per-slot data: 3 vec4 per slot — quat(xyzw) | scale(xyz,0) | tint(rgb,0)
@@ -79,6 +80,9 @@ fn aces(c: vec3<f32>) -> vec3<f32> {
     att = att * att;
     lit += lc.rgb * lc.w * att * max(dot(i.wn, d / dist), 0.0);
   }
+  if (M.matC.y > 0.0) {
+    if (textureSample(tex, samp, i.uv).a < M.matC.y) { discard; }
+  }
   let texc = textureSample(tex, samp, i.uv).rgb;
   let kind = i32(M.matC.x + 0.5);
   var col: vec3<f32>;
@@ -96,7 +100,40 @@ fn aces(c: vec3<f32>) -> vec3<f32> {
   } else if (kind == 6) {                      // depth
     let d = clamp(i.pos.z * 0.5 + 0.5, 0.0, 1.0);
     col = vec3<f32>(d);
-  } else {                                     // fallback lit diffuse (GGX standard/physical in G14.2)
+  } else if (kind == 7 || kind == 8) {         // standard/physical: GGX metal-rough (sun + ambient/hemi)
+    let N = i.wn;
+    let L = normalize(G.ld[0].xyz);
+    let V = normalize(G.cam.xyz - i.wpos);
+    let ndv = max(dot(N, V), 1e-4);
+    let ndl = max(dot(N, L), 0.0);
+    let metal = clamp(M.matB.y, 0.0, 1.0);
+    let rough = clamp(M.matB.z, 0.04, 1.0);
+    let a = rough * rough;
+    let a2 = a * a;
+    let albedo = i.tint * M.matA.rgb * texc;
+    let F0 = mix(vec3<f32>(0.04), albedo, metal);
+    let kD = (1.0 - F0) * (1.0 - metal);
+    let H = normalize(L + V);
+    let ndh = max(dot(N, H), 0.0);
+    let dd = ndh * ndh * (a2 - 1.0) + 1.0;
+    let D = a2 / (3.14159265 * dd * dd);
+    let kk = (rough + 1.0) * (rough + 1.0) / 8.0;
+    let G1 = (ndv / (ndv * (1.0 - kk) + kk)) * (ndl / (ndl * (1.0 - kk) + kk));
+    let vdh = max(dot(V, H), 0.0);
+    let F = F0 + (1.0 - F0) * pow(1.0 - vdh, 5.0);
+    let specT = (D * G1 * F) / (4.0 * ndv * ndl + 1e-4);
+    let amb = G.amb.rgb + G.env.w * mix(G.envBot.rgb, G.env.rgb, N.y * 0.5 + 0.5);
+    col = ((kD * albedo * (1.0 / 3.14159265) + specT) * ndl * G.ld[1].rgb + kD * albedo * amb) * i.fog;
+  } else if (kind == 3) {                      // toon (2-band ramp on sun ndl)
+    let ndl = max(dot(i.wn, normalize(G.ld[0].xyz)), 0.0);
+    let band = select(select(0.35, 0.75, ndl > 0.55), 1.0, ndl > 0.85);
+    col = i.tint * M.matA.rgb * (G.amb.rgb + G.ld[1].rgb * band) * texc * i.fog;
+  } else if (kind == 4) {                      // matcap (uses the material texture as matcap, normal-xy lookup)
+    let uv2 = i.wn.xy * 0.5 + 0.5;
+    col = i.tint * textureSample(tex, samp, uv2).rgb;
+  } else if (kind == 5) {                      // normal visualisation
+    col = i.wn * 0.5 + 0.5;
+  } else {
     col = i.tint * M.matA.rgb * lit * texc * i.fog;
   }
   if (M.emis.w != 0.0) {
@@ -156,6 +193,7 @@ export class WeBloodWgpu {
   }
 
   setCamera(eye, target, up, fov, near, far) {
+    this.camEye = [eye[0], eye[1], eye[2]];
     const v = this.view;
     v[ABI.V_EYE] = eye[0]; v[ABI.V_EYE + 1] = eye[1]; v[ABI.V_EYE + 2] = eye[2];
     v[ABI.V_TARGET] = target[0]; v[ABI.V_TARGET + 1] = target[1]; v[ABI.V_TARGET + 2] = target[2];
@@ -404,8 +442,8 @@ export class WeBloodWgpu {
     });
 
     // globals: vp (16) + lights (44) + ambient (4) + tone (4) = 272 bytes
-    this.globalsBuf = device.createBuffer({ size: 304, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.gf = new Float32Array(76);
+    this.globalsBuf = device.createBuffer({ size: 320, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.gf = new Float32Array(80);
     // static per-slot storage: ENT_CAP * 12 f32
     this.staticBuf = device.createBuffer({ size: ABI.ENT_CAP * 12 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.staticBuf, 0,
@@ -484,21 +522,24 @@ export class WeBloodWgpu {
   setEnv(top, bottom) { this.envTop = top; this.envBot = bottom; this.envOn = true; return this; }
   /** G14: material controls on the WebGPU host — kind ('phong'|'basic'|'lambert'|'depth'), emissive rgb, emissiveIntensity. */
   setMaterial(m, opts = {}) {
-    const KIND = { phong: 0, basic: 1, lambert: 2, toon: 2, depth: 6, normal: 0, standard: 0, physical: 0, matcap: 1, distance: 6 };
+    const KIND = { phong: 0, basic: 1, lambert: 2, toon: 3, matcap: 4, normal: 5, depth: 6, standard: 7, physical: 8, distance: 6 };
     const u = this.matU && this.matU[m];
     if (!u) return this;
     if (opts.kind !== undefined) u[8] = KIND[opts.kind] !== undefined ? KIND[opts.kind] : 0;
     if (opts.emissive !== undefined) { const e = opts.emissive; u[12] = e[0]; u[13] = e[1]; u[14] = e[2]; if (u[15] === 0 && (e[0] + e[1] + e[2]) > 0) u[15] = 1; }
     if (opts.emissiveIntensity !== undefined) u[15] = opts.emissiveIntensity;
     if (opts.color !== undefined) { u[0] = opts.color[0]; u[1] = opts.color[1]; u[2] = opts.color[2]; }
+    if (opts.metalness !== undefined) u[5] = opts.metalness;
+    if (opts.roughness !== undefined) u[6] = opts.roughness;
+    if (opts.alphaTest !== undefined) u[9] = opts.alphaTest;
     this.device.queue.writeBuffer(this.matBufs[m], 0, u);
     return this;
   }
   material(m) {
     const u = this.matU && this.matU[m];
     if (!u) return null;
-    const kind = ['phong', 'basic', 'lambert', null, null, null, 'depth'][u[8] | 0] || 'phong';
-    return { kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15] };
+    const kind = ['phong', 'basic', 'lambert', 'toon', 'matcap', 'normal', 'depth', 'standard', 'physical'][u[8] | 0] || 'phong';
+    return { kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15], metalness: u[5], roughness: u[6], alphaTest: u[9] };
   }
 
   /** Cull + emit in the kernel, then record one instanced drawIndexed per command. */
@@ -512,6 +553,8 @@ export class WeBloodWgpu {
     this.gf[64] = this.toneOn ? 1 : 0; this.gf[65] = this.toneExposure; this.gf[66] = 0; this.gf[67] = 0;
     this.gf[68] = this.envTop[0]; this.gf[69] = this.envTop[1]; this.gf[70] = this.envTop[2]; this.gf[71] = this.envOn ? 1 : 0;
     this.gf[72] = this.envBot[0]; this.gf[73] = this.envBot[1]; this.gf[74] = this.envBot[2]; this.gf[75] = 0;
+    const ce = this.camEye || [0, 0, 0];
+    this.gf[76] = ce[0]; this.gf[77] = ce[1]; this.gf[78] = ce[2]; this.gf[79] = 1;
     q.writeBuffer(this.globalsBuf, 0, this.gf);
     q.writeBuffer(this.paletteBuf, 0, this.state.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
     const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;
