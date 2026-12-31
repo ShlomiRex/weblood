@@ -269,13 +269,13 @@ must be added in the same commit as each new GL feature.
 
 | # | issue | status |
 |---|---|---|
-| K1 | Star Swarm / host tint band: enemy/player tints render pale (setTint colours do not show as red/cyan on the GL host) | OPEN — cosmetic; needs tint band upload/lookup fix |
-| K2 | RAM heap metric: three-side `performance.memory` JS-heap capture varies between solo page loads (two rows flipped to LOSE in solo runs, WIN in same-load suite runs) | DOCUMENTED — compare same-load; consider a deterministic heap proxy |
-| K3 | `setSun` host property is dead code on the GL host (lights come from kernel-written view) | OPEN — remove or wire up |
-| K4 | Old `bench/wgpu.*` harness + `quantize-measure.py` removed (stale pins); WebGPU bench coverage now via `wl_wgpu.golden()` probe | CLOSED (deleted) |
-| K5 | ABI v12 ENT_CAP=2048 resize diverged native vs wasm checksum; reverted, kept at ENT_CAP 4096 | CLOSED (reverted) — documented in git history |
-| K6 | Map size/uniform slots: GL FS has AO/emissive slots not surfaced in the material API | OPEN — see §2 |
-| K7 | `bench/examples.html` full 20-scenario paired suite exceeds a 420 s agent tool cap (~8 min) | DOCUMENTED — run in chunks via `only=id1,id2` |
+| K1 | Star Swarm / host tint band: enemy/player tints render pale (setTint colours do not show as red/cyan on the GL host) | CLOSED 2026-12-31 (G10) — root cause: setTint/setQuat/setScale wrote dead entity-record offsets instead of the static GPU region (STATIC_BASE + slot·12, ST_TINT/ST_QUAT/ST_SCALE); fixed and verified (tint → [255,68,75], rotation 529→651 px) |
+| K2 | RAM heap metric: three-side `performance.memory` JS-heap capture varies between solo page loads (two rows flipped to LOSE in solo runs, WIN in same-load suite runs) | DOCUMENTED 2026-12-31 (G13) — RAM comparisons must be read same-load (official protocol: fresh engine per scenario, both sides same page); variance reason: browser JS-heap capture is not deterministic across page loads; no deterministic heap proxy without instrumentation overhead |
+| K3 | `setSun` host property is dead code on the GL host (lights come from kernel-written view) | CLOSED 2026-12-31 (G5) — setSun/setDirectionalLight now override kernel light 0 in u_ld with cache invalidation (verified orange [63,31,7] → reverts to dark on removal) |
+| K4 | Old `bench/wgpu.*` harness + `quantize-measure.py` removed (stale pins); WebGPU bench coverage now via `wl_wgpu.golden()` probe | CLOSED (deleted); G11 re-verified WebGPU golden = 0x92cd3d0bb5ac71bd |
+| K5 | ABI v12 ENT_CAP=2048 resize diverged native vs wasm checksum; reverted, kept at ENT_CAP 4096 | CLOSED (reverted) — documented in git history; check-pins native/wasm checksum 334276854849676808 match |
+| K6 | Map size/uniform slots: GL FS has AO/emissive slots not surfaced in the material API | CLOSED 2026-12-31 (G13) — `setMaterial(m,{maps:{ao, emis, nrm, mr, bump, alpha, matcap, env, disp}})` accepts the slots and `material(m).maps` returns them (raw material record); G1 loader also fills aoSlot/emisSlot |
+| K7 | `bench/examples.html` full 20-scenario paired suite exceeds a 420 s agent tool cap (~8 min) | DOCUMENTED 2026-12-31 (G13) — run in chunks via `only=id1,id2`; per-scenario blocks are B=200/R=20 paired+drained |
 
 ## 15. Related docs
 
@@ -436,3 +436,13 @@ ABI v15 declarations + refreshed pack script); Docs & migration ✅ (`docs/MIGRA
 waived (tracked), editor/devtools waived (non-goal), examples corpus 24 pages shipped with the ≥60-page
 target tracked as dated backlog (2026-12-31). GL golden 0xd6939835f4fba2af held; package pack verified
 (62 849 B wasm, ABI 15, zero imports).
+
+
+## G13 exit note (known-issues register)
+
+K1–K7 resolved or documented with a reason: K1 tint (CLOSED — static-region fix, G10), K2 heap metric
+variance (DOCUMENTED — same-load protocol; browser JS-heap capture non-deterministic), K3 dead setSun
+(CLOSED — live override, G5), K4 stale WGPU bench harness (CLOSED — deleted; WebGPU golden re-verified
+in G11), K5 ENT_CAP resize divergence (CLOSED — reverted; checksums match), K6 AO/emissive slots
+(CLOSED — surfaced via maps.ao/maps.emis and material().maps), K7 bench chunking (DOCUMENTED — run in
+`only=` chunks). GL golden 0xd6939835f4fba2af held throughout.

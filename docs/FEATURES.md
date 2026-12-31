@@ -442,3 +442,8 @@ three-adapter}.js, index.html (playable ?engine=), bench.html (comparison).
 ## G12 — Ecosystem & tooling
 
 - **G12 close — @weblood/core 0.8.0, full TS declarations, migration guide, §11 rows**: `packages/core/package.json` 0.8.0; `scripts/pack-core.mjs` syncs wl.js + wl.wasm + wl_geo/wl_loaders/wl_anim/wl_pick/wl_controls (verified 62 849 B, ABI 15, zero imports); `packages/core/index.d.ts` rewritten for the full ABI v15 API; new `docs/MIGRATION.md` three.js → weblood table. GAPS §11 rows: Audio ✅ decode (spatial/analyser waived), TS types ✅, docs ✅, WebXR/physics/worker/editor waived, examples corpus 24 pages (≥60 tracked). **G12 COMPLETE** with explicit waivers/tracked backlog.
+
+
+## G13 — Known-issues register
+
+- **G13 close**: K1 (tint pale) CLOSED — root cause setTint/setQuat/setScale writing dead entity-record offsets instead of the static GPU region (fixed in G10, verified tint [255,68,75]); K2 RAM heap-metric variance DOCUMENTED (same-load protocol; browser JS-heap capture non-deterministic); K3 dead setSun CLOSED (live override since G5); K4 stale WGPU bench harness CLOSED (deleted; WebGPU golden re-verified G11); K5 ENT_CAP divergence CLOSED (reverted; checksums match); K6 AO/emissive slots CLOSED (surfaced via setMaterial maps + material().maps, loader fills aoSlot/emisSlot); K7 bench chunking DOCUMENTED (only= chunks). **G13 COMPLETE**.

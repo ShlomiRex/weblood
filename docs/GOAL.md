@@ -215,3 +215,27 @@ Baseline already achieved (kept as regression gates while closing gaps):
 
 Gap inventory: [docs/GAPS.md](GAPS.md) (§1–12 rows, §13 prioritized backlog).
 Feature log: [docs/FEATURES.md](FEATURES.md). Benchmarks: [bench/BENCHMARKS.md](../bench/BENCHMARKS.md).
+
+
+**G13 (Known-issues register) — COMPLETE.** K1–K7 all resolved or documented with a reason (see GAPS
+§14 and the G13 exit note): K1 tint CLOSED (static-region fix, G10), K3 setSun CLOSED (G5), K6
+AO/emissive slots CLOSED (maps.ao/emis surfaced), K4/K5 CLOSED (deleted/reverted), K2/K7 DOCUMENTED
+(same-load RAM protocol; `only=` bench chunks).
+
+## Final status (G1–G13)
+
+Milestones G1–G13 are all COMPLETE or COMPLETE-with-explicit-waivers/tracked-debt as recorded above:
+G1 materials, G2 textures, G3 geometry builders, G4 render state & output, G5 lighting & shadows, G6
+loaders & formats, G7 post-processing, G8 animation API, G9 morph targets, G10 picking & controls,
+G11 backend-parity debt register (dated; zero-debt code-parity gate NOT met — WGSL/MSL port of GL-only
+features tracked), G12 ecosystem & tooling (@weblood/core 0.8, TS types, migration guide; WebXR/physics/
+worker/editor waived; examples corpus 24/60 tracked), G13 known issues closed/documented.
+
+Pins: `./scripts/check-pins.sh` → 55/55 tests pass, kernel checksum 334276854849676808 (wasm = pinned),
+native Metal golden 0x92cd3d0bb5ac71bd match=YES, WebGPU golden 0x92cd3d0bb5ac71bd (in-browser
+verified), GL golden 0xd6939835f4fba2af unchanged throughout.
+
+Tracked remaining work (honest): (1) G11 zero-debt gate — port GL-only feature set (uber-FS materials,
+map set, shadows, post/bloom, RT breadth, compressed/cube textures, overlays/sprites/sky/GPGPU) to
+WebGPU + Metal; (2) G12 examples corpus 24 → 60 pages; (3) G12 waivers: WebXR, physics bindings,
+OffscreenCanvas/worker rendering; (4) bench RAM heap-capture variance (K2, documented).
