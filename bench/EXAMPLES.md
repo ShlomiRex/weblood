@@ -783,3 +783,13 @@ Probes: threeCalls 1, threeTris 2 000, visible 2.
 Paired+drain: blood 0.0040 ms vs three 0.0080 ms -> **2.00×**; scene-data
 205.6 KB vs 168 KB (weblood 32 B/vertex vs three 24 B without UV);
 total 1.38 MB vs three 2.50 MB. Coverage: 12 / 20 scenarios.
+
+
+## M10 coverage — scenario 13: webgl_instancing_scatter
+
+2 000 Suzanne instances scattered on a sphere (r=30, mulberry32(777) uniform
+directions + random quats + scale 0.25..0.6), same transforms both sides,
+static camera fov 60 at z=90; deviation: deterministic scatter instead of
+mouse-raycast scatter. Probes: threeCalls 1, threeTris 1 934 000, visible 2 000
+(2000 x 967 = exact). Paired+drain: blood 0.0020 ms vs three 0.0080 -> **4.00×**;
+scene-data 23.6 KB vs 145.9 KB; total 0.90 MB vs 3.35 MB. Coverage 13/20.

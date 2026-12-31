@@ -294,6 +294,59 @@ async function setupInstPerf(count) {
   };
 }
 
+// ═══ 1b. webgl_instancing_scatter ═══════════════════════════════════════════
+// Official: InstancedMesh of Suzanne scattered over a surface with raycast
+// mouse scatter. Port: deterministic scatter on a sphere (r=30) with
+// mulberry32(777) positions + random quats + scale 0.25..0.6; same transforms
+// both sides; static camera fov 60 at z=90; per-frame = render only.
+let scatIds = [];
+async function setupScatter() {
+  await newEngine();
+  await ensureSuzanne();
+  suzMeshId = await bloodLoadGeometry(encodeGltf(suzanne.position, null, null, suzanne.index));
+  const N = 2000;
+  const rng = mulberry32(777);
+  const snap = [];
+  for (let i = 0; i < N; i++) {
+    const u = rng() * 2 - 1, ph = rng() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+    const x = Math.cos(ph) * s * 30, y = u * 30, z = Math.sin(ph) * s * 30;
+    let qx = rng() * 2 - 1, qy = rng() * 2 - 1, qz = rng() * 2 - 1, qw = rng() * 2 - 1;
+    const l = Math.hypot(qx, qy, qz, qw) || 1; qx /= l; qy /= l; qz /= l; qw /= l;
+    snap.push([x, y, z, qx, qy, qz, qw, 0.25 + rng() * 0.35]);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(suzanne.position, 3));
+  geo.setIndex(new THREE.BufferAttribute(suzanne.index, 1));
+  geo.computeVertexNormals();
+  const t = makeThree(new THREE.PerspectiveCamera(60, W / H, 1, 300));
+  t.scene.background = new THREE.Color(0x101014);
+  t.camera.position.set(0, 0, 90);
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshNormalMaterial(), N);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  for (let i = 0; i < N; i++) {
+    const a = snap[i];
+    v.set(a[0], a[1], a[2]); q.set(a[3], a[4], a[5], a[6]); sc.setScalar(a[7]);
+    m4.compose(v, q, sc);
+    mesh.setMatrixAt(i, m4);
+  }
+  t.scene.add(mesh);
+  bloodClear();
+  scatIds = [];
+  for (let i = 0; i < N; i++) {
+    const a = snap[i];
+    const id = engine.spawn(suzMeshId, a[0], a[1], a[2], a[7]);
+    engine.setQuat(id, a[3], a[4], a[5], a[6]);
+    scatIds.push(id);
+  }
+  engine.setCamera([0, 0, 90], [0, 0, 0], [0, 1, 0], 60 * Math.PI / 180, 1, 300);
+  return {
+    threeFrame: () => t.renderer.render(t.scene, t.camera),
+    bloodFrame: () => { engine.render(); },
+    info: () => ({ threeCalls: t.renderer.info.render.calls, threeTris: t.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t.scene), heap: threeHeap() }),
+  };
+}
+
 // ═══ 2. webgl_instancing_dynamic ════════════════════════════════════════════
 // Official: amount^3 instances of Suzanne (scaled 0.5), every frame a JS loop
 // sets dummy.position / rotation.y / rotation.z + updateMatrix + setMatrixAt,
@@ -845,6 +898,7 @@ async function setupExtrude() {
 const scenarios = [
   { id: 'instancing_performance_1000', group: 'instperf', label: 'webgl_instancing_performance — 1 000 instances (static)', setup: () => setupInstPerf(1000) },
   { id: 'instancing_performance_4000', group: 'instperf', label: 'webgl_instancing_performance — 4 000 instances (static)', setup: () => setupInstPerf(4000) },
+  { id: 'instancing_scatter_2000',    group: 'instperf', label: 'webgl_instancing_scatter — 2 000 Suzanne scattered on a sphere (static)', setup: () => setupScatter() },
   { id: 'instancing_dynamic_1000',     group: 'instdyn',  label: 'webgl_instancing_dynamic — 1 000 instances (JS matrix update / frame)', setup: () => setupInstDyn(10) },
   { id: 'instancing_dynamic_3375',     group: 'instdyn',  label: 'webgl_instancing_dynamic — 3 375 instances (JS matrix update / frame)', setup: () => setupInstDyn(15) },
   { id: 'loader_gltf_helmet',          group: 'gltf',     label: 'webgl_loader_gltf — DamagedHelmet (render only)', setup: () => setupHelmetScene() },
