@@ -1,0 +1,8 @@
+#!/bin/sh
+# Verifies the vendored three.js game files are byte-identical to upstream.
+set -e
+cd "$(dirname "$0")/.."
+EXPECTED="$(grep -oE '^[0-9a-f]{64}  index\.html$' games/sunny-meadow/UPSTREAM.md | cut -d' ' -f1)"
+ACTUAL="$(shasum -a 256 games/sunny-meadow/index.html | cut -d' ' -f1)"
+if [ "$EXPECTED" != "$ACTUAL" ]; then echo "FAIL sunny-meadow index.html modified $(echo $ACTUAL) != $(echo $EXPECTED)"; exit 1; fi
+echo "ok sunny-meadow index.html unmodified ($ACTUAL)"
