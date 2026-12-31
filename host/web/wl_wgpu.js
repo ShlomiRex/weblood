@@ -940,6 +940,57 @@ export class WeBloodWgpu {
 
   /** Golden-image hash — async (WebGPU readback needs mapAsync). Same scene as
    *  the WebGL2 host: seed 1, 60 steps, 256x256, FNV-1a over RGBA (bottom-up). */
+  /** G15-rem (WGSL): fullscreen post pass. Draws srcRt (or the bound target via renderTo) to `opts.target`
+   *  (an RT) or the canvas, with the default passthrough fragment or a custom WGSL `opts.fragment`
+   *  (source for `@fragment fn pfs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32>`, free to use `t`, `s`, `textureDimensions(t)`). */
+  renderPost(srcRt, opts = {}) {
+    const device = this.device;
+    if (!this._postHdr) {
+      this._postHdr = `@group(0) @binding(0) var t: texture_2d<f32>;\n@group(0) @binding(1) var s: sampler;\n@vertex fn pvs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {\n  var p = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));\n  return vec4<f32>(p[i], 0.0, 1.0);\n}\n`;
+      this._postDefFrag = `@fragment fn pfs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {\n  let uv = p.xy / vec2<f32>(textureDimensions(t));\n  return textureSample(t, s, uv);\n}\n`;
+      this._postSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+      this._postBgl = device.createBindGroupLayout({ entries: [
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+      ]});
+      this._postLayout = device.createPipelineLayout({ bindGroupLayouts: [this._postBgl] });
+      this._postCache = new Map();
+    }
+    const frag = opts.fragment || this._postDefFrag;
+    let entry = this._postCache.get(frag);
+    if (!entry) {
+      const module = device.createShaderModule({ code: this._postHdr + frag });
+      const pipeline = device.createRenderPipeline({
+        layout: this._postLayout,
+        vertex: { module, entryPoint: 'pvs' },
+        fragment: { module, entryPoint: 'pfs', targets: [{ format: this.format }] },
+        primitive: { topology: 'triangle-list' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'always' },
+      });
+      entry = { pipeline };
+      this._postCache.set(frag, entry);
+    }
+    const bindGroup = device.createBindGroup({ layout: this._postBgl, entries: [
+      { binding: 0, resource: srcRt.view },
+      { binding: 1, resource: this._postSampler },
+    ]});
+    const out = opts.target || null;
+    const target = out ? out.tex : (this._rt ? this._rt.tex : (this._target || this.ctx.getCurrentTexture()));
+    const depthV = out ? out.depthView : (this._rt ? this._rt.depthView : this._depthView);
+    const enc = device.createCommandEncoder();
+    const pass = enc.beginRenderPass({
+      colorAttachments: [{ view: target.createView(), clearValue: { r: 0, g: 0, b: 0, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+      depthStencilAttachment: { view: depthV, depthClearValue: 1.0, depthLoadOp: 'clear', depthStoreOp: 'store' },
+    });
+    pass.setPipeline(entry.pipeline);
+    pass.setBindGroup(0, bindGroup);
+    pass.draw(3);
+    pass.end();
+    device.queue.submit([enc.finish()]);
+    this._curPipe = null;
+    return this;
+  }
+
   /** G15-rem: sun shadow map (depth-only pass + 3x3 PCF in the FS). opts { size, bias }. */
   setShadows(on, opts = {}) {
     this.shadows = !!on;
