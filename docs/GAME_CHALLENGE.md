@@ -231,3 +231,15 @@ Every child of Scene/Group got NaN scale -> degenerate matrix -> drawn but invis
 water disc and player all visible in the right places (190 frames, 0 JS errors, gaps 8).
 Remaining visual: terrain/water still pale (lighting/vertex-colour polish), trees small/absent check,
 flatShading, Points, hemisphere light, shadow extent.
+
+
+### Playthrough verified — game is playable unmodified on weblood (2026-12-31)
+
+- Terrain material confirmed: matId 5, vcol true, colVbo true, kind 7 (standard) -> shim colour path works.
+- Input: dispatched KeyW keydown -> 1.5 s later camera target moved (0, 2.1, -8.17) -> (0, -0.07, -18.18)
+  and eye followed to (0, 3.04, -11.88): player walks forward, camera follows, timer HUD running,
+  0 JS errors, 3,088 objects, ~1.9k draw calls / 294k tris, ~21 fps.
+
+Status: Sunny Meadow runs UNMODIFIED on weblood and is playable (start, move). Remaining: faithful look
+(flatShading, Points size/additive/vcol, hemisphere light, shadow extents), then the 1:1 benchmark vs
+three.js r160 (boot, paired-drained frame time, RAM).
