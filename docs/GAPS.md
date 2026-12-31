@@ -40,8 +40,8 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | MeshStandardMaterial (metal/rough PBR) | ⚠ GL | kind 7 `standard`: GGX metal/rough direct light + env/ambient approx, GL only; metalnessMap/roughnessMap not yet |
 | MeshPhysicalMaterial (clearcoat, transmission, sheen, iridescence, volume) | ⚠ GL | kind 8 `physical` aliases standard today; clearcoat/sheen subset pending |
 | MeshBasic / Lambert / Toon / Matcap / Normal / Depth materials | ✅ GL | `setMaterial(m, {kind:'basic'|'lambert'|'toon'|'matcap'|'normal'|'depth'})`; matcap uses `maps.matcap` sampled by N.xy; distance material missing |
-| ShaderMaterial / RawShaderMaterial (custom main-pass shaders) | ⚠ GL | only the custom **post** shader hook (`setPostShader`); main-pass ShaderMaterial + onBeforeCompile-style hook still missing |
-| onBeforeCompile / shader chunk overrides | ❌ | no shader hooking |
+| ShaderMaterial / RawShaderMaterial (custom main-pass shaders) | ✅ GL | `setMaterialShader(m, { fragment \| hook, uniforms })`: per-material fragment program against the built-in VS contract (v_col/v_uv/v_wp/v_wn/v_tint/v_fog/v_shadow + core uniforms auto-uploaded), onBeforeCompile-style `hook(fsSrc)`, user uniforms (float/vec/mat); `null` restores built-in. GL only |
+| onBeforeCompile / shader chunk overrides | ⚠ GL | `setMaterialShader(m,{hook})` patches the built-in FS source before compile (no ShaderChunk library) |
 | Normal map (tangent-space) | ✅ | 4.3b: per-pixel FS lighting + derivative TBN (GL only, §12) |
 | Emissive colour / emissive map | ✅ GL | `setMaterial(m, {emissive, emissiveIntensity})` all kinds; `maps.emis` slot; loader parses emissiveFactor + KHR_materials_emissive_strength; needs `mapsEnabled` for the map; not in WGPU/Metal |
 | Bump map | ✅ GL | derivative bump (Mikkelsen screen-space gradients, no tangents): `maps.bump` + `bumpScale`; works in kind 0 (switches to FS lighting) and all other kinds |
@@ -200,6 +200,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | per-pixel FS lighting | ✅ | ✅ (P3 base) | ✅ (P3 base) |
 | bump map (derivative) + displacement | ✅ GL | ❌ debt | ❌ debt |
 | per-material env/IBL (prefilter-lite) | ✅ GL | ❌ debt | ❌ debt |
+| main-pass custom shader hook (fragment + hook + user uniforms) | ✅ GL | ❌ debt | ❌ debt |
 | material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ❌ debt | ❌ debt |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ❌ | ❌ |

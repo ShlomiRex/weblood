@@ -966,6 +966,46 @@ export class Weblood {
     return n;
   }
 
+  /** G1 main-pass custom shader hook. opts:
+   *   fragment: complete GLSL ES 3.00 fragment shader (contract: built-in VS outputs
+   *             in vec3 v_col, in vec2 v_uv, in vec3 v_wp, in vec3 v_wn, in vec3 v_tint,
+   *             in float v_fog, in vec4 v_shadow + the core uniforms listed in _matLocs)
+   *   hook:     (builtinFsSource) => patchedFsSource   (onBeforeCompile-style)
+   *   uniforms: { name: number | number[] }            (uploaded on every material bind)
+   *  Pass null to restore the built-in material shader. */
+  setMaterialShader(m, opts) {
+    const d = this._mat(m);
+    if (!opts) { d.custom = null; d.customSrc = null; this._invalidateDlist(); return this; }
+    let frag = opts.fragment || null;
+    if (opts.hook) frag = opts.hook(this._fsSrc || '');
+    if (!frag) throw new Error('setMaterialShader: need fragment or hook');
+    d.customSrc = frag;
+    d.custom = this._compileMatShader(frag, opts.uniforms || {});
+    this._invalidateDlist();
+    return this;
+  }
+  _compileMatShader(frag, userUniforms) {
+    const gl = this.gl;
+    const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x);
+      if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, this._vsSrc));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, frag));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale'];
+    const L = {};
+    for (const n of names) L[n] = gl.getUniformLocation(prog, n);
+    const samplers = { u_static: 0, u_tex: 1, u_shadowMap: 3, u_aoMap: 4, u_emisMap: 5, u_nrmMap: 6, u_bumpMap: 8, u_alphaMap: 9, u_matcapMap: 10, u_dispMap: 11, u_matEnvMap: 12 };
+    const saved = gl.getParameter(gl.CURRENT_PROGRAM);
+    gl.useProgram(prog);
+    for (const k of Object.keys(samplers)) { const l = gl.getUniformLocation(prog, k); if (l) gl.uniform1i(l, samplers[k]); }
+    gl.useProgram(saved);
+    const uLocs = {};
+    for (const k of Object.keys(userUniforms)) uLocs[k] = gl.getUniformLocation(prog, k);
+    return { prog, L, user: userUniforms, uLocs };
+  }
+
   _mat(m) {
     this.matDB = this.matDB || [];
     let d = this.matDB[m];
@@ -976,7 +1016,7 @@ export class Weblood {
         kind: 0, r: base.r, g: base.g, b: base.b, specPow: base.specPow, specInt: base.specInt,
         metal: ex.metal || 0, rough: ex.rough !== undefined ? ex.rough : 1,
         emis: [1, 1, 1], emisInt: 0, aoInt: 0.8, alphaTest: 0, side: 2, wire: false, polyOff: [0, 0],
-        envInt: 1, matcapInt: 1, bumpScale: 1, dispScale: 0,
+        envInt: 1, matcapInt: 1, bumpScale: 1, dispScale: 0, custom: null, customSrc: null,
         maps: { ao: ex.aoSlot || 0, emis: ex.emisSlot || 0, nrm: ex.nrmSlot || 0, bump: 0, alpha: 0, matcap: 0, disp: 0, env: 0 },
       };
     }
@@ -1013,12 +1053,8 @@ export class Weblood {
   _bindMaterial(matIx) {
     const gl = this.gl;
     const mat = this._mat(matIx);
-    gl.uniform4f(this.uMatA, mat.r, mat.g, mat.b, mat.specPow);
-    gl.uniform4f(this.uMatB, mat.specInt, 0, 0, 0);
-    gl.uniform1i(this.uKind, mat.kind);
-    gl.uniform4f(this.uMatC, mat.metal, mat.rough, mat.matcapInt, mat.alphaTest);
-    gl.uniform4f(this.uMatD, mat.emisInt, mat.aoInt, mat.envInt, 0);
-    gl.uniform3f(this.uEmis, mat.emis[0], mat.emis[1], mat.emis[2]);
+    const cp = mat.custom || null;
+    gl.useProgram(cp ? cp.prog : this.prog);
     const texIx = this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + ABI.MAT_TEX] | 0;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.textures[texIx] || this.textures[0]);
@@ -1026,24 +1062,68 @@ export class Weblood {
     const white = this.textures[0];
     const useMaps = this.mapsEnabled;
     const aoOn = useMaps && m.ao ? 1 : 0, emisOn = useMaps && m.emis ? 1 : 0, nrmOn = useMaps && m.nrm ? 1 : 0;
-    gl.uniform4f(this.uMapB, useMaps ? aoOn : 0, useMaps ? mat.metal : 0, useMaps ? mat.rough : 1, useMaps ? emisOn : 0);
-    gl.uniform4f(this.uMapOn, m.bump ? 1 : 0, m.alpha ? 1 : 0, 0, 0);
-    gl.uniform1i(this.uAoMap, 4);
-    gl.uniform1i(this.uEmisMap, 5);
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.ao] || white);
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.emis] || white);
-    gl.uniform1f(this.uNrmOn, nrmOn ? 1.0 : 0.0);
     if (nrmOn) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.nrm] || white); }
     gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.bump] || white);
     gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.alpha] || white);
     gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.matcap] || white);
-    gl.uniform1f(this.uBumpScale, mat.bumpScale);
-    gl.uniform1f(this.uDispScale, mat.dispScale);
     gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.disp] || white);
     const envSlot = m.env | 0;
-    gl.uniform1f(this.uMatEnvOn, envSlot ? 1.0 : 0.0);
     gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, this.textures[envSlot] || white);
     gl.activeTexture(gl.TEXTURE1);
+    if (cp) {
+      const L = cp.L;
+      gl.uniform4f(L.uMatA, mat.r, mat.g, mat.b, mat.specPow);
+      gl.uniform4f(L.uMatB, mat.specInt, 0, 0, 0);
+      gl.uniform1i(L.uKind, mat.kind);
+      gl.uniform4f(L.uMatC, mat.metal, mat.rough, mat.matcapInt, mat.alphaTest);
+      gl.uniform4f(L.uMatD, mat.emisInt, mat.aoInt, mat.envInt, 0);
+      gl.uniform3f(L.uEmis, mat.emis[0], mat.emis[1], mat.emis[2]);
+      gl.uniform4f(L.u_mapB, aoOn, mat.metal, mat.rough, emisOn);
+      gl.uniform4f(L.u_mapOn, m.bump ? 1 : 0, m.alpha ? 1 : 0, 0, 0);
+      gl.uniform3fv(L.u_ambient, this.ambient);
+      gl.uniform3fv(L.u_envTop, this.envTop); gl.uniform3fv(L.u_envBot, this.envBot);
+      if (L.u_envOn) gl.uniform1f(L.u_envOn, this.envOn);
+      if (L.u_envMapOn) gl.uniform1f(L.u_envMapOn, 0);
+      gl.uniform1f(L.u_fog, this.fogFar);
+      gl.uniform3fv(L.u_fogCol, this.fogCol);
+      gl.uniform1f(L.u_tone, this.toneMapping ? 1.0 : 0.0);
+      gl.uniform1f(L.u_exposure, this.exposure);
+      gl.uniform3fv(L.u_camPos, this.camEye);
+      gl.uniformMatrix4fv(L.u_vp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
+      gl.uniform4fv(L.u_ld, this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS));
+      gl.uniformMatrix4fv(L.u_shadowVp, false, this.view.subarray(76, 92));
+      gl.uniform1f(L.u_shadowOn, 0.0);
+      gl.uniform2f(L.u_shadowTexel, 1 / this.shadowSize, 1 / this.shadowSize);
+      gl.uniform1f(L.u_bumpScale, mat.bumpScale);
+      gl.uniform1f(L.u_dispScale, mat.dispScale);
+      for (const k of Object.keys(cp.user)) {
+        const l = cp.uLocs[k], v = cp.user[k];
+        if (l == null) continue;
+        if (typeof v === 'number') gl.uniform1f(l, v);
+        else if (v.length === 2) gl.uniform2fv(l, v);
+        else if (v.length === 3) gl.uniform3fv(l, v);
+        else if (v.length === 4) gl.uniform4fv(l, v);
+        else if (v.length === 16) gl.uniformMatrix4fv(l, false, v);
+        else if (v.length === 9) gl.uniformMatrix3fv(l, false, v);
+      }
+    } else {
+      gl.uniform4f(this.uMatA, mat.r, mat.g, mat.b, mat.specPow);
+      gl.uniform4f(this.uMatB, mat.specInt, 0, 0, 0);
+      gl.uniform1i(this.uKind, mat.kind);
+      gl.uniform4f(this.uMatC, mat.metal, mat.rough, mat.matcapInt, mat.alphaTest);
+      gl.uniform4f(this.uMatD, mat.emisInt, mat.aoInt, mat.envInt, 0);
+      gl.uniform3f(this.uEmis, mat.emis[0], mat.emis[1], mat.emis[2]);
+      gl.uniform4f(this.uMapB, useMaps ? aoOn : 0, useMaps ? mat.metal : 0, useMaps ? mat.rough : 1, useMaps ? emisOn : 0);
+      gl.uniform4f(this.uMapOn, m.bump ? 1 : 0, m.alpha ? 1 : 0, 0, 0);
+      gl.uniform1i(this.uAoMap, 4);
+      gl.uniform1i(this.uEmisMap, 5);
+      gl.uniform1f(this.uNrmOn, nrmOn ? 1.0 : 0.0);
+      gl.uniform1f(this.uBumpScale, mat.bumpScale);
+      gl.uniform1f(this.uDispScale, mat.dispScale);
+      gl.uniform1f(this.uMatEnvOn, envSlot ? 1.0 : 0.0);
+    }
     const side = mat.side | 0;
     if (side === 2) { if (this._cullOn) { gl.disable(gl.CULL_FACE); this._cullOn = false; } }
     else {
@@ -1378,6 +1458,7 @@ export class Weblood {
       }`;
     const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    this._vsSrc = vs; this._fsSrc = fs;
     const prog = gl.createProgram();
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
