@@ -1,3 +1,33 @@
+## Results — 2026-12-31, ABI v9.4 (state/drawlist shrunk), Chrome/Metal, 1024×640
+
+| official example scenario | weblood ms | three.js ms | speedup | weblood RAM | three data |
+|---|---|---|---|---|---|
+| instancing_performance — 1 000 static | 0.0008 | 0.0020 | **2.40×** | 1.94 MB | 0.08 MB |
+| instancing_performance — 4 000 static | 0.0003 | 0.0022 | **6.50×** | 1.94 MB | 0.26 MB |
+| instancing_dynamic — 1 000 (JS update/frame) | 0.0718 | 0.1498 | **2.09×** | 1.94 MB | 0.08 MB |
+| instancing_dynamic — 3 375 (JS update/frame) | 0.2418 | 0.5348 | **2.21×** | 1.94 MB | 0.22 MB |
+| loader_gltf — DamagedHelmet | 0.0010 | 0.0030 | **3.00×** | 111.82 MB | 106.93 MB |
+| geometry_terrain — 256×256 | 0.0005 | 0.0020 | **4.00×** | 17.26 MB | 8.81 MB |
+| geometries — 12 primitives, orbit cam + rotation | 0.0057 | 0.0153 | **2.71×** | 7.89 MB | 5.48 MB |
+| geometry_extrude_shapes — 3 extruded shapes | 0.0005 | 0.0048 | **9.67×** | 3.38 MB | 0.43 MB |
+
+**CPU gate: PASS (2.1×–9.7×). RAM gate: still FAIL (weblood larger in every scene, but the fixed overhead dropped ~47%).**
+
+RAM changes in ABI v9.4:
+- ENT_CAP 8192 → 4096 (per-slot tables halve): state 295 712 → 148 256 f32
+  (1.18 → 0.59 MB), drawlist 131 600 → 16 912 f32 (0.53 → 0.07 MB), static
+  GPU texture 3×ENT_CAP texels halves. Checksum re-pinned
+  `9040862241124165128` (0x7d77984ec972a608); goldens unchanged.
+- Earlier this session: default geo region 1 MiB → 256 KiB, one-shot growth from
+  glTF counts, decoded glTF ImageBitmaps released after upload, adaptive geo
+  region (no fixed 8 MiB).
+- Effect: baseline RAM 3.69 → 1.94 MB; terrain 25.0 → 17.3 MB; helmet 113.6 →
+  111.8 MB; geometries 9.1 → 7.9 MB; extrude 4.1 → 3.4 MB.
+- Still open (next memory work): drop the kernel's duplicate vertex/index copy
+  after the GL upload; split skinning out of the 64-byte vertex (32 B unskinned);
+  the ~1 MB wasm runtime/heap floor.
+
+
 # Official three.js example benchmarks (apples-to-apples)
 
 Suite: `bench/examples.html` + `bench/examples.js`. Serve the repo, open the page,

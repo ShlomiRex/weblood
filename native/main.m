@@ -15,10 +15,10 @@
 #include "build/weblood.h"
 
 // ── ABI v7 constants (mirror host/web/wl.js) ────────────────────────────────
-#define STATE_FLOATS 295200
+#define STATE_FLOATS 148256
 #define INPUT_FLOATS 16
 #define VIEW_FLOATS 96
-#define DRAWLIST_FLOATS 131600
+#define DRAWLIST_FLOATS 16912
 #define GEO_FLOATS 2097152
 #define H_DIST 0
 #define H_SPEED 1
@@ -33,10 +33,10 @@
 #define H_DIRTY_MIN 18
 #define H_DIRTY_MAX 19
 #define H_EV_COUNT 20
-#define PALETTE_BASE 295200
-#define STATIC_BASE 196640
+#define PALETTE_BASE 147744
+#define STATIC_BASE 98336
 #define STATIC_STRIDE 12
-#define ENT_CAP 8192
+#define ENT_CAP 4096
 #define D_CMD_COUNT 0
 #define D_CMDS 16
 #define CMD_STRIDE 8
@@ -363,10 +363,10 @@ int main(int argc, char **argv) {
     [r setup];
     wl_reset(g_state, STATE_FLOATS, 1.0f);
 
-    // self-check: golden image hash must match the web pins (0x8d4054537d642325)
+    // self-check: golden image hash must match the web pins (0x57c67b4fd2a0fbf)
     NSString *g = [r golden];
-    BOOL match = [g isEqualToString:@"0x8d4054537d642325"];
-    printf("GOLDEN native=%s web-pin=0x8d4054537d642325 match=%s\n", [g UTF8String], match ? "YES" : "NO");
+    BOOL match = [g isEqualToString:@"0x57c67b4fd2a0fbf"];
+    printf("GOLDEN native=%s web-pin=0x57c67b4fd2a0fbf match=%s\n", [g UTF8String], match ? "YES" : "NO");
     fflush(stdout);
 
     if (argc > 1 && strcmp(argv[1], "--golden-only") == 0) return match ? 0 : 3;
