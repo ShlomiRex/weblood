@@ -249,3 +249,17 @@ GL golden 0xd6939835f4fba2af. Uniform cache extended (envMapOn + slot).
 Probe: cube at ambient 0.05, max pixel sum: off 369 -> setEnvMap(slot,1) 739
 -> intensity 2 765 -> off 369 (exactly reversible), GL error 0.
 Remaining M8: main-pass material shader hook, KTX2, Draco, morph targets.
+
+
+### 4.8d (M8, partial) — KTX2 texture loading: addTextureKTX2(url)
+Parses the KTX2 container (identifier check, vkFormat at 12, w/h at 20/24,
+levelCount at 40, level-0 byteOffset u64 at 80) and uploads level 0 as
+RGBA8 (vkFormat 37) or SRGB8_ALPHA8 (43) with mipmap generation; returns a
+texture slot like addTexture() and accounts glMem.tex. Limitation (documented):
+uncompressed RGBA8 only — no Basis Universal / UASTC transcode yet; supercompressed
+or other vkFormats throw a clear error.
+Test asset examples/06-geometries/ktx2_test.ktx2 (64x64 RGBA8 gradient, 16 488 B,
+generated with struct.pack). Probe: addTextureKTX2 -> slot 1, glMem.tex +0.02 MB,
+used as env map brightness 369 -> 653 with the texture's orange/teal tint,
+GL error 0; example 02 golden 0xd6939835f4fba2af unchanged.
+Remaining M8: main-pass material shader hook, Draco, morph targets, Basis transcode.

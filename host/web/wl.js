@@ -412,6 +412,39 @@ export class Weblood {
   setTint(id, r, g, b) { const o = this._entBase(id) + 12; this.state[o] = r; this.state[o + 1] = g; this.state[o + 2] = b; this.state[o + 3] = 1; this._dirtySlot(id - 1); }
 
   /** Upload an image (PNG/JPEG) as a texture slot; returns the slot index (1+n). */
+  /** M8 KTX2 support (uncompressed vkFormat 37 RGBA8_UNORM / 43 sRGB_ALPHA8).
+   *  Returns a texture slot like addTexture(). */
+  async addTextureKTX2(url) {
+    const buf = new Uint8Array(await (await fetch(url, { cache: 'no-store' })).arrayBuffer());
+    const dv = new DataView(buf.buffer);
+    const magic = [0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A];
+    for (let i = 0; i < 12; i++) if (buf[i] !== magic[i]) throw new Error('not a KTX2 file (bad identifier)');
+    const vkFormat = dv.getUint32(12, true);
+    const w = dv.getUint32(20, true), h = dv.getUint32(24, true);
+    const levels = dv.getUint32(40, true) || 1;      // levelCount at byte 40
+    const ioff = Number(dv.getBigUint64(80, true));  // level 0 index: byteOffset u64 at 80
+    const isSRGB = vkFormat === 43;
+    if (vkFormat !== 37 && vkFormat !== 43) throw new Error('unsupported KTX2 vkFormat ' + vkFormat + ' (only uncompressed RGBA8)');
+    const gl = this.gl;
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, isSRGB ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, buf.subarray(ioff, ioff + w * h * 4));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    const slot = this.textures.length;
+    this.textures[slot] = t;
+    this.glMem.tex += Math.round(w * h * 4 * 1.33);
+    this._lastMat = -1;
+    this._invalidateDlist();
+    return slot;
+  }
+
   async addTexture(url) {
     const img = await createImageBitmap(await (await fetch(url, { cache: 'no-store' })).blob());
     const gl = this.gl;
