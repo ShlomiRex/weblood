@@ -1,8 +1,8 @@
-# weblood ABI v2
+# weblood ABI v3
 
 The complete host ↔ kernel contract. Three sources must stay in sync:
 `kernel/scene/caps.blood` (source of truth), `host/web/wl.js` (`ABI` object), this file.
-Bump `wl_version()` on any change (v1 → v2: lights block, geo registry, mesh-grouped commands).
+Bump `wl_version()` on any change (v1 → v2: lights block, geo registry, mesh-grouped commands; v2 → v3: dense active list, static per-slot region, 4-float instance records).
 
 Everything crossing the ABI is **f32** in flat linear memory. Numbers only — no strings,
 no objects, no callbacks. The kernel has zero host imports.
@@ -11,7 +11,7 @@ no objects, no callbacks. The kernel has zero host imports.
 
 | export | JS call | returns |
 |---|---|---|
-| `wl_version` | `wl_version()` | ABI version (2) |
+| `wl_version` | `wl_version()` | ABI version (3) |
 | `wl_reset` | `wl_reset(statePtr, stateLen, seed)` | — |
 | `wl_step` | `wl_step(statePtr, stateLen, inputPtr, inputLen, dt)` | substeps run |
 | `wl_render` | `wl_render(statePtr, stateLen, viewPtr, viewLen, dlPtr, dlLen)` | instance count |
@@ -22,7 +22,7 @@ Host allocates all five regions once with `blood_alloc(bytes, 16)` after `__wasm
 
 ## Regions
 
-### state — 180 256 f32
+### state — 294 944 f32
 
 | offset | field |
 |---|---|
@@ -41,13 +41,25 @@ Host allocates all five regions once with `blood_alloc(bytes, 16)` after `__wasm
 | 12 | `VISIBLE` (instances emitted) |
 | 13 | `PLAYER_H` (handle) |
 | 16 | entity alloc cursor |
+| 17 | `DENSE_N` (live entity count; dense list length) |
+| 18 | `DIRTY_MIN` (static dirty range start; ENT_CAP = empty) |
+| 19 | `DIRTY_MAX` (static dirty range end, exclusive) |
 | 32 .. 163 872 | entity records: 8192 × stride 20 |
 | 163 872 .. 172 064 | entity alive flags: 8192 × f32 (1.0 = alive) |
 | 172 064 .. 180 256 | visible-slot scratch: 8192 × f32 (slot*8 + mesh, written by emit) |
+| 180 256 .. 188 448 | dense active slot ids: 8192 × f32 |
+| 188 448 .. 196 640 | dense slot→index map: 8192 × f32 |
+| 196 640 .. 294 944 | static per-slot GPU data: 8192 × stride 12 |
 
-Entity record (stride 20): `0..2` pos xyz · `3..6` quat xyzw · `7..9` scale ·
-`10` mesh_id (0 cube, 1 pyramid, 2 quad) · `11` kind (0 none, 1 obstacle, 2 player) ·
-`12..15` tint rgba · `16..19` aux (obstacle: lane, half, spawn_seq, –; player: target_lane, half, –, –).
+Entity record (stride 20): `0..2` pos xyz · `10` mesh_id (0 cube, 1 pyramid, 2 quad) ·
+`11` kind (0 none, 1 obstacle, 2 player) · `16..19` aux (obstacle: lane, half, spawn_seq, –;
+player: target_lane, half, –, –). (Fields 3..9 and 12..15 are unused since v3.)
+
+Static record (stride 12, slot-indexed, at STATIC_BASE): `0..3` quat xyzw ·
+`4..6` scale xyz (+7 pad) · `8..10` tint rgb (+11 pad). Spawn/despawn and any static
+setter mark `[DIRTY_MIN, DIRTY_MAX)`; the host uploads only that band to a 3×8192
+RGBA32F texture (3 texels per slot: quat | scale | tint) and clears the range.
+Positions stay dynamic and cross every frame in the instance buffer.
 
 ### input — 16 f32
 
@@ -71,13 +83,16 @@ out (written by `wl_render`):
 `0` command count, `1` instance count. Commands start at `16`, stride 8:
 `[op, mesh_id, material_id, first_inst, inst_count, 0, 0, 0]` (op 0 = draw_instanced),
 one per non-empty mesh bucket, ascending mesh id; material = mesh's material id.
-Instances start at `528`, stride 16:
-`x y z · qx qy qz qw · sx sy sz · r g b a · mesh_id · pad`.
+Instances start at `528`, stride **4**: `x y z slot` (static pose/scale/tint come from the
+static texture by slot — 16 bytes per instance instead of 64).
 Instances are grouped by mesh bucket: command `c` owns instances
 `[first_inst, first_inst + inst_count)`.
 
 The stream is uploaded to one dynamic instance buffer; one `drawElementsInstanced` per
-command (VAO per mesh; instance attributes re-pointed at the command's slice).
+command (VAO per mesh; instance attributes re-pointed at the command's slice). The vertex
+shader fetches the static record with `texelFetch(u_static, ivec2(0..2, slot), 0)`.
+
+Emit iterates the dense active list (O(live)), not all ENT_CAP slots.
 GPUs resolve visibility via the depth buffer; the kernel culls with a 6-plane frustum
 (sphere test per entity) in a single pass before emitting.
 
@@ -93,9 +108,10 @@ verts/18i, shiny), 2 quad (4v/6i, matte).
 ## Verification
 
 - `blood test` — 47 native tests incl. geo registry sanity (unit normals, index bounds,
-  outward pyramid faces), grouped emit, frustum culling, and the pinned 600-step state
-  checksum `7362266153932223797`.
+  outward pyramid faces), dense list compaction, dirty-range marking, grouped emit,
+  frustum culling, and the pinned 600-step state checksum `13260048706667335663`.
 - `node bench/check-sums.mjs` — the wasm kernel reproduces the pinned hash (native == wasm).
 - `window.__wl.golden()` in the example → pinned `bench/goldens.tsv`: `0xa781995fd824a07c`.
-- `bench/compare.html` — steady-state CPU table + committed regression gate
-  (see docs/PHASE3-FINDINGS.md for the honest verdict).
+- `bench/compare.html` — steady-state CPU table + committed gate: weblood frame speedup
+  ≥1.25× vs the three.js twin at every N (currently 4.7× / 2.7× / 1.9× at N=500/2000/8000;
+  see docs/PHASE3-FINDINGS.md).

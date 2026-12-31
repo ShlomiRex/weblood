@@ -163,9 +163,10 @@ native↔wasm; `bench/run.mjs` prints wl_step/wl_render CPU ms under budget at 1
   headlessly, hash the framebuffer, pin.
 - **3.6** `bench/compare.mjs` — three.js twin of the tunnel-runner (already exists in PoC);
   wire into every commit's bench run. Gate: **re-scoped after steady-state measurement** —
-  the original '≤ 1/2 of three.js CPU ms/frame' is NOT met against a warmed, allocation-free
-  twin (see docs/PHASE3-FINDINGS.md). Committed regression gate: weblood frame ≤ 1.10×
-  three frame at every N, and weblood sim ≤ ½ three sim at N=8000.
+  the original '≤ 1/2 of three.js CPU ms/frame' is NOT met by ABI v2 against a warmed,
+  allocation-free twin (see docs/PHASE3-FINDINGS.md). After the ABI v3 fixes (dense active
+  list + compact 4-float instances + static GPU texture) the committed gate is: weblood
+  full-frame CPU speedup ≥ 1.25× vs the twin at every N (currently 4.7× / 2.7× / 1.9×).
 - **3.7** Host polish: DPR handling, resize, context-loss recovery, pointer lock.
 
 **Verify (Phase 3 exit):** example 03 (`examples/03-lit-scene/`): glTF-free but textured

@@ -12,7 +12,12 @@ pub const ENT_STRIDE: u64 = 20
 pub const ENT_DATA: u64 = 32
 pub const ENT_FLAGS: u64 = ENT_DATA + ENT_CAP * ENT_STRIDE   // 163872
 pub const VIS_BASE: u64 = ENT_FLAGS + ENT_CAP                // 172064
-pub const STATE_FLOATS: u64 = VIS_BASE + ENT_CAP             // 180256
+pub const DENSE_SLOTS: u64 = VIS_BASE + ENT_CAP              // 180256  active slot ids
+pub const DENSE_POS: u64 = DENSE_SLOTS + ENT_CAP             // 188448  slot -> dense index
+pub const STATIC_BASE: u64 = DENSE_POS + ENT_CAP             // 196640
+/// Per-slot static GPU data, 12 floats = 3 RGBA texels (quat4, scale3+pad, tint3+pad)
+pub const STATIC_STRIDE: u64 = 12
+pub const STATE_FLOATS: u64 = STATIC_BASE + ENT_CAP * STATIC_STRIDE  // 294944
 
 // state header offsets (absolute in the state slice)
 pub const H_DIST: u64 = 0
@@ -30,6 +35,9 @@ pub const H_ACTIVE: u64 = 11
 pub const H_VISIBLE: u64 = 12
 pub const H_PLAYER_H: u64 = 13
 pub const H_ENT_CURSOR: u64 = 16
+pub const H_DENSE_N: u64 = 17
+pub const H_DIRTY_MIN: u64 = 18
+pub const H_DIRTY_MAX: u64 = 19
 
 // entity record (stride 20, column offsets)
 pub const E_POS_X: u64 = 0     // 0..2  pos
@@ -50,7 +58,9 @@ pub const D_CMDS: u64 = 16
 pub const CMD_STRIDE: u64 = 8
 pub const MAX_CMD: u64 = 64
 pub const D_INST: u64 = D_CMDS + MAX_CMD * CMD_STRIDE        // 528
-pub const INST_STRIDE: u64 = 16
+/// Compact instance record: x, y, z, slot (static pose/scale/tint live in the
+/// static region, fetched on the GPU by slot).
+pub const INST_STRIDE: u64 = 4
 pub const MAX_INST: u64 = 8192
 pub const DRAWLIST_FLOATS: u64 = D_INST + MAX_INST * INST_STRIDE   // 131600
 
@@ -122,3 +132,8 @@ pub const MESH_PYRAMID: u64 = 1
 pub const MESH_QUAD: u64 = 2
 pub const MATERIAL_MATTE: u64 = 0
 pub const MATERIAL_SHINY: u64 = 1
+
+// static region record offsets (per slot, 12 floats)
+pub const ST_QUAT: u64 = 0    // 0..3 quat xyzw
+pub const ST_SCALE: u64 = 4   // 4..6 scale xyz, 7 pad
+pub const ST_TINT: u64 = 8    // 8..10 tint rgb, 11 pad

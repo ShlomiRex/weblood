@@ -1,20 +1,23 @@
-/// Draw-list emission — culls scene entities, groups the visible set by mesh
-/// (two-pass cull + prefix scatter), and writes the backend-neutral command +
-/// instance stream the host uploads to the GPU.
+/// Draw-list emission — culls scene entities, groups the visible set by mesh,
+/// and writes the backend-neutral command + instance stream the host uploads.
 ///
-/// Instance record (INST_STRIDE = 16): x y z, qx qy qz qw, sx sy sz,
-/// r g b a, mesh_id, pad.
+/// Instance record (INST_STRIDE = 4): x y z slot. Static per-slot data (quat,
+/// scale, tint) lives in the state static region; the host uploads it as a
+/// texture and the vertex shader fetches it by slot — so per frame only 16
+/// bytes per instance cross the bus (was 64).
 /// Commands (CMD_STRIDE = 8): [op, mesh_id, material_id, first_instance, count, 0, 0, 0],
 /// ascending mesh id, material = wl.drawlist.mesh_material(mesh).
 namespace wl.drawlist
 
-/// Returns mesh_id + 1 when entity `i` is visible, 0 otherwise (cull + bounds).
-fn vis_mesh(state: [f32], planes: [f32], i: u64) -> u64 {
-    if state[wl.scene.ENT_FLAGS + i] <= 0.5 { return 0u64 }
-    let b = wl.scene.ENT_DATA + i * wl.scene.ENT_STRIDE
-    let sx = state[b + wl.scene.E_SCALE_X]
-    let sy = state[b + wl.scene.E_SCALE_X + 1]
-    let sz = state[b + wl.scene.E_SCALE_X + 2]
+/// Returns mesh_id + 1 when entity `slot` is visible, 0 otherwise (cull +
+/// bounds, radius = max axis scale from the static region).
+fn vis_slot(state: [f32], planes: [f32], slot: u64) -> u64 {
+    if state[wl.scene.ENT_FLAGS + slot] <= 0.5 { return 0u64 }
+    let b = wl.scene.ENT_DATA + slot * wl.scene.ENT_STRIDE
+    let sb = wl.scene.STATIC_BASE + slot * wl.scene.STATIC_STRIDE
+    let sx = state[sb + wl.scene.ST_SCALE]
+    let sy = state[sb + wl.scene.ST_SCALE + 1]
+    let sz = state[sb + wl.scene.ST_SCALE + 2]
     let m: f32 = sx
     if sy > m { m = sy }
     if sz > m { m = sz }
@@ -29,43 +32,27 @@ fn vis_mesh(state: [f32], planes: [f32], i: u64) -> u64 {
     mm + 1u64
 }
 
-fn write_inst(mut dl: [f32], w: u64, state: [f32], b: u64) {
-    dl[w] = state[b + wl.scene.E_POS_X]
-    dl[w + 1] = state[b + wl.scene.E_POS_X + 1]
-    dl[w + 2] = state[b + wl.scene.E_POS_X + 2]
-    dl[w + 3] = state[b + wl.scene.E_QUAT_X]
-    dl[w + 4] = state[b + wl.scene.E_QUAT_X + 1]
-    dl[w + 5] = state[b + wl.scene.E_QUAT_X + 2]
-    dl[w + 6] = state[b + wl.scene.E_QUAT_X + 3]
-    dl[w + 7] = state[b + wl.scene.E_SCALE_X]
-    dl[w + 8] = state[b + wl.scene.E_SCALE_X + 1]
-    dl[w + 9] = state[b + wl.scene.E_SCALE_X + 2]
-    dl[w + 10] = state[b + wl.scene.E_TINT_R]
-    dl[w + 11] = state[b + wl.scene.E_TINT_R + 1]
-    dl[w + 12] = state[b + wl.scene.E_TINT_R + 2]
-    dl[w + 13] = state[b + wl.scene.E_TINT_R + 3]
-    dl[w + 14] = state[b + wl.scene.E_MESH]
-    dl[w + 15] = 0.0
-}
-
 /// Emits the visible set of `state` under `vp` into `dl`.
-/// Single-pass cull into the VIS scratch (packed slot*8+mesh), then one scatter
-/// pass over the visible list only. Returns the instance count (0 = nothing).
+/// Iterates the dense active list (O(active), not O(ENT_CAP)): one cull pass
+/// into the VIS scratch (packed slot*8+mesh), prefix sums, one scatter pass.
+/// Returns the instance count (0 = nothing).
 @budget(max_heap_allocs: 0)
 pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32]) -> u32 {
     let planes: [f32; 24] = [0.0; 24]
     wl.cull.extract(vp, mut planes)
 
-    // pass 1: cull once, count per mesh, record visible (slot*8 + mesh) in scratch
+    // pass 1: cull once over the dense list, count per mesh
     let counts: [u64; 8] = [0u64; 8]
     let n: u64 = 0
+    let live: u64 = wl.scene.count(state)
     let i: u64 = 0
-    while i < wl.scene.ENT_CAP {
-        let v = vis_mesh(state, planes, i)
+    while i < live {
+        let slot = wl.scene.dense_slot(state, i)
+        let v = vis_slot(state, planes, slot)
         if v > 0u64 {
             let mm = v - 1u64
             counts[mm] += 1u64
-            state[wl.scene.VIS_BASE + n] = (i * 8u64 + mm).to_f32()
+            state[wl.scene.VIS_BASE + n] = (slot * 8u64 + mm).to_f32()
             n += 1u64
         }
         i += 1
@@ -79,7 +66,7 @@ pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32]) -> u32 {
         total += counts[m]
         m += 1
     }
-    // pass 2: scatter the visible list into mesh buckets
+    // pass 2: scatter the visible list into mesh buckets (4 floats each)
     let cursor: [u64; 8] = [0u64; 8]
     let k: u64 = 0
     while k < n {
@@ -88,7 +75,12 @@ pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32]) -> u32 {
         let mm = packed % 8u64
         let at = first[mm] + cursor[mm]
         cursor[mm] += 1u64
-        write_inst(mut dl, wl.scene.D_INST + at * wl.scene.INST_STRIDE, state, wl.scene.ENT_DATA + slot * wl.scene.ENT_STRIDE)
+        let w = wl.scene.D_INST + at * wl.scene.INST_STRIDE
+        let b = wl.scene.ENT_DATA + slot * wl.scene.ENT_STRIDE
+        dl[w] = state[b + wl.scene.E_POS_X]
+        dl[w + 1] = state[b + wl.scene.E_POS_X + 1]
+        dl[w + 2] = state[b + wl.scene.E_POS_X + 2]
+        dl[w + 3] = slot.to_f32()
         k += 1
     }
     // commands, ascending mesh id
@@ -123,7 +115,7 @@ fn test_vp() -> wl.math.Mat4 {
     proj.mul(view)
 }
 
-test "a visible entity becomes one instance record and one command" {
+test "a visible entity becomes one compact 4-float record and one command" {
     provide { std.mem.Arena } {
         let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
         let dl = std.slice.new<f32>(wl.scene.DRAWLIST_FLOATS, 0.0)
@@ -137,10 +129,7 @@ test "a visible entity becomes one instance record and one command" {
         assert dl[wl.scene.D_CMD_COUNT] == 1.0
         let w = wl.scene.D_INST
         assert dl[w] == -1.4 && dl[w + 1] == 0.1 && dl[w + 2] == 20.0
-        assert dl[w + 6] == 1.0
-        assert dl[w + 7] == 0.55 && dl[w + 9] == 0.55
-        assert dl[w + 10] == 0.9 && dl[w + 13] == 1.0
-        assert dl[w + 14] == 0.0
+        assert dl[w + 3] == 0.0                       // slot 0
         assert st[wl.scene.H_VISIBLE] == 1.0
         let c = wl.scene.D_CMDS
         assert dl[c + 1] == 0.0 && dl[c + 2] == 0.0    // mesh 0, matte
@@ -152,7 +141,7 @@ test "instances are grouped by mesh and commands carry the right material" {
     provide { std.mem.Arena } {
         let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
         let dl = std.slice.new<f32>(wl.scene.DRAWLIST_FLOATS, 0.0)
-        // spawn order: pyramid (mesh 1), cube (mesh 0), pyramid (mesh 1)
+        // spawn order: pyramid (mesh 1, slot 0), cube (mesh 0, slot 1), pyramid (mesh 1, slot 2)
         let a = wl.scene.spawn(mut st, wl.scene.KIND_PLAYER, 1.0)
         wl.scene.set_pos(mut st, a, wl.math.Vec3.new(0.0, 0.0, 0.0))
         let b = wl.scene.spawn(mut st, wl.scene.KIND_OBSTACLE, 0.0)
@@ -170,11 +159,11 @@ test "instances are grouped by mesh and commands carry the right material" {
         let c1 = wl.scene.D_CMDS + 8u64
         assert dl[c1 + 1] == 1.0 && dl[c1 + 2] == 1.0
         assert dl[c1 + 3] == 1.0 && dl[c1 + 4] == 2.0
-        // bucket order: cube instance at [0] (z=10), pyramids at [1] (z=0) and [2] (z=15)
-        assert dl[wl.scene.D_INST + 2] == 10.0
-        assert dl[wl.scene.D_INST + 16 + 2] == 0.0
-        assert dl[wl.scene.D_INST + 32 + 2] == 15.0
-        assert dl[wl.scene.D_INST + 16 + 14] == 1.0
+        // bucket order: cube at [0] (z=10, slot 1); pyramids at [1] (z=0, slot 0) and [2] (z=15, slot 2)
+        let d = wl.scene.D_INST
+        assert dl[d + 2] == 10.0 && dl[d + 3] == 1.0
+        assert dl[d + 4 + 2] == 0.0 && dl[d + 4 + 3] == 0.0
+        assert dl[d + 8 + 2] == 15.0 && dl[d + 8 + 3] == 2.0
     }
 }
 
@@ -189,6 +178,8 @@ test "entities behind the camera are culled from the draw list" {
         let n = emit(mut st, test_vp(), mut dl)
         assert n == 1
         assert st[wl.scene.H_VISIBLE] == 1.0
+        // the surviving record is the visible slot 1
+        assert dl[wl.scene.D_INST + 3] == 1.0
     }
 }
 

@@ -1,4 +1,4 @@
-// weblood host shell — engine host (ABI v2).
+// weblood host shell — engine host (ABI v3).
 //
 // Loads the kernel wasm, owns the five ABI regions (state, input, view,
 // drawlist, geo), uploads the kernel-built geometry registry as VAOs, renders
@@ -8,14 +8,17 @@
 // The numbers below mirror kernel/scene/caps.blood — keep all three in sync
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 export const ABI = {
-  VERSION: 2,
-  STATE_FLOATS: 180256, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 16384,
+  VERSION: 3,
+  STATE_FLOATS: 294944, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
   H_ALIVE: 5, H_FRAME: 6, H_ACC: 7, H_CAP: 8, H_SEED: 9, H_PREV_KEYS: 10,
   H_ACTIVE: 11, H_VISIBLE: 12, H_PLAYER_H: 13,
+  H_DENSE_N: 17, H_DIRTY_MIN: 18, H_DIRTY_MAX: 19,
+  STATIC_BASE: 196640, STATIC_STRIDE: 12, ENT_CAP: 8192,
   // draw-list
-  D_CMD_COUNT: 0, D_INST_COUNT: 1, D_CMDS: 16, CMD_STRIDE: 8, D_INST: 528, INST_STRIDE: 16,
+  D_CMD_COUNT: 0, D_INST_COUNT: 1, D_CMDS: 16, CMD_STRIDE: 8, D_INST: 528, INST_STRIDE: 4,
+  MAX_INST_FLOATS: 8192 * 4,
   // view (input part) + output blocks
   V_EYE: 0, V_TARGET: 3, V_UP: 6, V_FOV: 9, V_ASPECT: 10, V_NEAR: 11, V_FAR: 12,
   V_TIME: 13, V_FRAME: 14, V_VP: 16, V_LIGHTS: 32, LIGHTS_FLOATS: 44,
@@ -123,6 +126,16 @@ export class Weblood {
     gl.useProgram(this.prog);
     gl.uniformMatrix4fv(this.uVp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
     gl.uniform4fv(this.uLd, this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS));
+    // static texture: upload only the band that changed since the last frame
+    const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;
+    if (dmax > dmin) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, dmin, 3, dmax - dmin, gl.RGBA, gl.FLOAT,
+        this.state.subarray(ABI.STATIC_BASE + dmin * ABI.STATIC_STRIDE, ABI.STATIC_BASE + dmax * ABI.STATIC_STRIDE));
+      this.state[ABI.H_DIRTY_MIN] = ABI.ENT_CAP;
+      this.state[ABI.H_DIRTY_MAX] = 0;
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.dl.subarray(ABI.D_INST, ABI.D_INST + n * ABI.INST_STRIDE));
     const cmds = this.dl[ABI.D_CMD_COUNT] | 0;
@@ -136,12 +149,10 @@ export class Weblood {
       if (!mesh || count <= 0) continue;
       gl.bindVertexArray(mesh.vao);
       // instance attributes are VAO state; enable + point them at this command's slice
-      const base = first * 64;
+      const base = first * 16;
       gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
-      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 64, base + 0);  gl.vertexAttribDivisor(2, 1);
-      gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 64, base + 12); gl.vertexAttribDivisor(3, 1);
-      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 3, gl.FLOAT, false, 64, base + 28); gl.vertexAttribDivisor(4, 1);
-      gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 64, base + 40); gl.vertexAttribDivisor(5, 1);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 16, base + 0); gl.vertexAttribDivisor(2, 1);
+      gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 16, base + 12); gl.vertexAttribDivisor(3, 1);
       const mat = this.materials[matIx] || this.materials[0];
       gl.uniform4f(this.uMatA, mat.r, mat.g, mat.b, mat.specPow);
       gl.uniform4f(this.uMatB, mat.specInt, 0, 0, 0);
@@ -183,9 +194,8 @@ export class Weblood {
       layout(location=0) in vec3 a_pos;
       layout(location=1) in vec3 a_nrm;
       layout(location=2) in vec3 a_ipos;
-      layout(location=3) in vec4 a_iquat;
-      layout(location=4) in vec3 a_iscale;
-      layout(location=5) in vec4 a_itint;
+      layout(location=3) in float a_slot;
+      uniform sampler2D u_static;   // 3 RGBA32F texels per slot: quat | scale+pad | tint+pad
       uniform mat4 u_vp;
       uniform vec4 u_ld[11];   // 0 sun dir | 1 sun color | 2.x light count | 3+2i point pos/radius | 4+2i color/intensity
       uniform vec4 u_matA;     // albedo rgb, spec power
@@ -193,8 +203,12 @@ export class Weblood {
       out vec3 v_col;
       vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
       void main() {
-        vec3 wp = qrot(a_iquat, a_pos * a_iscale) + a_ipos;
-        vec3 wn = normalize(qrot(a_iquat, a_nrm));
+        int slot = int(a_slot + 0.5);
+        vec4 q = texelFetch(u_static, ivec2(0, slot), 0);
+        vec3 sc = texelFetch(u_static, ivec2(1, slot), 0).xyz;
+        vec3 tn = texelFetch(u_static, ivec2(2, slot), 0).xyz;
+        vec3 wp = qrot(q, a_pos * sc) + a_ipos;
+        vec3 wn = normalize(qrot(q, a_nrm));
         gl_Position = u_vp * vec4(wp, 1.0);
         vec3 lit = u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
         int cnt = int(u_ld[2].x);
@@ -211,7 +225,7 @@ export class Weblood {
         vec3 L = normalize(u_ld[0].xyz);
         vec3 H = normalize(L + vec3(0.0, 0.0, -1.0));
         float spec = pow(max(dot(wn, H), 0.0), u_matA.w) * u_matB.x;
-        vec3 col = a_itint.rgb * u_matA.rgb * lit + u_ld[1].rgb * vec3(spec);
+        vec3 col = tn * u_matA.rgb * lit + u_ld[1].rgb * vec3(spec);
         float fog = clamp(1.0 - wp.z / 46.0, 0.12, 1.0);
         v_col = col * fog;
       }`;
@@ -233,13 +247,26 @@ export class Weblood {
     this.uLd = gl.getUniformLocation(prog, 'u_ld');
     this.uMatA = gl.getUniformLocation(prog, 'u_matA');
     this.uMatB = gl.getUniformLocation(prog, 'u_matB');
+    this.uStatic = gl.getUniformLocation(prog, 'u_static');
+    gl.uniform1i(this.uStatic, 0);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
 
-    // dynamic instance buffer (all instances of the frame live here)
+    // dynamic instance buffer: 4 floats per instance (x, y, z, slot)
     this.ibo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
-    gl.bufferData(gl.ARRAY_BUFFER, ABI.DRAWLIST_FLOATS * 4, gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, ABI.MAX_INST_FLOATS * 4, gl.DYNAMIC_DRAW);
+
+    // static per-slot data as a 3 x ENT_CAP RGBA32F texture (quat | scale | tint)
+    this.tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 3, ABI.ENT_CAP, 0, gl.RGBA, gl.FLOAT,
+      this.state.subarray(ABI.STATIC_BASE, ABI.STATIC_BASE + ABI.ENT_CAP * ABI.STATIC_STRIDE));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
     // materials
     this.materials = [];

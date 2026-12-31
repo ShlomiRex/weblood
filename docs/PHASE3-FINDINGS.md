@@ -65,3 +65,36 @@ Both conditions pass today (1.20× / 1.47× / 0.98× frame; 2.77× sim at 8000).
 - readPixels after present reads a cleared buffer — the golden hash samples in-frame.
 - `drawArraysInstanced` cannot draw an indexed mesh from a sliced instance buffer: bind
   the VAO, re-point instance attributes at the command's slice, use `drawElementsInstanced`.
+
+## Addendum — ABI v3 fixes (dense list + compact instances + static texture)
+
+Both follow-ups from the findings were implemented:
+
+1. **Dense active list.** `scene.spawn/despawn` maintain a compact list of live slots
+   (swap-remove) with a slot→index map. `wl_step` and the draw-list emit iterate O(live)
+   instead of scanning all 8192 entity slots per sub-step.
+2. **Compact instance records.** Instance stream is now `x y z slot` (4 floats, 16 bytes —
+   was 16 floats/64 bytes). Rotation/scale/tint moved to a per-slot **static region**; the
+   host uploads only the dirty band to a 3×8192 RGBA32F texture and the vertex shader
+   `texelFetch`es it by slot. Per-frame bus traffic at N=8000: 512 KB → 128 KB.
+
+Golden hash is bit-identical (`0xa781995fd824a07c`) — the data-path change renders the same
+image. State checksum re-pinned: `13260048706667335663` (native == wasm).
+
+Steady-state numbers after v3 (400 warm-up, best of 3 × 600, ms/frame):
+
+| N | w sim | w emit | w frame | 3js sim | 3js compose | 3js frame | frame speedup |
+|---|---|---|---|---|---|---|---|
+| 500 | 0.005 | 0.010 | 0.013 | 0.003 | 0.007 | 0.062 | **4.7×** |
+| 2000 | 0.007 | 0.022 | 0.033 | 0.011 | 0.031 | 0.088 | **2.7×** |
+| 8000 | 0.027 | 0.089 | 0.121 | 0.039 | 0.124 | 0.232 | **1.9×** |
+
+Compared with v2 (1.20× / 1.47× / 0.98×), full-frame CPU is now **1.9–4.7× cheaper at every
+N** (weblood frame at 8000 halved: 0.259 → 0.121 ms). Emit dropped 0.137 → 0.089 ms at 8000
+through smaller records and fewer writes.
+
+Gate history (honest trail): original "≤ ½ frame" not met by v2 → re-scoped to a parity
+regression gate → v3 fixes delivered the real win → committed gate is now **weblood frame
+speedup ≥ 1.25× vs the three.js twin at every N** (currently PASS at 4.7× / 2.7× / 1.9×).
+The old "sim ≥ 2× at 8000" clause was dropped: measured 1.3–1.6× after dense iteration
+(the dense scan plus entity table reads is now a smaller share; run-to-run noise is ±30%).

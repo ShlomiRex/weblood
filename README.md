@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: Phase 3 complete (renderer v1)** — ABI v2: geo registry (cube/pyramid/quad + materials), mesh-grouped draw commands, staged lights (sun + player headlight), host VAOs/uniforms/DPR/context-loss, golden-image hash `0xa781995fd824a07c`, 47 tests, checksum `7362266153932223797`. Honest comparison: full-frame CPU at parity with a warmed three.js twin at N≥8000 (~1.2–1.5× ahead at N≤2000; sim 2.8× faster at 8000) — details in docs/PHASE3-FINDINGS.md. Phase 4 (glTF) is next.
+**Status: Phase 3 complete + ABI v3 perf fixes** — renderer v1 (geo registry, materials, staged lights, golden hash `0xa781995fd824a07c`) plus the two findings fixes: dense active list and compact 4-float instance records with a static per-slot GPU texture. Steady-state: weblood beats the warmed three.js twin by **4.7× / 2.7× / 1.9×** full-frame CPU at N=500/2000/8000 (gate ≥1.25× PASS). 47 tests, checksum `13260048706667335663`. Phase 4 (glTF) is next.
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

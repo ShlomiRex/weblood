@@ -1,15 +1,35 @@
 /// Scene tables — entity SOA inside the state region, built on wl.pool.
 ///
-/// Entity records live at state[ENT_DATA + slot*ENT_STRIDE]; liveness flags at
-/// state[ENT_FLAGS + slot]. Handles are 1-based (0 = none). The alloc cursor
-/// persists in state[H_ENT_CURSOR].
+/// Three parallel structures, all in the state slice:
+///  - entity records at state[ENT_DATA + slot*ENT_STRIDE] (pos, mesh, kind, aux)
+///  - liveness flags at state[ENT_FLAGS + slot]
+///  - a dense active-slot list (DENSE_SLOTS/DENSE_POS, count in H_DENSE_N) so
+///    simulation and emission iterate O(active) instead of O(ENT_CAP)
+///  - per-slot static GPU data at state[STATIC_BASE + slot*STATIC_STRIDE]
+///    (quat, scale, tint) — the host uploads it as a texture, indexed by slot.
+/// Any static write marks the slot range dirty (H_DIRTY_MIN..H_DIRTY_MAX) so
+/// the host re-uploads only the changed band.
+///
+/// Handles are 1-based (0 = none). The alloc cursor persists in H_ENT_CURSOR.
 namespace wl.scene
 
 @budget(max_heap_allocs: 0)
 pub fn ent_base(h: u64) -> u64 { ENT_DATA + (h - 1) * ENT_STRIDE }
 
+@budget(max_heap_allocs: 0)
+pub fn static_base(h: u64) -> u64 { STATIC_BASE + (h - 1) * STATIC_STRIDE }
+
+/// Marks a slot's static data as changed for the next host upload.
+@budget(max_heap_allocs: 0)
+fn mark_dirty(mut state: [f32], h: u64) {
+    let s = h - 1u64
+    if state[H_DIRTY_MIN] > s.to_f32() { state[H_DIRTY_MIN] = s.to_f32() }
+    if state[H_DIRTY_MAX] < (s + 1u64).to_f32() { state[H_DIRTY_MAX] = (s + 1u64).to_f32() }
+}
+
 /// Allocates an entity slot with neutral defaults (identity pose, white tint,
-/// unit scale). Returns a handle >= 1, or 0 when the pool is full.
+/// unit scale) and appends it to the dense active list. Returns handle >= 1,
+/// or 0 when the pool is full.
 @budget(max_heap_allocs: 0)
 pub fn spawn(mut state: [f32], kind: f32, mesh: f32) -> u64 {
     let p = wl.pool.Pool.new(ENT_CAP, ENT_STRIDE)
@@ -17,31 +37,58 @@ pub fn spawn(mut state: [f32], kind: f32, mesh: f32) -> u64 {
     let h = p.alloc(mut state[ENT_DATA..VIS_BASE])
     state[H_ENT_CURSOR] = p.cursor.to_f32()
     if h == 0u64 { return 0u64 }
+    let slot = h - 1u64
     let b = ent_base(h)
     state[b + E_POS_X] = 0.0
     state[b + E_POS_X + 1] = 0.0
     state[b + E_POS_X + 2] = 0.0
-    state[b + E_QUAT_X] = 0.0
-    state[b + E_QUAT_X + 1] = 0.0
-    state[b + E_QUAT_X + 2] = 0.0
-    state[b + E_QUAT_X + 3] = 1.0
-    state[b + E_SCALE_X] = 1.0
-    state[b + E_SCALE_X + 1] = 1.0
-    state[b + E_SCALE_X + 2] = 1.0
     state[b + E_MESH] = mesh
     state[b + E_KIND] = kind
-    state[b + E_TINT_R] = 1.0
-    state[b + E_TINT_R + 1] = 1.0
-    state[b + E_TINT_R + 2] = 1.0
-    state[b + E_TINT_R + 3] = 1.0
+    // static defaults in the GPU-facing region
+    let sb = static_base(h)
+    state[sb + ST_QUAT] = 0.0
+    state[sb + ST_QUAT + 1] = 0.0
+    state[sb + ST_QUAT + 2] = 0.0
+    state[sb + ST_QUAT + 3] = 1.0
+    state[sb + ST_SCALE] = 1.0
+    state[sb + ST_SCALE + 1] = 1.0
+    state[sb + ST_SCALE + 2] = 1.0
+    state[sb + ST_TINT] = 1.0
+    state[sb + ST_TINT + 1] = 1.0
+    state[sb + ST_TINT + 2] = 1.0
+    // dense append
+    let n = state[H_DENSE_N].to_u64()
+    state[DENSE_SLOTS + n] = slot.to_f32()
+    state[DENSE_POS + slot] = n.to_f32()
+    state[H_DENSE_N] = (n + 1u64).to_f32()
+    mark_dirty(mut state, h)
     h
 }
 
+/// Frees the slot behind `h` and swap-removes it from the dense list.
 @budget(max_heap_allocs: 0)
 pub fn despawn(mut state: [f32], h: u64) -> bool {
     let p = wl.pool.Pool.new(ENT_CAP, ENT_STRIDE)
-    p.free(mut state[ENT_DATA..VIS_BASE], h)
+    if !p.free(mut state[ENT_DATA..VIS_BASE], h) { return false }
+    let slot = h - 1u64
+    let n = state[H_DENSE_N].to_u64()
+    let pos = state[DENSE_POS + slot].to_u64()
+    let last_slot = state[DENSE_SLOTS + n - 1u64].to_u64()
+    state[DENSE_SLOTS + pos] = last_slot.to_f32()
+    state[DENSE_POS + last_slot] = pos.to_f32()
+    state[DENSE_SLOTS + n - 1u64] = 0.0
+    state[H_DENSE_N] = (n - 1u64).to_f32()
+    mark_dirty(mut state, h)
+    true
 }
+
+/// Slot id of the `i`-th dense entry (0-based dense index).
+@budget(max_heap_allocs: 0)
+pub fn dense_slot(state: [f32], i: u64) -> u64 { state[DENSE_SLOTS + i].to_u64() }
+
+/// Number of live entities (dense list length).
+@budget(max_heap_allocs: 0)
+pub fn count(state: [f32]) -> u64 { state[H_DENSE_N].to_u64() }
 
 @budget(max_heap_allocs: 0)
 pub fn alive(state: [f32], h: u64) -> bool {
@@ -49,15 +96,11 @@ pub fn alive(state: [f32], h: u64) -> bool {
     state[ENT_FLAGS + h - 1] > 0.5
 }
 
+/// Clears the dirty range after the host uploaded it.
 @budget(max_heap_allocs: 0)
-pub fn count(state: [f32]) -> u64 {
-    let n: u64 = 0
-    let i: u64 = 0
-    while i < ENT_CAP {
-        if state[ENT_FLAGS + i] > 0.5 { n += 1 }
-        i += 1
-    }
-    n
+pub fn clear_dirty(mut state: [f32]) {
+    state[H_DIRTY_MIN] = ENT_CAP.to_f32()
+    state[H_DIRTY_MAX] = 0.0
 }
 
 // ── component accessors ─────────────────────────────────────────────────────
@@ -78,50 +121,53 @@ pub fn set_pos(mut state: [f32], h: u64, v: wl.math.Vec3) {
 
 @budget(max_heap_allocs: 0)
 pub fn quat(state: [f32], h: u64) -> wl.math.Quat {
-    let b = ent_base(h)
+    let sb = static_base(h)
     wl.math.Quat {
-        x: state[b + E_QUAT_X]
-        y: state[b + E_QUAT_X + 1]
-        z: state[b + E_QUAT_X + 2]
-        w: state[b + E_QUAT_X + 3]
+        x: state[sb + ST_QUAT]
+        y: state[sb + ST_QUAT + 1]
+        z: state[sb + ST_QUAT + 2]
+        w: state[sb + ST_QUAT + 3]
     }
 }
 
 @budget(max_heap_allocs: 0)
 pub fn set_quat(mut state: [f32], h: u64, q: wl.math.Quat) {
-    let b = ent_base(h)
-    state[b + E_QUAT_X] = q.x
-    state[b + E_QUAT_X + 1] = q.y
-    state[b + E_QUAT_X + 2] = q.z
-    state[b + E_QUAT_X + 3] = q.w
+    let sb = static_base(h)
+    state[sb + ST_QUAT] = q.x
+    state[sb + ST_QUAT + 1] = q.y
+    state[sb + ST_QUAT + 2] = q.z
+    state[sb + ST_QUAT + 3] = q.w
+    mark_dirty(mut state, h)
 }
 
 @budget(max_heap_allocs: 0)
 pub fn scale(state: [f32], h: u64) -> wl.math.Vec3 {
-    let b = ent_base(h)
-    wl.math.Vec3.new(state[b + E_SCALE_X], state[b + E_SCALE_X + 1], state[b + E_SCALE_X + 2])
+    let sb = static_base(h)
+    wl.math.Vec3.new(state[sb + ST_SCALE], state[sb + ST_SCALE + 1], state[sb + ST_SCALE + 2])
 }
 
 @budget(max_heap_allocs: 0)
 pub fn set_scale(mut state: [f32], h: u64, v: wl.math.Vec3) {
-    let b = ent_base(h)
-    state[b + E_SCALE_X] = v.x
-    state[b + E_SCALE_X + 1] = v.y
-    state[b + E_SCALE_X + 2] = v.z
+    let sb = static_base(h)
+    state[sb + ST_SCALE] = v.x
+    state[sb + ST_SCALE + 1] = v.y
+    state[sb + ST_SCALE + 2] = v.z
+    mark_dirty(mut state, h)
 }
 
 @budget(max_heap_allocs: 0)
 pub fn tint(state: [f32], h: u64) -> wl.math.Vec3 {
-    let b = ent_base(h)
-    wl.math.Vec3.new(state[b + E_TINT_R], state[b + E_TINT_R + 1], state[b + E_TINT_R + 2])
+    let sb = static_base(h)
+    wl.math.Vec3.new(state[sb + ST_TINT], state[sb + ST_TINT + 1], state[sb + ST_TINT + 2])
 }
 
 @budget(max_heap_allocs: 0)
 pub fn set_tint(mut state: [f32], h: u64, c: wl.math.Vec3) {
-    let b = ent_base(h)
-    state[b + E_TINT_R] = c.x
-    state[b + E_TINT_R + 1] = c.y
-    state[b + E_TINT_R + 2] = c.z
+    let sb = static_base(h)
+    state[sb + ST_TINT] = c.x
+    state[sb + ST_TINT + 1] = c.y
+    state[sb + ST_TINT + 2] = c.z
+    mark_dirty(mut state, h)
 }
 
 @budget(max_heap_allocs: 0)
@@ -153,39 +199,49 @@ test "spawn sets neutral defaults and a fresh handle" {
     assert kind(st, 1) == KIND_OBSTACLE
     assert tint(st, 1).x == 1.0
     assert count(st) == 1
+    assert dense_slot(st, 0) == 0
     }
 }
 
-test "despawn frees and respawn reuses the slot" {
+test "despawn frees, compacts the dense list and reuses the slot" {
     provide { std.mem.Arena } {
     let st = std.slice.new<f32>(STATE_FLOATS, 0.0)
     assert spawn(mut st, KIND_OBSTACLE, 0.0) == 1
     assert spawn(mut st, KIND_OBSTACLE, 0.0) == 2
     assert spawn(mut st, KIND_OBSTACLE, 0.0) == 3
+    assert count(st) == 3
     assert despawn(mut st, 2)
     assert !alive(st, 2) && count(st) == 2
+    // swap-remove: slot 2 (index 1) is replaced by the last entry (slot 3)
+    assert dense_slot(st, 0) == 0
+    assert dense_slot(st, 1) == 2
+    assert !despawn(mut st, 2)
     // rewind the cyclic cursor: the scan now finds the freed slot first
     st[H_ENT_CURSOR] = 0.0
     assert spawn(mut st, KIND_PLAYER, 0.0) == 2
     assert kind(st, 2) == KIND_PLAYER
+    assert count(st) == 3
     }
 }
 
-test "component setters round-trip" {
+test "component setters round-trip and mark static dirty" {
     provide { std.mem.Arena } {
     let st = std.slice.new<f32>(STATE_FLOATS, 0.0)
     let h = spawn(mut st, KIND_PLAYER, 0.0)
+    clear_dirty(mut st)
+    assert st[H_DIRTY_MIN] == ENT_CAP.to_f32() && st[H_DIRTY_MAX] == 0.0
     set_pos(mut st, h, wl.math.Vec3.new(1.0, 2.0, 3.0))
+    // position is dynamic — must NOT dirty the static range
+    assert st[H_DIRTY_MAX] == 0.0
     set_quat(mut st, h, wl.math.Quat.from_axis_angle(wl.math.Vec3.new(0.0, 1.0, 0.0), 3.1415927))
     set_scale(mut st, h, wl.math.Vec3.new(0.5, 0.5, 0.5))
     set_tint(mut st, h, wl.math.Vec3.new(0.2, 0.4, 0.6))
-    set_aux(mut st, h, 1, 42.0)
+    assert st[H_DIRTY_MIN] == 0.0 && st[H_DIRTY_MAX] == 1.0
     let p = pos(st, h)
     assert p.x == 1.0 && p.y == 2.0 && p.z == 3.0
     assert (quat(st, h).y - 1.0).abs() < 0.0001
     assert scale(st, h).z == 0.5
     assert tint(st, h).y == 0.4
-    assert aux(st, h, 1) == 42.0
     assert mesh(st, h) == 0.0
     }
 }

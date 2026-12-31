@@ -28,6 +28,7 @@ pub fn reset(mut state: [f32], seed: f32) {
     state[wl.scene.H_TARGET_LANE] = 1.0
     state[wl.scene.H_CAP] = DEFAULT_CAP
     state[wl.scene.H_SEED] = seed
+    state[wl.scene.H_DIRTY_MIN] = wl.scene.ENT_CAP.to_f32()
     // The player ship: a small cyan box at the lane-1 position, z = 0.
     let h = wl.scene.spawn(mut state, wl.scene.KIND_PLAYER, 1.0)
     state[wl.scene.H_PLAYER_H] = h.to_f32()
@@ -95,33 +96,35 @@ fn do_step(mut state: [f32]) {
         let pp = wl.scene.pos(state, ph)
         wl.scene.set_pos(mut state, ph, wl.math.Vec3.new(state[wl.scene.H_PLAYER_X], pp.y, pp.z))
     }
-    // Obstacles: move toward the camera, cull passed ones, test lane collision.
-    let active: u64 = 0
+    // Obstacles: move, cull passed ones, lane collision. Dense iteration; a
+    // despawn swap-removes, so the same dense index is re-read.
     let i: u64 = 0
-    while i < wl.scene.ENT_CAP {
-        if state[wl.scene.ENT_FLAGS + i] > 0.5 {
-            let h = i + 1u64
-            let b = wl.scene.ENT_DATA + i * wl.scene.ENT_STRIDE
-            if state[b + wl.scene.E_KIND] == wl.scene.KIND_OBSTACLE {
-                let z: f32 = state[b + wl.scene.E_POS_X + 2] - dz
-                state[b + wl.scene.E_POS_X + 2] = z
-                let half: f32 = state[b + wl.scene.E_AUX + 1]
-                let lane_x: f32 = state[b + wl.scene.E_POS_X]
-                if z < CULL_Z {
-                    let _ = wl.scene.despawn(mut state, h)
-                } else {
-                    if z > 0.0 && z < 1.0 {
-                        if (lane_x - state[wl.scene.H_PLAYER_X]).abs() < half + 0.3 {
-                            state[wl.scene.H_ALIVE] = 0.0
-                        }
+    while i < wl.scene.count(state) {
+        let slot = wl.scene.dense_slot(state, i)
+        let h = slot + 1u64
+        let b = wl.scene.ENT_DATA + slot * wl.scene.ENT_STRIDE
+        if state[b + wl.scene.E_KIND] == wl.scene.KIND_OBSTACLE {
+            let z: f32 = state[b + wl.scene.E_POS_X + 2] - dz
+            state[b + wl.scene.E_POS_X + 2] = z
+            let half: f32 = state[b + wl.scene.E_AUX + 1]
+            let lane_x: f32 = state[b + wl.scene.E_POS_X]
+            if z < CULL_Z {
+                let _ = wl.scene.despawn(mut state, h)
+            } else {
+                if z > 0.0 && z < 1.0 {
+                    if (lane_x - state[wl.scene.H_PLAYER_X]).abs() < half + 0.3 {
+                        state[wl.scene.H_ALIVE] = 0.0
                     }
-                    active += 1
                 }
+                i += 1
             }
+        } else {
+            i += 1
         }
-        i += 1
     }
-    // Spawn to the budget (fast catch-up, capped per step).
+    // Spawn to the budget (fast catch-up, capped per step). Active obstacles =
+    // live entities - 1 (the player entity is always alive).
+    let active: u64 = wl.scene.count(state) - 1u64
     let cap: u64 = state[wl.scene.H_CAP].to_u64()
     let spawns: u64 = 0
     while active + spawns < cap && spawns < MAX_SPAWNS_PER_STEP {
@@ -300,6 +303,6 @@ test "600-step state checksum is pinned (must equal the wasm value)" {
             j += 1
         }
         // Pinned: equals bench/sums.tsv and the wasm hash (verified bit-exact).
-        assert h == 7362266153932223797
+        assert h == 13260048706667335663
     }
 }
