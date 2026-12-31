@@ -613,6 +613,43 @@ async function setupShapes() {
   };
 }
 
+// ═══ 5c. webgl_animation_skinning_blending ═══════════════════════════════════
+// Official: GLTFLoader loads Xbot.glb (idle + walking + running clips) and the
+// AnimationMixer blends two actions with weights; camera fixed. weblood side:
+// the same Xbot.glb through loadGlb (skinned, 49 joints, 2 clips into clips A/B)
+// with H_ANIM_W = 0.5 crossfade; per-frame = step(1/60) + render.
+let xbotData = null;
+const XBOT_GLB = GH + 'gltf/Xbot.glb';
+async function setupXbot() {
+  if (!xbotData) {
+    const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 100);
+    cam.position.set(0, 1.2, 4);
+    const t = makeThree(cam);
+    t.scene.background = new THREE.Color(0x101014);
+    const amb = new THREE.AmbientLight(0xffffff, 1.2); t.scene.add(amb);
+    const gltf = await new Promise((res, rej) => new GLTFLoader().load(XBOT_GLB, res, undefined, rej));
+    t.scene.add(gltf.scene);
+    const mixer = new THREE.AnimationMixer(gltf.scene);
+    const clips = gltf.animations;
+    const a0 = mixer.clipAction(clips[0]); a0.setEffectiveWeight(0.5); a0.play();
+    const a1 = mixer.clipAction(clips[1 % clips.length]); a1.setEffectiveWeight(0.5); a1.play();
+    xbotData = { t, mixer, clipCount: clips.length };
+  }
+  await newEngine();
+  const total = await engine.loadGlb(XBOT_GLB);
+  if (!total) throw new Error('Xbot loadGlb failed');
+  engine.state[ABI.H_ANIM_W] = 0.5;
+  engine.hero(total - 1, 1);
+  engine.setCamera([0, 1.2, 4], [0, 1, 0], [0, 1, 0], 45 * Math.PI / 180, 0.1, 100);
+  const t3 = xbotData.t;
+  return {
+    threeFrame: () => { xbotData.mixer.update(1 / 60); t3.renderer.render(t3.scene, t3.camera); },
+    bloodFrame: () => { engine.state[ABI.H_CAP] = 0; engine.step(1 / 60); engine.render(); },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE], joints: engine.geo[ABI.G_SKIN_JOINTS] | 0, tracks: engine.geo[ABI.G_TRACK_COUNT] | 0 }),
+    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+  };
+}
+
 // ═══ 6. webgl_geometry_extrude_shapes ═══════════════════════════════════════
 // Official: three ExtrudeGeometry shapes (closed-spline triangle tube, orange
 // zig-zag tube along a random spline, bevelled small extrusion); camera fixed
@@ -687,6 +724,7 @@ const scenarios = [
   { id: 'geometry_terrain_256',        group: 'terrain',  label: 'webgl_geometry_terrain — 256×256 terrain (render only)', setup: () => setupTerrainScene() },
   { id: 'geometries_12',               group: 'geoms',    label: 'webgl_geometries — 12 primitives, orbit camera + per-mesh rotation', setup: () => setupGeometries() },
   { id: 'geometry_shapes',             group: 'geoms',    label: 'webgl_geometry_shapes — ShapeGeometry collection (8 shapes, static)', setup: () => setupShapes() },
+  { id: 'animation_skinning_blending', group: 'anim',     label: 'webgl_animation_skinning_blending — Xbot.glb, 2-clip crossfade (H_ANIM_W 0.5)', setup: () => setupXbot() },
   { id: 'geometry_extrude_shapes',     group: 'extrude',  label: 'webgl_geometry_extrude_shapes — 3 extruded shapes (render only)', setup: () => setupExtrude() },
 ];
 

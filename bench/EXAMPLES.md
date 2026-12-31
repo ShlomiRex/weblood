@@ -286,3 +286,25 @@ stall noise). Coverage: 9 / 20 scenarios.
 | scenario | CPU | scene-data | three data | our total |
 |---|---|---|---|---|
 | geometry_shapes | 2.63× | 0.02 MB | 0.02 MB | 0.89 MB |
+
+
+## M10 coverage — scenario 10 added: webgl_animation_skinning_blending (Xbot.glb)
+
+Official: GLTFLoader loads Xbot.glb (idle/walk/run clips), AnimationMixer blends
+two actions 0.5/0.5; camera fixed. weblood side: same Xbot.glb via loadGlb, skin
+loaded (64 joints), H_ANIM_W = 0.5, per-frame = step(1/60) + render. Probes:
+threeCalls 2 / threeTris 49112, visible 1.
+
+Run: **CPU 0.43× FAIL** — weblood 0.1092 ms vs three 0.047 ms; total 7.76 MB.
+Two findings:
+1. `tracks: 0` — the kernel loader stored the skin (64 joints) but parsed NONE
+   of Xbot's animation channels (G_TRACK_COUNT 0). Needs a loader fix (check
+   channel/sampler handling for this doc; Xbot clip A/B both empty -> no animation
+   actually runs on our side; skinning VS path still executes).
+2. Even unanimated, the skinned fresh path (step + emit + 64-matrix bone upload +
+   49k-tri render) is 2.3× slower than three's mixer+render. Skinned docs force
+   the non-cached path every frame (skinned -> fresh) — optimisation target:
+   cache emit when only bones change, upload only used bones.
+
+Suite after scenario 10: 9/10 PASS; animation_skinning_blending FAIL 0.43×.
+Coverage: 10 / 20 scenarios.
