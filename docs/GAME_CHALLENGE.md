@@ -346,3 +346,15 @@ advantage here comes from the fixed-step kernel + cached GL state while the shim
 
 Challenge status: COMPLETE — a real MIT three.js game runs byte-identical and playable on weblood,
 the gaps it exposed were fixed as engine milestones G-GAME-1..8, and CPU + RAM were measured 1:1.
+
+
+### Menu/scene look investigation (2026-12-31)
+User report: three.js main menu shows the spinning 3D background, weblood's menu looks flat.
+Findings: menucam IS orbiting (eye 17.5,10.9,4.4 -> 17.9,9.6,-1.6, target (0,4,0)); sky ShaderMaterial
+gradient renders (pastel sunset), hills/water/trees/player render as LIT standard meshes but are
+overexposed to near-white at exposure 1.05 (at exposure 0.2 they turn grey). View lights show sun colour
+[1,0.95,0.9] (host/kernel clamps colour, ignores intensity scale 1.35 and our 1/pi conversion), env
+hemisphere 0.17. Terrain vertex colours (green 0.48 0.89 0.61) still do not tint the terrain surface
+(v_colv appears to be white in the draw), so vcol path in the GL draw is the next bug to fix.
+Change: shim light intensities scaled by 1/pi to match three r160 physical light units (uncommitted at
+time of writing; host still clamps sun colour).

@@ -6,6 +6,8 @@ import { Weblood, ABI } from 'http://127.0.0.1:8131/host/web/wl.js';
 import * as G from 'http://127.0.0.1:8131/host/web/wl_geo.js';
 
 export const REVISION = '160-weblood-compat';
+// three r160 lights are physically based (BRDF divides by PI); weblood host lighting does not -> convert.
+const INV_PI = 1 / Math.PI;
 // harness diagnostics (also used by the benchmark/probe scripts)
 globalThis.__threeCompat = globalThis.__threeCompat || { errors: [], gaps: [], frames: 0, renderer: null, engine: null, stats: { adds: 0, addMs: 0, ents: 0, geos: 0, mats: 0, syncMs: 0, renderMs: 0, lastN: 0 } };
 addEventListener('error', (e) => globalThis.__threeCompat.errors.push(String(e.message || e.error)));
@@ -460,7 +462,7 @@ export class WebGLRenderer {
       const key = [d.x, d.y, d.z, col.r, col.g, col.b, sun.intensity].join(',');
       if (key !== this._lightKey) {
         this._lightKey = key;
-        w.setDirectionalLight({ pos: [d.x, d.y, d.z], target: [0, 0, 0], color: [col.r, col.g, col.b], intensity: sun.intensity });
+        w.setDirectionalLight({ pos: [d.x, d.y, d.z], target: [0, 0, 0], color: [col.r, col.g, col.b], intensity: sun.intensity * INV_PI });
       }
       if (sun.castShadow && this.shadowMap && this.shadowMap.enabled) {
         const sz = Math.min(2048, Math.round(sun.shadow.mapSize.x || 1024));
@@ -475,11 +477,11 @@ export class WebGLRenderer {
       this._shOn = sun.castShadow && this.shadowMap && this.shadowMap.enabled;
     }
     if (hemi) { const k = hemi.color.r + ',' + hemi.color.g + ',' + hemi.color.b + ',' + hemi.groundColor.r + ',' + hemi.intensity; if (k !== this._hemiKey) { this._hemiKey = k;
-      const i = hemi.intensity;
+      const i = hemi.intensity * INV_PI;
       w.setEnv([hemi.color.r * i, hemi.color.g * i, hemi.color.b * i], [hemi.groundColor.r * i, hemi.groundColor.g * i, hemi.groundColor.b * i]); } }
-    else if (amb) { w.setAmbient(amb.color.r * amb.intensity, amb.color.g * amb.intensity, amb.color.b * amb.intensity); }
+    else if (amb) { const ai = amb.intensity * INV_PI; w.setAmbient(amb.color.r * ai, amb.color.g * ai, amb.color.b * ai); }
     if (pts.length) {
-      const pl = pts.slice(0, 4).map((p) => { p._syncWorld(); return { pos: [p._wp.x, p._wp.y, p._wp.z], color: [p.color.r, p.color.g, p.color.b], intensity: p.intensity, range: p.distance || 15 }; });
+      const pl = pts.slice(0, 4).map((p) => { p._syncWorld(); return { pos: [p._wp.x, p._wp.y, p._wp.z], color: [p.color.r, p.color.g, p.color.b], intensity: p.intensity * INV_PI, range: p.distance || 15 }; });
       const pk = JSON.stringify(pl); if (pk !== this._ptsKey) { this._ptsKey = pk; w.setLights({ points: pl }); }
     }
     // camera
