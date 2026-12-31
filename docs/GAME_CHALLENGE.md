@@ -124,3 +124,13 @@ engine renderMs 1.2 ms, ~12 fps. Fix: per-object change detection for setPos/set
 (static scenery sends 0 host calls/frame) -> syncMs 7.6 ms, ~fps x2, renderMs 1.1 ms.
 Remaining: addGeometry per-call cost (~14.8 ms) and _syncWorld allocations dominate;
 engine render is cheap (1.1 ms / 200 objects).
+
+
+### G-GAME-2: addGeometry hot path fix (2026-12-31)
+
+Root cause of the 14.8 ms/addGeometry: `addGeometry()` called `initGL()` on EVERY call, recompiling all
+shader programs + rebuilding every VAO/VBO. Fix: extracted `_pushMeshVao(m)` from initGL; addGeometry now
+calls initGL only if GL is not up and otherwise appends just the new mesh's VBO/EBO/VAO.
+Result (t=6 s): addMs 2965 -> 19 ms for 400 meshes (150x). Full uncapped scene: 3088 objects,
+3074 addGeometry = 60 ms total, 0 JS errors, ~189 frames / 9 s (~21 fps), sync 6.8 ms/frame,
+engine render <1 ms. Pins green 55/55, native match=YES, GL golden unchanged.

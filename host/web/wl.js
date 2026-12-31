@@ -423,7 +423,8 @@ export class Weblood {
     ageo[ho + ABI.MESH_MAT] = matIx; ageo[ho + ABI.MESH_RADIUS] = Math.sqrt(r2);
     ageo[ho + ABI.MESH_SKIN] = 0; ageo[ho + ABI.MESH_SKIN_OFF] = 0;
     ageo[ABI.G_MESH_COUNT] = meshIx + 1;
-    this.initGL(this.canvas);
+    if (!this.gl) this.initGL(this.canvas);
+    else { while (this.meshes.length < meshIx + 1) this._pushMeshVao(this.meshes.length); }
     this._invalidateDlist();
     this.setMaterial(matIx, Object.assign({ kind: opts.kind || 'phong' }, opts.mat || {}));
     this._lastMat = -1; this._invalidateDlist();
@@ -2945,6 +2946,65 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     this.disposed = true;
   }
 
+  /** Build (and upload) the VAO/VBO/EBO records for one mesh of the geo region. */
+  _pushMeshVao(m) {
+    const gl = this.gl;
+    if (!this.glMem) this.glMem = { mesh: 0, tex: 4 };
+    const ho = ABI.G_MESH_TBL + m * ABI.MESH_HDR;
+    const voff = this.geo[ho + ABI.MESH_VOFF] | 0;
+    const vcount = this.geo[ho + ABI.MESH_VCOUNT] | 0;
+    const ioff = this.geo[ho + ABI.MESH_IOFF] | 0;
+    const icount = this.geo[ho + ABI.MESH_ICOUNT] | 0;
+    const skinned = (this.geo[ho + ABI.MESH_SKIN] | 0) !== 0;
+    const soff = this.geo[ho + ABI.MESH_SKIN_OFF] | 0;
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, this.geo.subarray(voff, voff + vcount * 8), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
+    gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 32, 24);
+    let skinVbo = null;
+    if (skinned && soff > 0) {
+      skinVbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, skinVbo);
+      gl.bufferData(gl.ARRAY_BUFFER, this.geo.subarray(soff, soff + vcount * 8), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, 0);
+      gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 32, 16);
+    }
+    let colVbo = null;
+    const colArr = (this.meshColors && this.meshColors[m]) || null;
+    if (colArr && colArr.length === vcount * 4) {
+      colVbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, colVbo);
+      gl.bufferData(gl.ARRAY_BUFFER, colArr, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 4, gl.FLOAT, false, 16, 0);
+    }
+    gl.vertexAttrib4f(7, 1, 1, 1, 1);
+    let morphVbos = null;
+    const mmA = (this.meshMorph && this.meshMorph[m]) || null;
+    if (mmA && mmA.vc === vcount) {
+      morphVbos = [];
+      for (let t = 0; t < mmA.count && t < 4; t++) {
+        const bp = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bp); gl.bufferData(gl.ARRAY_BUFFER, mmA.pos[t], gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(8 + t * 2); gl.vertexAttribPointer(8 + t * 2, 3, gl.FLOAT, false, 12, 0);
+        const bn = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bn); gl.bufferData(gl.ARRAY_BUFFER, mmA.nrm[t], gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(9 + t * 2); gl.vertexAttribPointer(9 + t * 2, 3, gl.FLOAT, false, 12, 0);
+        morphVbos.push(bp, bn);
+      }
+    }
+    for (let a8 = 8; a8 < 16; a8++) gl.vertexAttrib4f(a8, 0, 0, 0, 0);
+    const idx = new Uint16Array(icount);
+    const words = new Uint32Array(this.e.memory.buffer, this.gp + ioff * 4, Math.ceil(icount / 2));
+    for (let k = 0; k < icount; k++) idx[k] = (k & 1) ? (words[k >> 1] >>> 16) : (words[k >> 1] & 0xffff);
+    const ebo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    this.glMem.mesh += vcount * 32 + icount * 2 + (skinVbo ? vcount * 32 : 0) + (colVbo ? vcount * 16 : 0) + (morphVbos ? vcount * 24 * morphVbos.length / 2 : 0);
+    this.meshes.push({ vao, vbo, ebo, skinVbo, colVbo, morphVbos, morphCount: morphVbos ? morphVbos.length / 2 : 0, idxCount: icount, matId: this.geo[ho + ABI.MESH_MAT] | 0 });
+  }
   initGL(canvas) {
     this.canvas = canvas;
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
@@ -3435,62 +3495,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     this._uc = { vp: new Float32Array(16).fill(NaN), ld: new Float32Array(ABI.LIGHTS_FLOATS).fill(NaN), fog: NaN, fogCol: null, amb: null, envOn: -1, envTop: null, envBot: null, envMapOn: -1, envMapSlot: -2, tone: -1, exp: -1, emis: -1, shOn: -1 };
     if (!this.prof) { this.prof = { k: 0, g: 0 }; this.profOn = false; }
     const meshCount = this.geo[ABI.G_MESH_COUNT] | 0;
-    for (let m = 0; m < meshCount; m++) {
-      const ho = ABI.G_MESH_TBL + m * ABI.MESH_HDR;
-      const voff = this.geo[ho + ABI.MESH_VOFF] | 0;
-      const vcount = this.geo[ho + ABI.MESH_VCOUNT] | 0;
-      const ioff = this.geo[ho + ABI.MESH_IOFF] | 0;
-      const icount = this.geo[ho + ABI.MESH_ICOUNT] | 0;
-      const skinned = (this.geo[ho + ABI.MESH_SKIN] | 0) !== 0;
-      const soff = this.geo[ho + ABI.MESH_SKIN_OFF] | 0;
-      const vao = gl.createVertexArray();
-      gl.bindVertexArray(vao);
-      const vbo = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      gl.bufferData(gl.ARRAY_BUFFER, this.geo.subarray(voff, voff + vcount * 8), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
-      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
-      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 32, 24);
-      let skinVbo = null;
-      if (skinned && soff > 0) {
-        skinVbo = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, skinVbo);
-        gl.bufferData(gl.ARRAY_BUFFER, this.geo.subarray(soff, soff + vcount * 8), gl.STATIC_DRAW);
-        gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, 0);
-        gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 32, 16);
-      }
-      let colVbo = null;
-      const colArr = (this.meshColors && this.meshColors[m]) || null;
-      if (colArr && colArr.length === vcount * 4) {
-        colVbo = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, colVbo);
-        gl.bufferData(gl.ARRAY_BUFFER, colArr, gl.STATIC_DRAW);
-        gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 4, gl.FLOAT, false, 16, 0);
-      }
-      gl.vertexAttrib4f(7, 1, 1, 1, 1);
-      let morphVbos = null;
-      const mmA = (this.meshMorph && this.meshMorph[m]) || null;
-      if (mmA && mmA.vc === vcount) {
-        morphVbos = [];
-        for (let t = 0; t < mmA.count && t < 4; t++) {
-          const bp = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bp); gl.bufferData(gl.ARRAY_BUFFER, mmA.pos[t], gl.STATIC_DRAW);
-          gl.enableVertexAttribArray(8 + t * 2); gl.vertexAttribPointer(8 + t * 2, 3, gl.FLOAT, false, 12, 0);
-          const bn = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bn); gl.bufferData(gl.ARRAY_BUFFER, mmA.nrm[t], gl.STATIC_DRAW);
-          gl.enableVertexAttribArray(9 + t * 2); gl.vertexAttribPointer(9 + t * 2, 3, gl.FLOAT, false, 12, 0);
-          morphVbos.push(bp, bn);
-        }
-      }
-      for (let a8 = 8; a8 < 16; a8++) gl.vertexAttrib4f(a8, 0, 0, 0, 0);
-      const idx = new Uint16Array(icount);
-      const words = new Uint32Array(this.e.memory.buffer, this.gp + ioff * 4, Math.ceil(icount / 2));
-      for (let k = 0; k < icount; k++) idx[k] = (k & 1) ? (words[k >> 1] >>> 16) : (words[k >> 1] & 0xffff);
-      const ebo = gl.createBuffer();
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
-      gl.bindVertexArray(null);
-      this.glMem.mesh += vcount * 32 + icount * 2 + (skinVbo ? vcount * 32 : 0) + (colVbo ? vcount * 16 : 0) + (morphVbos ? vcount * 24 * morphVbos.length / 2 : 0);
-      this.meshes.push({ vao, vbo, ebo, skinVbo, colVbo, morphVbos, morphCount: morphVbos ? morphVbos.length / 2 : 0, idxCount: icount, matId: this.geo[ho + ABI.MESH_MAT] | 0 });
-    }
+    for (let m = 0; m < meshCount; m++) this._pushMeshVao(m);
     // M7b overlay program: unlit lines / points (addLines / addPoints)
     {
       const lvs = `#version 300 es
