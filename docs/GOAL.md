@@ -276,4 +276,4 @@ maps, sRGB textures, vertex colours, side culling + polygonOffset, tone modes + 
 through GGX + toon/normal/matcap/alphaTest, emissive, transform, tone modes, FogExp2. Deferred (dated
 2026-12-31, tracked): wireframe, bump/disp maps, cube-map textures, compressed KTX2/DDS + HDR uploads on
 WGPU/Metal, MSL map set/side/vertex colours/clearcoat-sheen. Goldens held: GL 0xd6939835f4fba2af,
-WebGPU=?? 0x92cd3d0bb5ac71bd (native match=YES).
+WebGPU 0x92cd3d0bb5ac71bd (native match=YES).
