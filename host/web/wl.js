@@ -1105,7 +1105,19 @@ export class Weblood {
   /** Phase 4.3: decode occlusion + emissive maps on the next glTF loads and
    *  enable per-material metallic/roughness scalars (opt-in: costs RAM). */
   setMaps(on) { this.mapsEnabled = !!on; return this; }
-  setToneMapping(on, exposure = 1.0) { this.toneMapping = !!on; this.exposure = exposure; this._invalidateDlist(); return this; }
+  /** G4/G5: tone mapping. mode: 'aces' (default) | 'reinhard' | 'cineon' | 'agx' | 'neutral' | 'linear' (or 1..6). */
+  setToneMapping(on, exposure = 1.0, mode = 'aces') {
+    this.toneMapping = !!on; this.exposure = exposure;
+    const M = { aces: 1, reinhard: 2, cineon: 3, agx: 4, neutral: 5, linear: 6 };
+    this.toneMode = typeof mode === 'number' ? mode : (M[mode] || 1);
+    this._invalidateDlist(); return this;
+  }
+  /** G4/G5: FogExp2 — density-based exponential-squared fog (overrides linear fog when density > 0). */
+  setFogExp2(density, r, g, b) {
+    this.fogExp2 = density;
+    if (r !== undefined) this.fogCol = [r, g, b];
+    this._invalidateDlist(); return this;
+  }
 
   /** Background / fog: clear colour rgb (linear 0..1), fog distance + colour. */
   setClear(r, g, b) { this.clearCol = [r, g, b]; return this; }
@@ -1318,6 +1330,8 @@ export class Weblood {
       }
       const _tn = this.toneMapping ? 1.0 : 0.0;
       if (_uc.tone !== _tn) { _uc.tone = _tn; gl.uniform1f(this.uTone, _tn); }
+      if (_uc.toneMode !== this.toneMode) { _uc.toneMode = this.toneMode; gl.uniform1f(this.uToneMode, this.toneMode || 1); }
+      if (_uc.fogExp2 !== this.fogExp2) { _uc.fogExp2 = this.fogExp2; gl.uniform1f(this.uFogExp2, this.fogExp2 || 0); }
       if (_uc.exp !== this.exposure) { _uc.exp = this.exposure; gl.uniform1f(this.uExposure, this.exposure); }
       if (this.uOutEnc && _uc.enc !== this.colorManagement) { _uc.enc = this.colorManagement; gl.uniform1f(this.uOutEnc, this.colorManagement ? 1.0 : 0.0); }
       if (_uc.emis !== 1.0) { _uc.emis = 1.0; gl.uniform3f(this.uEmis, 1.0, 1.0, 1.0); }
@@ -1447,7 +1461,7 @@ export class Weblood {
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, frag));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc'];
+    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc','u_toneMode','u_fogExp2'];
     const L = {};
     for (const n of names) L[n] = gl.getUniformLocation(prog, n);
     const samplers = { u_static: 0, u_tex: 1, u_shadowMap: 3, u_aoMap: 4, u_emisMap: 5, u_nrmMap: 6, u_bumpMap: 8, u_alphaMap: 9, u_matcapMap: 10, u_dispMap: 11, u_matEnvMap: 12 };
@@ -1551,6 +1565,8 @@ export class Weblood {
       gl.uniform1f(L.u_fog, this.fogFar);
       gl.uniform3fv(L.u_fogCol, this.fogCol);
       gl.uniform1f(L.u_tone, this.toneMapping ? 1.0 : 0.0);
+      if (L.u_toneMode) gl.uniform1f(L.u_toneMode, this.toneMode || 1);
+      if (L.u_fogExp2) gl.uniform1f(L.u_fogExp2, this.fogExp2 || 0);
       gl.uniform1f(L.u_exposure, this.exposure);
       if (L.u_outEnc) gl.uniform1f(L.u_outEnc, this.colorManagement ? 1.0 : 0.0);
       gl.uniform3fv(L.u_camPos, this.camEye);
@@ -1809,6 +1825,25 @@ export class Weblood {
         return normalize(abs(det) * N - u_bumpScale * grad);
       }
       uniform float u_tone; uniform float u_exposure;
+      uniform float u_toneMode;   // tone curve: 1 ACES | 2 Reinhard | 3 Cineon | 4 AgX(approx) | 5 Neutral | 6 linear
+      uniform float u_fogExp2;    // FogExp2 density (0 = use linear fog)
+      vec3 tmACES(vec3 x) { return (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14); }
+      vec3 tmReinhard(vec3 x) { return x / (x + vec3(1.0)); }
+      vec3 tmCineon(vec3 x) { x = max(x - 0.004, 0.0); return clamp((x * (6.2 * x + 0.5)) / (x * (6.2 * x + 1.7) + 0.06), 0.0, 1.0); }
+      vec3 tmAgX(vec3 x) { x = max(x, vec3(1e-6)); vec3 v = clamp((log2(x) + 12.47393) / 16.0, 0.0, 1.0); v = v * v * (3.0 - 2.0 * v); return pow(v, vec3(2.2)); }
+      vec3 tmNeutral(vec3 color) {
+        const float startCompression = 0.8 - 0.04; const float desaturation = 0.15;
+        float x = min(color.r, min(color.g, color.b));
+        float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+        color -= offset;
+        float peak = max(color.r, max(color.g, color.b));
+        if (peak < startCompression) return color;
+        float d = 1.0 - startCompression;
+        float newPeak = 1.0 - d * d / (peak + d - startCompression);
+        color *= newPeak / peak;
+        float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
+        return mix(color, vec3(newPeak), g);
+      }
       uniform float u_outEnc;   // G2 colour management: 1 = encode linear -> sRGB at output (default 0)
       in vec2 v_uv;
       uniform sampler2D u_tex;      // material baseColor texture (unit 1); 1x1 white default
@@ -1948,10 +1983,18 @@ export class Weblood {
           } else { sh = 1.0; }
         }
         if (u_kind == 0 || u_kind == 2 || u_kind == 3 || u_kind == 7 || u_kind == 8) c *= mix(0.5, 1.0, sh);
-        c = mix(u_fogCol, c, v_fog);
+        float fogF = v_fog;
+        if (u_fogExp2 > 0.0) { float fd = length(u_camPos - v_wp); fogF = clamp(1.0 - exp(-u_fogExp2 * u_fogExp2 * fd * fd), 0.0, 1.0); }
+        c = mix(u_fogCol, c, fogF);
         if (u_tone > 0.5) {
           c *= u_exposure;
-          c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+          int tm = int(u_toneMode + 0.5);
+          if (tm == 2) c = tmReinhard(c);
+          else if (tm == 3) c = tmCineon(c);
+          else if (tm == 4) c = tmAgX(c);
+          else if (tm == 5) c = tmNeutral(c);
+          else if (tm == 6) { }
+          else c = tmACES(c);
           c = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
         }
         if (u_outEnc > 0.5) c = pow(max(c, 0.0), vec3(0.45454545));
@@ -2019,6 +2062,8 @@ export class Weblood {
     gl.uniform1i(this.uNrmMap, 6);
     this.uNrmOn = gl.getUniformLocation(prog, 'u_nrmOn');
     this.uTone = gl.getUniformLocation(prog, 'u_tone');
+    this.uToneMode = gl.getUniformLocation(prog, 'u_toneMode');
+    this.uFogExp2 = gl.getUniformLocation(prog, 'u_fogExp2');
     this.uExposure = gl.getUniformLocation(prog, 'u_exposure');
     this.uOutEnc = gl.getUniformLocation(prog, 'u_outEnc');
     this.mapsEnabled = false;

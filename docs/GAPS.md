@@ -20,7 +20,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | XR / WebXR (VR, AR) | ❌ | no stereo/camera rig support |
 | Antialias / MSAA | ⚠ | GL context `antialias` only; no MSAA render targets |
 | Output color space (sRGB / Linear) management | ❌ | no linear workflow; textures uploaded RGBA8, gamma done only via tone mapping |
-| Tone mapping choices | ⚠ | ACES + gamma 2.2 only; no Reinhard / Cineon / AgX / Neutral / Linear |
+| Tone mapping (Linear/Reinhard/Cineon/ACES/AgX/Neutral) + exposure | ✅ GL | `setToneMapping(on, exposure, mode)`: aces (default, unchanged formula) / reinhard / cineon / agx (approximate) / neutral (Khronos PBR neutral) / linear, + exposure; probe: 6 modes distinct avgs; off restores exact no-tone pixels |
 | Logarithmic depth buffer | ❌ | plain depth |
 | Transparent sorting / blending modes | ❌ | opaque only, no alpha blending/sorting |
 | Per-object render order / layers | ❌ | single flat drawlist order from kernel |
@@ -151,7 +151,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Helpers (GridHelper, AxesHelper, BoxHelper, CameraHelper …) | ❌ | — |
 | Events / userData / dispose patterns | ❌ | — |
 | Scene background colour / texture / cube | ⚠ | clearCol (colour) only |
-| Fog / FogExp2 | ⚠ | linear fog baked into kernel view; FogExp2 missing |
+| Fog / FogExp2 | ✅ GL | linear fog baked in kernel view (`setFog(far,r,g,b)`) + FogExp2 (`setFogExp2(density,r,g,b)`: FS `1-exp(-d^2·|cam-wp|^2)` distance fog, overrides linear when density>0; default off, golden-safe) |
 | scene.overrideMaterial / scene.environment | ❌ | env set globally via setEnv/setEnvMap |
 | Object visibility / remove / traverse | ⚠ | spawn/despawn entities; no remove/add tree |
 
@@ -207,6 +207,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | data/canvas/video textures + updateTexture | ✅ GL | ❌ debt | ❌ debt |
 | texture transform (offset/repeat/rotation; KHR_texture_transform baseColor) | ✅ GL | ❌ debt | ❌ debt |
 | HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ❌ debt | ❌ debt |
+| tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ❌ debt | ❌ debt |
 | DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ❌ debt | ❌ debt |
 | colour space (sRGB decode / output encode, gated) | ✅ GL | ❌ debt | ❌ debt |
 | cube maps (static env samplerCube; cube RTs waived) | ✅ GL | ❌ debt | ❌ debt |
