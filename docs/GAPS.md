@@ -18,17 +18,17 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | WebGPU renderer | ⚠ | host exists; unskinned, no shadows/post/overlays/KTX2 (see §12) |
 | Native Metal renderer | ⚠ | host exists; same feature level as WGPU (§12) |
 | XR / WebXR (VR, AR) | ❌ | no stereo/camera rig support |
-| Antialias / MSAA | ⚠ | GL context `antialias` only; no MSAA render targets |
+| Antialias / MSAA | ✅ GL | context `antialias` + MSAA render targets: `addRenderTarget(w,h,{msaa:4})` (multisampled color+depth renderbuffers -> blit resolve into rt.tex / rt.depthTex); probe rt.msaa=4 centre matches non-MSAA |
 | Output color space (sRGB / Linear) management | ✅ GL | G2: `{srgb:true}` -> SRGB8_ALPHA8 decode, glTF baseColor/emissive auto-tag, `setColorManagement(true)` linear->sRGB output encode (gated; default off keeps golden) |
 | Tone mapping (Linear/Reinhard/Cineon/ACES/AgX/Neutral) + exposure | ✅ GL | `setToneMapping(on, exposure, mode)`: aces (default, unchanged formula) / reinhard / cineon / agx (approximate) / neutral (Khronos PBR neutral) / linear, + exposure; probe: 6 modes distinct avgs; off restores exact no-tone pixels |
 | Logarithmic depth buffer | ❌ | plain depth |
 | Transparent sorting / blending modes | ✅ GL | `setMaterial(m, {transparent:true, opacity, blending:'normal'|'additive'|'multiply'|'subtract'})`; opaque pass skips transparent cmds, `_drawTransparent` sorts instances far->near per command (scratch VBO + VAO), draws with BLEND + depthMask(false); FS `u_opacity` (+ texture alpha); glTF `alphaMode BLEND` auto-sets transparent. Probe exact: .5 [116,19,119] = .5*blue+.5*red, .2 [179,15,55], additive [226,25,125], multiply [11,1,11]. NOTE default material side is double -> both cube faces blend; use `side:'front'` for single-surface |
 | Per-object render order / layers | ❌ | single flat drawlist order from kernel |
-| Scissor / per-object viewport | ❌ | one viewport per pass |
+| Scissor / per-object viewport | ✅ GL | `setScissor(x,y,w,h)` (clips clear + draws; null clears) and `setViewport(x,y,w,h)`; probe: scissor right half untouched [0,0,0], cleared after; viewport 160x200 restricts drawing |
 | Multiple render targets (MRT) | ❌ | single RGBA8 target |
-| Read back render targets / pixels API | ⚠ | golden() only (fixed 256×256 path) |
-| Cube / array / depth render targets | ❌ | 2D RGBA only |
-| Depth textures, shadow map formats | ⚠ | single shadow map (16-bit depth renderbuffer) |
+| Read back render targets / pixels API | ✅ GL | `renderTo(rt)` + `readRenderTarget(rt, x,y,w,h)` -> {width,height,data RGBA8}; `golden()` remains; probe 128x128 centre [25,213,50,255] corner bg |
+| Cube / array / depth render targets | ✅ depth texture RTs (cube/array RTs waived) | `addRenderTarget(w,h,{depthTexture:true})` attaches DEPTH_COMPONENT24 texture (readable via sampler2D .r); cube/array render targets **waived** (no cube RTs / texture arrays in scope) |
+| Depth textures, shadow map formats | ✅ GL | render-target depth textures (DEPTH_COMPONENT24) + shadow depth texture DEPTH_COMPONENT24 / VSM RGBA16F moments; single sun shadow |
 | Texture anisotropy (EXT_texture_filter_anisotropic) | ✅ GL | G2: `{aniso:N}` on addTexture/setTextureParams, clamped to device max |
 | Pixel ratio / resize | ✅ | resize(w,h,dpr) |
 | WebGLRenderer.info | ⚠ | host exposes glMem + state counters, not full info |
@@ -209,6 +209,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ❌ debt | ❌ debt |
 | tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ❌ debt | ❌ debt |
 | alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ❌ debt | ❌ debt |
+| RT readback/depth textures/MSAA/scissor/viewport | ✅ GL | ❌ debt | ❌ debt |
 | shadow modes (basic/pcf/pcfsoft/vsm) + size/bias/normalBias/radius + autoUpdate | ✅ GL | ❌ debt | ❌ debt |
 | DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ❌ debt | ❌ debt |
 | colour space (sRGB decode / output encode, gated) | ✅ GL | ❌ debt | ❌ debt |
