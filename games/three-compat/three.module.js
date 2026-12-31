@@ -600,6 +600,9 @@ export class ShaderMaterial extends Material {
   constructor(o = {}) { super(o); this.type = 'ShaderMaterial'; this.uniforms = o.uniforms || {}; this.vertexShader = o.vertexShader || ''; this.fragmentShader = o.fragmentShader || ''; this.defines = o.defines || {}; }
 }
 
+export class Mesh extends Object3D {
+  constructor(geometry, material) { super(); this.type = 'Mesh'; this.isMesh = true; this.geometry = geometry || new BufferGeometry(); this.material = material || new MeshBasicMaterial(); }
+}
 export class InstancedMesh extends Mesh {
   constructor(geometry, material, count = 1) {
     super(geometry, material); this.type = 'InstancedMesh'; this.isInstancedMesh = true; this.count = count; this.instanceMatrix = { array: new Float32Array(count * 16), count, itemSize: 16 };
@@ -613,9 +616,6 @@ export class InstancedMesh extends Mesh {
   computeBoundingSphere() { const s = new Vector3(); const first = new Vector3(this.instanceMatrix.array[12], this.instanceMatrix.array[13], this.instanceMatrix.array[14]); let r = 0; for (let i = 0; i < this.count; i++) { const o = i * 16; s.set(this.instanceMatrix.array[o + 12], this.instanceMatrix.array[o + 13], this.instanceMatrix.array[o + 14]); r = Math.max(r, s.distanceTo(first)); } if (!this.boundingSphere) this.boundingSphere = { center: first.clone(), radius: r + 1 }; return this; }
   computeBoundingBox() { this.computeBoundingSphere(); return this; }
   setInstanceMatrixAt() {}
-}
-export class Mesh extends Object3D {
-  constructor(geometry, material) { super(); this.type = 'Mesh'; this.isMesh = true; this.geometry = geometry || new BufferGeometry(); this.material = material || new MeshBasicMaterial(); }
 }
 export class Points extends Object3D {
   constructor(geometry, material) { super(); this.type = 'Points'; this.isPoints = true; this.geometry = geometry || new BufferGeometry(); this.material = material || new PointsMaterial(); }
