@@ -260,6 +260,22 @@ export class BufferAttribute {
 }
 export class Float32BufferAttribute extends BufferAttribute { constructor(a, s) { super(a instanceof Float32Array ? a : new Float32Array(a), s); } }
 
+export class Box3 {
+  constructor(min = new Vector3(Infinity, Infinity, Infinity), max = new Vector3(-Infinity, -Infinity, -Infinity)) { this.isBox3 = true; this.min = min; this.max = max; }
+  makeEmpty() { this.min.set(Infinity, Infinity, Infinity); this.max.set(-Infinity, -Infinity, -Infinity); return this; }
+  expandByPoint(p) { this.min.min(p); this.max.max(p); return this; }
+  setFromBufferAttribute(a) { this.makeEmpty(); const n = a.itemSize || 3; for (let i = 0; i < a.count; i++) this.expandByPoint({ x: a.array[i*n], y: a.array[i*n+1], z: a.array[i*n+2] }); return this; }
+  getCenter(t = new Vector3()) { return t.set((this.min.x + this.max.x) / 2, (this.min.y + this.max.y) / 2, (this.min.z + this.max.z) / 2); }
+  getSize(t = new Vector3()) { return t.set(this.max.x - this.min.x, this.max.y - this.min.y, this.max.z - this.min.z); }
+  copy(b) { this.min.copy(b.min); this.max.copy(b.max); return this; }
+  clone() { return new Box3(this.min.clone(), this.max.clone()); }
+  isEmpty() { return this.max.x < this.min.x || this.max.y < this.min.y || this.max.z < this.min.z; }
+  intersectsBox(b) { return !(b.max.x < this.min.x || b.min.x > this.max.x || b.max.y < this.min.y || b.min.y > this.max.y || b.max.z < this.min.z || b.min.z > this.max.z); }
+  containsPoint(p) { return p.x >= this.min.x && p.x <= this.max.x && p.y >= this.min.y && p.y <= this.max.y && p.z >= this.min.z && p.z <= this.max.z; }
+  union(b) { this.min.min(b.min); this.max.max(b.max); return this; }
+  applyMatrix4(m) { return this; }
+  setFromPoints(pts) { this.makeEmpty(); for (const p of pts) this.expandByPoint(p); return this; }
+}
 export class Matrix3 extends Float32Array {
   constructor() { super(9); this[0]=this[4]=this[8]=1; }
   identity() { const e=this; e[0]=1;e[1]=0;e[2]=0;e[3]=0;e[4]=1;e[5]=0;e[6]=0;e[7]=0;e[8]=1; return this; }
@@ -370,8 +386,21 @@ export class BufferGeometry {
     this.attributes.normal = new BufferAttribute(n, 3);
     this._needNormals = false; this._wl = null; return this;
   }
-  computeBoundingSphere() { return this; }
-  computeBoundingBox() { return this; }
+  computeBoundingSphere() {
+    this.computeBoundingBox();
+    const bb = this.boundingBox, c = bb.getCenter(new Vector3());
+    let r2 = 0; const p = this.attributes.position;
+    if (p) for (let i = 0; i < p.count; i++) { const dx = p.array[i*3]-c.x, dy = p.array[i*3+1]-c.y, dz = p.array[i*3+2]-c.z; r2 = Math.max(r2, dx*dx+dy*dy+dz*dz); }
+    if (!this.boundingSphere) this.boundingSphere = { center: c, radius: Math.sqrt(r2) };
+    else { this.boundingSphere.center.copy(c); this.boundingSphere.radius = Math.sqrt(r2); }
+    return this;
+  }
+  computeBoundingBox() {
+    const p = this.attributes.position;
+    if (!this.boundingBox) this.boundingBox = new Box3(); else this.boundingBox.makeEmpty();
+    if (p) for (let i = 0; i < p.count; i++) this.boundingBox.expandByPoint({ x: p.array[i*3], y: p.array[i*3+1], z: p.array[i*3+2] });
+    return this;
+  }
   translate(x, y, z) { this._wl = null; const p = this.attributes.position; if (p) for (let i = 0; i < p.count; i++) { p.array[i * 3] += x; p.array[i * 3 + 1] += y; p.array[i * 3 + 2] += z; } return this; }
   rotateX(a) { this._needNormals = true; this._wl = null; const p = this.attributes.position; if (p) { const c = Math.cos(a), s = Math.sin(a); for (let i = 0; i < p.count; i++) { const o = i * 3, y = p.array[o + 1], z = p.array[o + 2]; p.array[o + 1] = y * c - z * s; p.array[o + 2] = y * s + z * c; } } return this; }
   rotateY(a) { this._needNormals = true; this._wl = null; const c = Math.cos(a), s = Math.sin(a), p = this.attributes.position; if (p) for (let i = 0; i < p.count; i++) { const x = p.array[i*3], z = p.array[i*3+2]; p.array[i*3] = x*c + z*s; p.array[i*3+2] = -x*s + z*c; } return this; }
