@@ -171,3 +171,16 @@ scene silently vanished. Fixed: unbind TEXTURE_2D on unit 0 after the blit
 pass (no GL error, rt readback = clear colour 29, default-framebuffer render of
 the same frame draws fine with bright max 765) — next step: probe default vs rt
 render of the identical frame (aspect/viewport/clear differences).
+
+
+### 4.8a follow-up 2 — explicit viewport in render(); example 16 still blank
+render() now sets gl.viewport explicitly: rt dimensions when renderPost set
+this._rtTarget, otherwise canvas dimensions (renderPost no longer needs its own
+viewport call before render; it still sets canvas viewport for the blit).
+Golden 02 unchanged 0xd6939835f4fba2af. Example 16 STILL renders only the post
+tint over clear: drawElementsInstanced is called (2 commands, main program
+bound, u_vp uploads correctly, GL error 0) yet the rt readback stays at clear
+colour 29 even at ambient 6. Default-framebuffer render in the same page was
+observed bright once (fine 8px grid, max 765 at ambient 6) but not reproducibly.
+Next: bisect with a minimal page (cube + addRenderTarget + renderPost only, no
+orbit/no post shader) and compare against example 15 (plain render works).

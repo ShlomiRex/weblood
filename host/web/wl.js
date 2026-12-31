@@ -519,8 +519,9 @@ export class Weblood {
     const saveAspect = this.view[ABI.V_ASPECT];
     this.view[ABI.V_ASPECT] = rt.w / rt.h;
     gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fbo);
-    gl.viewport(0, 0, rt.w, rt.h);
+    this._rtTarget = rt;
     this.render();                              // scene -> target (own clear)
+    this._rtTarget = null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.disable(gl.DEPTH_TEST);
@@ -753,6 +754,9 @@ export class Weblood {
   render() {
     if (this.contextLost) return 0;
     const gl = this.gl, st = this.state, dl = this.dl;
+    // explicit viewport for the active target (renderPost sets this._rtTarget)
+    if (this._rtTarget) gl.viewport(0, 0, this._rtTarget.w, this._rtTarget.h);
+    else gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     const _p = this.profOn;
     const _t0 = _p ? performance.now() : 0;
     let _t1 = _t0;
