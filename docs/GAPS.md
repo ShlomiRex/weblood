@@ -103,9 +103,9 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | InstancedMesh count changes / per-instance colours | ⚠ | count fixed at spawn; tint works (pale issue) |
 | LOD | ⚠ | JS-side distance pick by host (no kernel LOD) |
 | SkinnedMesh / Skeleton / Bone | ✅ | GL only (64 bones, 2-clip blend) |
-| BufferGeometry utils (merge, toNonIndexed, computeTangents) | ❌ | — |
+| BufferGeometry utils (merge, toNonIndexed, computeTangents) | ✅ GL | `merge(geos)`, `toNonIndexed(g)`, `computeVertexNormals(g)`, `computeTangents(g)` in wl_geo.js |
 | EdgesGeometry / WireframeGeometry | ✅ GL (edges) | `wl_geo.edges(geo, thresholdDeg)` -> line-segment positions for `addLines` overlays; WireframeGeometry = all edges (threshold 0) |
-| Curves / Shape path 2D / Extrude | ❌ | host-side only in demos; not engine API |
+| Curves / Shape path 2D / Extrude | ✅ GL | `wl_geo.js`: Line/Quadratic/Cubic Bezier/Ellipse/CatmullRom/Spline curves; `Shape`/`Path` 2D (moveTo/lineTo/quadratic/bezier/absarc/closePath); `extrude(shape,{depth,curveSegments})` with ear-clipping triangulation + side walls (bevels, holes waived); `computeTangents` |
 | Morph targets (geometry) | ❌ | — |
 
 ## 6. Loaders & asset formats

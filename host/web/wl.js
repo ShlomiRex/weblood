@@ -2018,14 +2018,14 @@ export class Weblood {
     this.uExposure = gl.getUniformLocation(prog, 'u_exposure');
     this.uOutEnc = gl.getUniformLocation(prog, 'u_outEnc');
     this.mapsEnabled = false;
-    this.toneMapping = false;
-    this.exposure = 1.0;
+    if (this.toneMapping === undefined) this.toneMapping = false;
+    if (this.exposure === undefined) this.exposure = 1.0;
     this.matExtra = [];
-    this.ambient = [0, 0, 0];
-    this.camEye = [0, 0, 0];
+    if (!this.ambient) this.ambient = [0, 0, 0];
+    if (!this.camEye) this.camEye = [0, 0, 0];   // keep the camera across initGL rebuilds (addGeometry)
     this.matDB = [];
     this._cullOn = false; this._polyOn = false;
-    this.envTop = [0, 0, 0]; this.envBot = [0, 0, 0]; this.envOn = 0;
+    if (!this.envTop) { this.envTop = [0, 0, 0]; this.envBot = [0, 0, 0]; this.envOn = 0; }
     this.envMapSlot = -1; this.envMapOn = 0;
     this.uFogCol = gl.getUniformLocation(prog, 'u_fogCol');
     if (!this.fogFar) { this.fogFar = 46.0; this.fogCol = [0.043, 0.047, 0.063]; this.clearCol = [0.043, 0.047, 0.063]; }

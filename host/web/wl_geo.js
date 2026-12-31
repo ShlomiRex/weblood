@@ -459,3 +459,229 @@ export function edges(g, thresholdDeg = 1) {
   }
   return new Float32Array(out);
 }
+
+// ---------- Curve classes (three.js-style getPoint/getPoints) ----------
+const V3 = (x, y, z) => [x || 0, y || 0, z || 0];
+export class LineCurve {
+  constructor(a, b) { this.a = a; this.b = b; }
+  getPoint(t, o = [0, 0, 0]) { o[0] = this.a[0] + (this.b[0] - this.a[0]) * t; o[1] = this.a[1] + (this.b[1] - this.a[1]) * t; o[2] = (this.a[2] || 0) + ((this.b[2] || 0) - (this.a[2] || 0)) * t; return o; }
+  getPoints(d = 5) { const pts = []; for (let i = 0; i <= d; i++) pts.push(this.getPoint(i / d)); return pts; }
+}
+export class QuadraticBezierCurve {
+  constructor(v0, v1, v2) { this.v0 = v0; this.v1 = v1; this.v2 = v2; }
+  getPoint(t, o = [0, 0, 0]) {
+    const s = 1 - t, a = s * s, b = 2 * s * t, c = t * t;
+    for (let k = 0; k < 3; k++) o[k] = a * (this.v0[k] || 0) + b * (this.v1[k] || 0) + c * (this.v2[k] || 0);
+    return o;
+  }
+  getPoints(d = 10) { const pts = []; for (let i = 0; i <= d; i++) pts.push(this.getPoint(i / d)); return pts; }
+}
+export class CubicBezierCurve {
+  constructor(v0, v1, v2, v3) { this.v0 = v0; this.v1 = v1; this.v2 = v2; this.v3 = v3; }
+  getPoint(t, o = [0, 0, 0]) {
+    const s = 1 - t, a = s * s * s, b = 3 * s * s * t, c = 3 * s * t * t, d = t * t * t;
+    for (let k = 0; k < 3; k++) o[k] = a * (this.v0[k] || 0) + b * (this.v1[k] || 0) + c * (this.v2[k] || 0) + d * (this.v3[k] || 0);
+    return o;
+  }
+  getPoints(d = 20) { const pts = []; for (let i = 0; i <= d; i++) pts.push(this.getPoint(i / d)); return pts; }
+}
+export class EllipseCurve {
+  constructor(aX = 0, aY = 0, xR = 1, yR = 1, aStart = 0, aEnd = Math.PI * 2, clockwise = false, rotation = 0) {
+    Object.assign(this, { aX, aY, xR, yR, aStart, aEnd, clockwise, rotation });
+  }
+  getPoint(t, o = [0, 0, 0]) {
+    let delta = this.aEnd - this.aStart;
+    const twoPi = Math.PI * 2;
+    if (delta < 0) delta += twoPi * Math.ceil(-delta / twoPi);
+    const ang = this.aStart + delta * t;
+    let x = this.xR * Math.cos(ang), y = this.yR * Math.sin(ang);
+    if (this.rotation) { const c = Math.cos(this.rotation), s = Math.sin(this.rotation); const rx = x * c - y * s; y = x * s + y * c; x = rx; }
+    o[0] = x + this.aX; o[1] = y + this.aY; o[2] = 0;
+    return o;
+  }
+  getPoints(d = 64) { const pts = []; for (let i = 0; i <= d; i++) pts.push(this.getPoint(i / d)); return pts; }
+}
+function crPoint(p0, p1, p2, p3, t) {
+  const t2 = t * t, t3 = t2 * t;
+  const out = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {
+    const a = p0[k] || 0, b = p1[k] || 0, c = p2[k] || 0, d = p3[k] || 0;
+    out[k] = 0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+  }
+  return out;
+}
+export class CatmullRomCurve3 {
+  constructor(points, closed = false, curveType = 'centripetal', tension = 0.5) { Object.assign(this, { points, closed, curveType, tension }); }
+  getPoint(t, o = [0, 0, 0]) {
+    const pts = this.points, n = pts.length;
+    const get = (i) => this.closed ? pts[((i % n) + n) % n] : pts[Math.max(0, Math.min(n - 1, i))];
+    const f = t * (this.closed ? n : n - 1);
+    const i = Math.floor(f), u = f - i;
+    const r = crPoint(get(i - 1), get(i), get(i + 1), get(i + 2), u);
+    o[0] = r[0]; o[1] = r[1]; o[2] = r[2];
+    return o;
+  }
+  getPoints(d = 64) { const pts = []; for (let i = 0; i <= d; i++) pts.push(this.getPoint(i / d)); return pts; }
+}
+export class SplineCurve {
+  constructor(points) { this.points = points.map(p => [p[0], p[1], 0]); }
+  getPoint(t, o = [0, 0, 0]) {
+    const pts = this.points, n = pts.length;
+    const get = (i) => pts[Math.max(0, Math.min(n - 1, i))];
+    const f = t * (n - 1), i = Math.floor(f), u = f - i;
+    const r = crPoint(get(i - 1), get(i), get(i + 1), get(i + 2), u);
+    o[0] = r[0]; o[1] = r[1]; o[2] = 0;
+    return o;
+  }
+  getPoints(d = 64) { const pts = []; for (let i = 0; i <= d; i++) pts.push(this.getPoint(i / d)); return pts; }
+}
+
+// ---------- 2D Shape / Path ----------
+export class Shape {
+  constructor() { this.ops = []; this.cur = [0, 0]; this.start = [0, 0]; }
+  moveTo(x, y) { this.ops.push({ t: 'M', x, y }); this.cur = [x, y]; this.start = [x, y]; return this; }
+  lineTo(x, y) { this.ops.push({ t: 'L', x, y }); this.cur = [x, y]; return this; }
+  quadraticCurveTo(qx, qy, x, y) { this.ops.push({ t: 'Q', qx, qy, x, y }); this.cur = [x, y]; return this; }
+  bezierCurveTo(a, b, c, d, x, y) { this.ops.push({ t: 'C', a, b, c, d, x, y }); this.cur = [x, y]; return this; }
+  absarc(x, y, r, aStart = 0, aEnd = Math.PI * 2, clockwise = false) { this.ops.push({ t: 'A', x, y, r, aStart, aEnd, clockwise }); this.cur = [x + Math.cos(aStart) * r, y + Math.sin(aStart) * r]; return this; }
+  closePath() { this.ops.push({ t: 'Z' }); this.cur = this.start.slice(); return this; }
+  /** Tessellate into a 2D polygon [[x,y],...]. */
+  getPoints(divisions = 12) {
+    const out = [];
+    let cur = [0, 0];
+    for (const op of this.ops) {
+      if (op.t === 'M') { cur = [op.x, op.y]; out.push(cur.slice()); }
+      else if (op.t === 'L') { cur = [op.x, op.y]; out.push(cur.slice()); }
+      else if (op.t === 'Q') {
+        const c = new QuadraticBezierCurve([cur[0], cur[1], 0], [op.qx, op.qy, 0], [op.x, op.y, 0]);
+        const pts = c.getPoints(divisions); pts.shift();
+        for (const q of pts) { out.push([q[0], q[1]]); cur = [q[0], q[1]]; }
+      } else if (op.t === 'C') {
+        const c = new CubicBezierCurve([cur[0], cur[1], 0], [op.a, op.b, 0], [op.c, op.d, 0], [op.x, op.y, 0]);
+        const pts = c.getPoints(divisions); pts.shift();
+        for (const q of pts) { out.push([q[0], q[1]]); cur = [q[0], q[1]]; }
+      } else if (op.t === 'A') {
+        const e = new EllipseCurve(op.x, op.y, op.r, op.r, op.aStart, op.aEnd, op.clockwise);
+        const pts = e.getPoints(divisions); pts.shift();
+        for (const q of pts) { out.push([q[0], q[1]]); cur = [q[0], q[1]]; }
+      } else if (op.t === 'Z') { out.push(this.start.slice()); cur = this.start.slice(); }
+    }
+    // drop closing duplicate
+    if (out.length > 1) {
+      const a = out[0], b = out[out.length - 1];
+      if (Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9) out.pop();
+    }
+    return out;
+  }
+}
+export { Shape as Path };
+
+/** Ear-clipping triangulation of a simple 2D polygon -> index triples. */
+function triangulate(poly) {
+  const n = poly.length;
+  if (n < 3) return [];
+  // ensure CCW (signed area > 0)
+  let area = 0;
+  for (let i = 0; i < n; i++) { const a = poly[i], b = poly[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+  let idx = [...Array(n).keys()];
+  if (area < 0) idx.reverse();
+  const tris = [];
+  const EPS = 1e-10;
+  const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  // strictly inside (and not on an edge) triangle test
+  const inside = (p, a, b, c) => {
+    const d1 = cross(a, b, p), d2 = cross(b, c, p), d3 = cross(c, a, p);
+    return d1 > EPS && d2 > EPS && d3 > EPS;
+  };
+  let guard = 0;
+  while (idx.length > 3 && guard++ < 10000) {
+    let clipped = false;
+    for (let i = 0; i < idx.length; i++) {
+      const n0 = idx.length;
+      const ia = idx[(i + n0 - 1) % n0], ib = idx[i], ic = idx[(i + 1) % n0];
+      const a = poly[ia], b = poly[ib], c = poly[ic];
+      if (cross(a, b, c) <= EPS) continue;      // reflex or degenerate
+      let ok = true;
+      for (const j of idx) {
+        if (j === ia || j === ib || j === ic) continue;
+        if (inside(poly[j], a, b, c)) { ok = false; break; }
+      }
+      if (!ok) continue;
+      tris.push(ia, ib, ic);
+      idx.splice(i, 1);
+      clipped = true;
+      break;
+    }
+    if (!clipped) break;
+  }
+  if (idx.length === 3) tris.push(idx[0], idx[1], idx[2]);
+  return tris;
+}
+
+/** Extrude a 2D Shape (or polygon point list) along +Z: depth, cap fan triangulation via ear clipping. */
+export function extrude(shapeOrPts, opts = {}) {
+  const depth = opts.depth !== undefined ? opts.depth : 1;
+  const poly = Array.isArray(shapeOrPts) ? shapeOrPts : shapeOrPts.getPoints(opts.curveSegments || 12);
+  const n = poly.length;
+  const tris = triangulate(poly);
+  if (!tris.length) throw new Error('extrude: polygon triangulation failed (self-intersecting or degenerate?)');
+  const P = [], N = [], UV = [], idx = [];
+  const v = (x, y, z, nx, ny, nz) => { P.push(x, y, z); N.push(nx, ny, nz); UV.push((x + 1) * 0.5, (y + 1) * 0.5); return P.length / 3 - 1; };
+  // front cap (z = depth, normal +Z)
+  const fBase = P.length / 3;
+  for (const [x, y] of poly) v(x, y, depth, 0, 0, 1);
+  for (let i = 0; i < tris.length; i += 3) idx.push(fBase + tris[i], fBase + tris[i + 1], fBase + tris[i + 2]);
+  // back cap (z = 0, normal -Z, reversed winding)
+  const bBase = P.length / 3;
+  for (const [x, y] of poly) v(x, y, 0, 0, 0, -1);
+  for (let i = 0; i < tris.length; i += 3) idx.push(bBase + tris[i], bBase + tris[i + 2], bBase + tris[i + 1]);
+  // side walls: per-edge quad with flat normal (duplicate verts)
+  for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy) || 1;
+    const nx = dy / l, ny = -dx / l;   // outward normal for CCW polygon
+    const s = P.length / 3;
+    v(a[0], a[1], 0, nx, ny, 0); v(b[0], b[1], 0, nx, ny, 0); v(b[0], b[1], depth, nx, ny, 0); v(a[0], a[1], depth, nx, ny, 0);
+    idx.push(s, s + 1, s + 2, s, s + 2, s + 3);
+  }
+  return { positions: new Float32Array(P), normals: new Float32Array(N), uvs: new Float32Array(UV), indices: new Uint32Array(idx) };
+}
+
+/** computeTangents: per-vertex vec4 tangent (xyz + handedness w) from positions/uvs/indices. */
+export function computeTangents(g) {
+  const p = g.positions, uv = g.uvs, idx = g.indices;
+  const vc = p.length / 3;
+  const tan = new Float32Array(vc * 4), bit = new Float32Array(vc * 3);
+  const tri = idx ? idx.length : vc;
+  const at = (i) => idx ? idx[i] : i;
+  for (let i = 0; i < tri; i += 3) {
+    const a = at(i), b = at(i + 1), c = at(i + 2);
+    const e1 = [p[b * 3] - p[a * 3], p[b * 3 + 1] - p[a * 3 + 1], p[b * 3 + 2] - p[a * 3 + 2]];
+    const e2 = [p[c * 3] - p[a * 3], p[c * 3 + 1] - p[a * 3 + 1], p[c * 3 + 2] - p[a * 3 + 2]];
+    const du1 = (uv ? uv[b * 2] - uv[a * 2] : 1), dv1 = (uv ? uv[b * 2 + 1] - uv[a * 2 + 1] : 0);
+    const du2 = (uv ? uv[c * 2] - uv[a * 2] : 0), dv2 = (uv ? uv[c * 2 + 1] - uv[a * 2 + 1] : 1);
+    const det = du1 * dv2 - du2 * dv1;
+    if (Math.abs(det) < 1e-12) continue;
+    const r = 1 / det;
+    const tx = (e1[0] * dv2 - e2[0] * dv1) * r, ty = (e1[1] * dv2 - e2[1] * dv1) * r, tz = (e1[2] * dv2 - e2[2] * dv1) * r;
+    const bx = (e2[0] * du1 - e1[0] * du2) * r, by = (e2[1] * du1 - e1[1] * du2) * r, bz = (e2[2] * du1 - e1[2] * du2) * r;
+    for (const k of [a, b, c]) {
+      tan[k * 4] += tx; tan[k * 4 + 1] += ty; tan[k * 4 + 2] += tz;
+      bit[k * 3] += bx; bit[k * 3 + 1] += by; bit[k * 3 + 2] += bz;
+    }
+  }
+  for (let i = 0; i < vc; i++) {
+    const tx = tan[i * 4], ty = tan[i * 4 + 1], tz = tan[i * 4 + 2];
+    const l = Math.hypot(tx, ty, tz);
+    if (l > 1e-12) { tan[i * 4] = tx / l; tan[i * 4 + 1] = ty / l; tan[i * 4 + 2] = tz / l; } else { tan[i * 4] = 1; tan[i * 4 + 1] = 0; tan[i * 4 + 2] = 0; }
+    // handedness: sign of dot(cross(N, T), B)
+    const n = g.normals ? [g.normals[i * 3], g.normals[i * 3 + 1], g.normals[i * 3 + 2]] : [0, 0, 1];
+    const cx = n[1] * tan[i * 4 + 2] - n[2] * tan[i * 4 + 1];
+    const cy = n[2] * tan[i * 4] - n[0] * tan[i * 4 + 2];
+    const cz = n[0] * tan[i * 4 + 1] - n[1] * tan[i * 4];
+    const d = cx * bit[i * 3] + cy * bit[i * 3 + 1] + cz * bit[i * 3 + 2];
+    tan[i * 4 + 3] = d < 0 ? -1 : 1;
+  }
+  return tan;
+}
