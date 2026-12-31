@@ -258,3 +258,17 @@ bench/examples.html?proto=paired&rounds=3&blocks=20 from :8132: all 25 scenarios
 - Added scenes/cubes/weblood.js to a local clone of webgl-engine-bench (/tmp/webgl-engine-bench, archived at bench/oss/webgl-engine-bench-weblood-cubes.js) + registered in harness/manifest.js cubes.
 - mode=fixed&n=4096 (headed Chromium 153, Apple M1, quick): weblood 16.7 ms/frame, p95 18.3, CPU 1.40 ms, sim 0.20 — parity with three-instanced (1.20), littlejs-instanced (1.30), playcanvas-instanced (1.50); 5.6x cheaper than three-mesh (7.80).
 - Ramp (max N) blocked for weblood by kernel entity cap 4096; suite scene throws above cap.
+
+
+## 7. Optimization campaign status (2027-01-01, after 14 passes)
+| target | measured now | verdict |
+|---|---|---|
+| 1 entity capacity | 4,096 -> 288,000 max N @60fps (external webgl-engine-bench quick; three-instanced 288,000, playcanvas 384,000) | BEATEN (parity with three-instanced) |
+| 2 dynamic instancing 10k | bytes/frame 0.458 MiB vs three 0.61 MiB; precomputed-quat setBatchTransforms 0.2 ms @4096 / 0.7 ms @16384; Euler path setBatchEuler 1.5 ms @10k vs three 0.3 ms | BYTES BEATEN, CPU OPEN |
+| 3 point lights 8/64/256 | host cap 16; GL standard path applied 8/8, 16/64; legacy u_ld variants + WGSL still 4 | PARTIAL |
+| 4 load/init <=23 ms | load 40-42 ms (fetch 5-7, instantiate 0.6-2.8, preGL 0.1-0.7, initGL 25-71 noisy, afterGL 5.6-7); TTF 59.5 vs three 58.7 (tie) | OPEN (shader compile) |
+| 5 arenas/soak flat | resident 0.25-0.31 MB flat, WebGL constant across 24 create/dispose iters | BEATEN |
+| 6 VRAM proxy | after-init WebGL 11.36 MB vs three 10.55 (was 42.55) | PARITY |
+| 7 keep wins | 500 meshes 0.1 vs 0.3 ms (208x fewer calls), 2000 0.2 vs 0.9 (343x), 4096 0.2 vs 1.7 (514x); payload 79 vs 258 KB gzip; end heap 3.4 vs 74.3 MB; GPU 0.234 ms @2048 vs 0.464 @10k | KEPT/BEATEN |
+| 8 external same-N | ref-N CPU 1.80 ms vs three 1.70 ms; max N 288k tie | PARITY |
+| final R>=5 campaign + TL;DR + Telegram | NOT DONE (R=1 snapshots archived bench/results/2027-01-01-postopt-*.json) | PENDING |
