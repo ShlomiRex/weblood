@@ -561,8 +561,7 @@ Status 2026-12-31: **scope-accounted, implementation deferred** (tracked as G15-
 already exists on WGSL+MSL; the following remain **DEFERRED (not done)** with reasons:
 - spot/point with physical decay, light probes (SH), helpers: ⏳ deferred 2026-12-31 (G15-rem) — WGSL/ MSL
   globals carry only sun + 4 legacy point lights.
-- shadow modes basic/pcf/pcfsoft/vsm + size/bias/normalBias/radius/autoUpdate: ⏳ deferred 2026-12-31
-  (G15-rem) — shadow pass/VP slots not implemented in WGPU/Metal hosts.
+- shadow modes basic/pcf/pcfsoft/vsm + size/bias/normalBias/radius/autoUpdate: ✅ PARTIAL 2026-12-31 (WGSL): sun shadow map (depth32float, `setShadows(on,{size,bias})`), dedicated `vsShadow` entrypoint (light-space VP in globals `shadowVP`), depth-only pass before main pass, 3×3 PCF `textureSampleCompareLevel` in FS (`col *= mix(0.45,1,sh/9)`), comparison sampler binding 9 + depth binding 8; probes: map written at light-space depths, golden with shadows 0x38a7eab86727ed8e vs pin 0x92cd3d0bb5ac71bd when off, 7/7 changed pixels darker, no validation errors. Still ⏳ (G15-rem): VSM/basic modes, normalBias/radius/autoUpdate, ortho extent configurable (fixed ±25), Metal shadows.
 - MSAA/depth/MRT render targets + readback + scissor/viewport: ✅ PARTIAL 2026-12-31 (WGSL): `addRenderTarget(w,h)` (colour + depth24plus), `renderTo(rt)`, `readRenderTarget(rt,x,y,w,h)` (RGBA8, GL bottom-up order), `setScissor`, `setViewport` (bottom-up coords); probe 128×128 RT nonClear 58 px, scissor left 28/right 0, viewport quadrant 13/outside 0, golden pin 0x92cd3d0bb5ac71bd held. Still ⏳: MSAA targets, MRT attachments, Metal equivalents (G15-rem).
 - log depth, post pass + pass chain/bloom, sky, GPGPU: ⏳ deferred 2026-12-31 (G15-rem).
 - overlays (lines/points), sprites/billboards: ⏳ deferred 2026-12-31 (G15-rem) — GL-only pipelines.

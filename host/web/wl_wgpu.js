@@ -16,6 +16,8 @@ struct Globals {
   cam: vec4<f32>,          // G14: camera world position (PBR view vector)
   fogC: vec4<f32>,         // G14.5: fog colour (rgb)
   fogE: vec4<f32>,         // G14.5: x = FogExp2 density (0 = off)
+  shadowVP: mat4x4<f32>,   // G15-rem: sun shadow view-projection
+  shadowP: vec4<f32>,      // G15-rem: x = on, y = 1/size, z = bias, w = 0
 };
 @group(0) @binding(0) var<uniform> G: Globals;
 // static per-slot data: 3 vec4 per slot — quat(xyzw) | scale(xyz,0) | tint(rgb,0)
@@ -32,6 +34,8 @@ struct MatU { matA: vec4<f32>, matB: vec4<f32>, matC: vec4<f32>, emis: vec4<f32>
 @group(1) @binding(5) var emisTex: texture_2d<f32>;  // emissive (RGB)
 @group(1) @binding(6) var nrmTex: texture_2d<f32>;   // G14.8: normal map (tangent-space)
 @group(1) @binding(7) var envTex: texture_2d<f32>;   // G14.8: equirect env map
+@group(1) @binding(8) var shadowTex: texture_depth_2d;       // G15-rem: sun shadow map
+@group(1) @binding(9) var shadowSamp: sampler_comparison;    // G15-rem
 
 struct VOut {
   @builtin(position) pos: vec4<f32>,
@@ -80,6 +84,20 @@ fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
   o.tint = tn * colv.rgb;
   o.fog = clamp(1.0 - wp.z / 46.0, 0.12, 1.0);
   return o;
+}
+@vertex fn vsShadow(
+  @location(0) pos: vec3<f32>,
+  @location(1) nrm: vec3<f32>,
+  @location(2) uv: vec2<f32>,
+  @location(3) ipos: vec3<f32>,
+  @location(4) slotf: f32,
+  @location(5) colv: vec4<f32>,
+) -> @builtin(position) vec4<f32> {
+  let slot = i32(slotf + 0.5);
+  let q = S[slot * 3];
+  let sc = S[slot * 3 + 1].xyz;
+  let wp = qrot(q, pos * sc) + ipos;
+  return G.shadowVP * vec4<f32>(wp, 1.0);
 }
 
 fn aces(c: vec3<f32>) -> vec3<f32> {
@@ -225,6 +243,22 @@ fn tmNeutral(c: vec3<f32>) -> vec3<f32> {
   }
   if (M.emis.w != 0.0) {
     col = col + M.emis.rgb * M.emis.w;
+  }
+  if (G.shadowP.x > 0.5) {                    // G15-rem: sun shadow (3x3 PCF)
+    let sp = G.shadowVP * vec4<f32>(i.wpos, 1.0);
+    let suv = vec2<f32>(sp.x / sp.w * 0.5 + 0.5, 0.5 - sp.y / sp.w * 0.5);
+    let sz = sp.z / sp.w;
+    if (suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0 && sz <= 1.0) {
+      let t = G.shadowP.y;
+      let zref = clamp(sz - G.shadowP.z, 0.0, 1.0);
+      var sh = 0.0;
+      for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+          sh = sh + textureSampleCompareLevel(shadowTex, shadowSamp, suv + vec2<f32>(f32(dx), f32(dy)) * t, zref);
+        }
+      }
+      col = col * mix(0.45, 1.0, sh / 9.0);
+    }
   }
   if (G.fogE.x > 0.0) {                       // G14.5: FogExp2 (distance from camera)
     let fd = length(G.cam.xyz - i.wpos);
@@ -553,6 +587,8 @@ export class WeBloodWgpu {
       { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
+      { binding: 9, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } },
     ]});
     this.l0 = bgl0; this.l1 = bgl1;
     const pipeDesc = {
@@ -586,8 +622,8 @@ export class WeBloodWgpu {
     this.matBias = this.matBias || [];
 
     // globals: vp (16) + lights (44) + ambient (4) + tone (4) = 272 bytes
-    this.globalsBuf = device.createBuffer({ size: 352, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.gf = new Float32Array(88);
+    this.globalsBuf = device.createBuffer({ size: 432, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.gf = new Float32Array(108);
     // static per-slot storage: ENT_CAP * 12 f32
     this.staticBuf = device.createBuffer({ size: ABI.ENT_CAP * 12 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.staticBuf, 0,
@@ -643,6 +679,31 @@ export class WeBloodWgpu {
         device.queue.writeBuffer(this.whiteColBuf, 0, ones);
       }
     }
+    // G15-rem: shadow depth texture (lazy: created on setShadows(true)) + comparison sampler + depth-only pipeline
+    this.shadowSampler = device.createSampler({ compare: 'less', magFilter: 'linear', minFilter: 'linear' });
+    this._dummyShadowView = device.createTexture({ size: [1, 1], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }).createView();
+    this.shadowPipe = device.createRenderPipeline({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [bgl0] }),
+      vertex: {
+        module, entryPoint: 'vsShadow',
+        buffers: [
+          { arrayStride: 32, stepMode: 'vertex', attributes: [
+            { shaderLocation: 0, offset: 0, format: 'float32x3' },
+            { shaderLocation: 1, offset: 12, format: 'float32x3' },
+            { shaderLocation: 2, offset: 24, format: 'float32x2' },
+          ]},
+          { arrayStride: 16, stepMode: 'instance', attributes: [
+            { shaderLocation: 3, offset: 0, format: 'float32x3' },
+            { shaderLocation: 4, offset: 12, format: 'float32' },
+          ]},
+          { arrayStride: 16, stepMode: 'vertex', attributes: [
+            { shaderLocation: 5, offset: 0, format: 'float32x4' },
+          ]},
+        ],
+      },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
+    });
     this._makeDepth(canvas.width || 1, canvas.height || 1);
     this.createMaterialGroups();
   }
@@ -695,6 +756,8 @@ export class WeBloodWgpu {
         { binding: 5, resource: (this.textures[maps.emis] || white).createView() },
         { binding: 6, resource: (this.textures[maps.nrm] || white).createView() },
         { binding: 7, resource: (this.textures[maps.env] || white).createView() },
+        { binding: 8, resource: this._shadowView || this._dummyShadowView },
+        { binding: 9, resource: this.shadowSampler },
       ]});
     }
   }
@@ -787,6 +850,14 @@ export class WeBloodWgpu {
     const fc = this.fogCol || [0, 0, 0];
     this.gf[80] = fc[0]; this.gf[81] = fc[1]; this.gf[82] = fc[2]; this.gf[83] = 0;
     this.gf[84] = this.fogExp2 || 0; this.gf[85] = 0; this.gf[86] = 0; this.gf[87] = 0;
+    if (this.shadows && this._shadowView) {
+      const ly = ABI.V_LIGHTS;
+      let dx = this.view[ly], dy = this.view[ly + 1], dz = this.view[ly + 2];
+      let dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+      const svp = this._shadowMatrix(dx, dy, dz);
+      this.gf.set(svp, 88);
+      this.gf[104] = 1; this.gf[105] = 1 / this.shadowSize; this.gf[106] = this.shadowBias; this.gf[107] = 0;
+    } else { this.gf[104] = 0; this.gf[105] = 0; this.gf[106] = 0; this.gf[107] = 0; }
     q.writeBuffer(this.globalsBuf, 0, this.gf);
     q.writeBuffer(this.paletteBuf, 0, this.state.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
     const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;
@@ -803,6 +874,27 @@ export class WeBloodWgpu {
     const depthV = rt ? rt.depthView : this._depthView;
     const tw = rt ? rt.w : (this._targetW || this.canvas.width), th = rt ? rt.h : (this._targetH || this.canvas.height);
     const enc = device.createCommandEncoder();
+    if (this.shadows && this._shadowView && n > 0) {
+      const sp = enc.beginRenderPass({
+        colorAttachments: [],
+        depthStencilAttachment: { view: this._shadowView, depthClearValue: 1.0, depthLoadOp: 'clear', depthStoreOp: 'store' },
+      });
+      sp.setPipeline(this.shadowPipe);
+      sp.setBindGroup(0, this.group0);
+      const scmds = this.dl[ABI.D_CMD_COUNT] | 0;
+      for (let c = 0; c < scmds; c++) {
+        const o = ABI.D_CMDS + c * ABI.CMD_STRIDE;
+        const meshIx = this.dl[o + 1] | 0, first = this.dl[o + 3] | 0, count = this.dl[o + 4] | 0;
+        const mesh = this.meshes[meshIx];
+        if (!mesh || count <= 0) continue;
+        sp.setVertexBuffer(0, mesh.vbo);
+        sp.setVertexBuffer(1, this.instanceBuf, first * 16);
+        sp.setVertexBuffer(2, mesh.colVbo || this.whiteColBuf, 0, mesh.vcount * 16);
+        sp.setIndexBuffer(mesh.ibo, 'uint16');
+        sp.drawIndexed(mesh.idxCount, count);
+      }
+      sp.end();
+    }
     const pass = enc.beginRenderPass({
       colorAttachments: [{
         view: target.createView(),
@@ -848,6 +940,41 @@ export class WeBloodWgpu {
 
   /** Golden-image hash — async (WebGPU readback needs mapAsync). Same scene as
    *  the WebGL2 host: seed 1, 60 steps, 256x256, FNV-1a over RGBA (bottom-up). */
+  /** G15-rem: sun shadow map (depth-only pass + 3x3 PCF in the FS). opts { size, bias }. */
+  setShadows(on, opts = {}) {
+    this.shadows = !!on;
+    if (opts.size) this.shadowSize = opts.size | 0;
+    if (opts.bias !== undefined) this.shadowBias = opts.bias;
+    if (this.shadows && !this._shadowView) {
+      const size = this.shadowSize || 1024;
+      this.shadowSize = size;
+      this._shadowTex = this.device.createTexture({ size: [size, size], format: 'depth32float',
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
+      this._shadowView = this._shadowTex.createView();
+      this.createMaterialGroups();
+    }
+    return this;
+  }
+  /** Light view-projection (WebGPU ortho, z in [0,1]) around the origin looking along -dir. */
+  _shadowMatrix(dx, dy, dz) {
+    const ex = dx * 35, ey = dy * 35, ez = dz * 35;
+    let ux = 0, uy = 1, uz = 0;
+    if (Math.abs(dy) > 0.95) { ux = 0; uy = 0; uz = 1; }
+    // z axis = normalize(eye) (points from target to light), x = normalize(cross(up, z)), y = cross(z, x)
+    let zx = dx, zy = dy, zz = dz;
+    let xx = uy * zz - uz * zy, xy = uz * zx - ux * zz, xz = ux * zy - uy * zx;
+    let xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    const tx = -(xx * ex + xy * ey + xz * ez), ty = -(yx * ex + yy * ey + yz * ez), tz = -(zx * ex + zy * ey + zz * ez);
+    const n = 1, f = 90, r = 25, b = -25, t = 25, l = -25;
+    const P = [2 / (r - l), 0, 0, 0, 0, 2 / (t - b), 0, 0, 0, 0, 1 / (n - f), 0, -(r + l) / (r - l), -(t + b) / (t - b), n / (n - f), 1];
+    const V = [xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0, tx, ty, tz, 1];
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let rr = 0; rr < 4; rr++) {
+      out[c * 4 + rr] = P[rr] * V[c * 4] + P[4 + rr] * V[c * 4 + 1] + P[8 + rr] * V[c * 4 + 2] + P[12 + rr] * V[c * 4 + 3];
+    }
+    return out;
+  }
   /** G15-rem (WGSL): offscreen colour+depth render target. */
   addRenderTarget(w, h) {
     const device = this.device;
