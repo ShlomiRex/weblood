@@ -296,6 +296,7 @@ class Material {
   clone() { return new this.constructor(this); }
 }
 export class MeshStandardMaterial extends Material { constructor(o = {}) { super(o); this.type = 'MeshStandardMaterial'; } }
+export class MeshPhysicalMaterial extends MeshStandardMaterial { constructor(o = {}) { super(o); this.type = 'MeshPhysicalMaterial'; this.isMeshPhysicalMaterial = true; this.clearcoat = o.clearcoat ?? 0; this.clearcoatRoughness = o.clearcoatRoughness ?? 0; this.sheen = o.sheen ?? 0; this.sheenColor = new Color(o.sheenColor ?? 0xffffff); this.sheenRoughness = o.sheenRoughness ?? 1; this.transmission = o.transmission ?? 0; this.ior = o.ior ?? 1.5; this.thickness = o.thickness ?? 0; this.specularIntensity = o.specularIntensity ?? 1; this.specularColor = new Color(o.specularColor ?? 0xffffff); this.iridescence = o.iridescence ?? 0; this.reflectivity = o.reflectivity ?? 0.5; this.clearcoatNormalScale = new Vector2(1, 1); } }
 export class MeshPhongMaterial extends Material { constructor(o = {}) { super(o); this.type = 'MeshPhongMaterial'; } }
 export class MeshLambertMaterial extends Material { constructor(o = {}) { super(o); this.type = 'MeshLambertMaterial'; } }
 export class MeshBasicMaterial extends Material { constructor(o = {}) { super(o); this.type = 'MeshBasicMaterial'; } }
