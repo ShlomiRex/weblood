@@ -145,3 +145,17 @@ Demo: `examples/15-lines-points/` (20x20 grid lines, RGB axes, 600-point spiral,
 rotating cube). GL golden unchanged. Limitation (documented): overlays are a
 host-side list — not part of the kernel drawlist (no culling/instancing of line
 meshes); kernel line-mesh support stays on the M7 backlog.
+
+
+### 4.8a (M8, partial) — custom shader hook: setPostShader(fragSrc)
+`setPostShader(fragSrc)` stores a user-supplied GLSL ES 3.00 fragment shader
+(interface: in vec2 v_uv, out vec4 o, uniform sampler2D u_tex, uniform vec2
+u_res) and drops the cached post program so `renderPost()` recompiles with it;
+`setPostShader(null)` restores the built-in post shader. Default path (no
+custom source) is byte-identical — no golden impact. Example 16-custom-post
+exists (sepia/scanlines/vignette demo) but its visual result is UNVERIFIED:
+the page renders dark (the lit builtin cube reads ~35 sum vs 29 clear in
+direct render, i.e. the scene itself is much dimmer there than in example 15;
+unresolved — suspects: setSun interaction or ambient handling in this page).
+Hook compile/link/draw verified error-free via renderPost (pixels read back).
+Remaining M8: main-pass material shader hook, env/IBL, KTX2, Draco, morphs.

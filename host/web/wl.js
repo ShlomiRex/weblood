@@ -466,6 +466,13 @@ export class Weblood {
     return { w, h, fbo, tex };
   }
 
+  /** M8 custom shader hook: supply your own post-pass fragment shader
+   *  (interface: in vec2 v_uv, out vec4 o, uniform sampler2D u_tex, uniform vec2 u_res). */
+  setPostShader(fragSrc) {
+    this._customPostSrc = fragSrc || null;
+    this._postProg = null;      // force recompile on next renderPost
+    return this;
+  }
   _ensurePost() {
     if (this._postProg) return;
     const gl = this.gl;
@@ -475,7 +482,7 @@ export class Weblood {
         vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
         v_uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
       }`;
-    const fs = `#version 300 es
+    const fs = this._customPostSrc || `#version 300 es
       precision highp float;
       in vec2 v_uv; out vec4 o;
       uniform sampler2D u_tex; uniform int u_mode; uniform vec2 u_res;
