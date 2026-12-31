@@ -143,3 +143,38 @@ scale), TEXCOORD sets beyond 0.
 
 Trap: `@budget` / `@overflow` attributes must sit directly above the fn (before
 `@inline`); the scanner's "not found" sentinel can't be 0 because JSON root is at 0.
+
+## Phase 4.6 — the deferred list closed (ABI v6)
+
+1. **glTF node hierarchy transforms.** `nodes[]` (translation/rotation/scale TRS or
+   `matrix`), parent links from `children[]`, world matrix = product of the chain
+   root-down (depth limit 64, node cap 64). Vertices are transformed at load (positions
+   by the full matrix, normals by the rotation part, renormalised); a mesh referenced by
+   several nodes is duplicated per node. Documents without nodes still load directly
+   (identity fallback). Limits: non-uniform scale uses the matrix 3x3 for normals
+   (not inverse-transpose); node cap 64; cycle-free assumption.
+2. **Per-mesh bounding-radius culling.** Every mesh header now carries `MESH_RADIUS`
+   (slot 5): built-ins 0.87/0.87/0.71; glTF meshes compute it from the final
+   (transformed) vertices (max |v|). Emit culls with `radius * max-axis scale` instead
+   of the old unit-geometry assumption. `wl_render` gained the geo slice
+   (8 args now) so emit can read the radius.
+3. **Quantization (4.3) measured, not runtime.** `bench/quantize-measure.py`: packed
+   u16 vertex layout halves vertex bytes (example model 320 B -> 160 B; 100k-vert model
+   3.2 MB -> 1.6 MB), worst-case position error = extent/65535/2 ~ 1.5e-5 (gem), normal
+   i16 error 3e-5. Decision: deferred at runtime — instanced frames re-send 16 B/instance
+   and upload meshes once, so frame budgets are instance-bound; a runtime u16 path would
+   add a second shader program + decode uniforms + header fields for a one-time upload win.
+4. **TEXCOORD sets beyond 0** — documented constraint, not silently ignored: the vertex
+   ABI has one UV set (uv2) and material v1 has one baseColor texture, so
+   TEXCOORD_1+ has no consumer; it becomes relevant only with material v2 (multi-texture).
+5. **Build flag finding.** `blood build` without `--opt` defaults to -O3, which unrolled
+   the loader's fixed arrays and grew the kernel to 57 KB (gate fail). `--release --opt 2`
+   gives 41.7 KB with identical hot-path timings (the `@inline(always)`/`@overflow(wrap)`
+   work still does the heavy lifting). `--opt s` is 30.9 KB if size ever matters more.
+6. **Trap learned:** bench scripts that call `wl_render` directly (scenarios.js,
+   compare.js) must pass the new geo slice — a missing arg traps and silently hangs
+   the scenario run (status stuck on "running …").
+
+ABI v6 pins: kernel 41,677 B, 52 tests, checksum unchanged `3254688435153792573`,
+golden hash unchanged `0xa781995fd824a07c`. Full-suite baseline in `bench/RESULTS.md`
+rev 3: gate PASS, slowest twin scenario 1.56x (sim_500).

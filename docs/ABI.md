@@ -1,8 +1,10 @@
-# weblood ABI v5
+# weblood ABI v6
 
 The complete host ↔ kernel contract. Three sources must stay in sync:
 `kernel/scene/caps.blood` (source of truth), `host/web/wl.js` (`ABI` object), this file.
-Bump `wl_version()` on any change (v1 → v2: lights block, geo registry, mesh-grouped commands; v2 → v3: dense active list, static per-slot region, 4-float instance records; v3 → v4: glTF loader, wl_hero, geo region 1M floats, MAX_MESH 16; v4 → v5: vertex stride 8 (uv2), material texture slot, wl_spawn static props).
+Bump `wl_version()` on any change (v1 → v2: lights block, geo registry, mesh-grouped commands; v2 → v3: dense active list, static per-slot region, 4-float instance records; v3 → v4: glTF loader, wl_hero, geo region 1M floats, MAX_MESH 16; v4 → v5: vertex stride 8 (uv2), material texture slot, wl_spawn static props;
+v5 → v6: per-mesh bounding radius (MESH_RADIUS), wl_render gains the geo slice,
+glTF node hierarchy transforms).
 
 Everything crossing the ABI is **f32** in flat linear memory. Numbers only — no strings,
 no objects, no callbacks. The kernel has zero host imports.
@@ -11,10 +13,10 @@ no objects, no callbacks. The kernel has zero host imports.
 
 | export | JS call | returns |
 |---|---|---|
-| `wl_version` | `wl_version()` | ABI version (5) |
+| `wl_version` | `wl_version()` | ABI version (6) |
 | `wl_reset` | `wl_reset(statePtr, stateLen, seed)` | — |
 | `wl_step` | `wl_step(statePtr, stateLen, inputPtr, inputLen, dt)` | substeps run |
-| `wl_render` | `wl_render(statePtr, stateLen, viewPtr, viewLen, dlPtr, dlLen)` | instance count |
+| `wl_render` | `wl_render(statePtr, stateLen, viewPtr, viewLen, dlPtr, dlLen, geoPtr, geoLen)` | instance count (geo slice supplies per-mesh cull radius) |
 | `wl_geo_build` | `wl_geo_build(geoPtr, geoLen)` | mesh count (called once at init) |
 | `wl_gltf_load` | `wl_gltf_load(jsonPtr, jsonLen, binPtr, binLen, geoPtr, geoLen)` | total mesh count (0 = parse failure) |
 | `wl_hero` | `wl_hero(statePtr, stateLen, mesh, scale)` | 1 = player re-skinned, 0 = no player |
@@ -104,9 +106,11 @@ GPUs resolve visibility via the depth buffer; the kernel culls with a 6-plane fr
 
 `0` mesh count, `1` material count, `2` data-end cursor (append point for glTF).
 Mesh table at `8`, stride 8 (MAX_MESH 16):
-`[vert_off, vert_count, idx_off, idx_count, material_id, 0, 0, 0]` (offsets in f32 units;
+`[vert_off, vert_count, idx_off, idx_count, material_id, radius, 0, 0]` (offsets in f32 units;
 vertices are **pos3 + nrm3 + uv2 = 8 floats** (`VERT_STRIDE`); indices are f32 integers
-relative to the mesh; `material_id` is the authoritative material for the draw).
+relative to the mesh; `material_id` is the authoritative material for the draw;
+`radius` = bounding sphere around the mesh origin computed from its vertices — the
+cull radius is `radius * entity max-axis scale`).
 Material table at `136`, stride 8: `[albedo r, g, b, spec_power, spec_intensity, tex_slot, 0, 0]`.
 `tex_slot` is 0 for no texture, or 1+n for the host texture array filled from glTF
 `images[n]` (the host decodes PNG/JPEG; slot 0 is a 1x1 white fallback; the fragment

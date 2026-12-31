@@ -48,13 +48,14 @@ fn tri(mut geo: [f32], d: u64,
     d
 }
 
-fn write_header(mut geo: [f32], m: u64, v_off: u64, vc: u64, i_off: u64, ic: u64, mat: f32) {
+fn write_header(mut geo: [f32], m: u64, v_off: u64, vc: u64, i_off: u64, ic: u64, mat: f32, radius: f32) {
     let b = wl.scene.G_MESH_TBL + m * wl.scene.MESH_HDR
     geo[b + wl.scene.MESH_VOFF] = v_off.to_f32()
     geo[b + wl.scene.MESH_VCOUNT] = vc.to_f32()
     geo[b + wl.scene.MESH_IOFF] = i_off.to_f32()
     geo[b + wl.scene.MESH_ICOUNT] = ic.to_f32()
     geo[b + wl.scene.MESH_MAT] = mat
+    geo[b + wl.scene.MESH_RADIUS] = radius
 }
 
 fn write_material(mut geo: [f32], m: u64, r: f32, g: f32, b: f32, spec_pow: f32, spec_int: f32, tex: f32) {
@@ -107,7 +108,7 @@ pub fn geo_build(mut geo: [f32]) -> u32 {
         f += 1
     }
     let d: u64 = i_off + 36u64
-    write_header(mut geo, 0u64, v_off, 24u64, i_off, 36u64, 0.0)
+    write_header(mut geo, 0u64, v_off, 24u64, i_off, 36u64, 0.0, 0.87)   // cube: origin to corner
 
     // ── mesh 1: pyramid (18 flat verts, 18 seq idx, shiny) ─────────────────
     // base: b0 (-.5,-.5,-.5) b1 (.5,-.5,-.5) b2 (.5,-.5,.5) b3 (-.5,-.5,.5), apex (0,.6,0)
@@ -125,7 +126,7 @@ pub fn geo_build(mut geo: [f32]) -> u32 {
         k += 1
     }
     let d: u64 = i_off + 18u64
-    write_header(mut geo, 1u64, v_off, 18u64, i_off, 18u64, 1.0)
+    write_header(mut geo, 1u64, v_off, 18u64, i_off, 18u64, 1.0, 0.87)   // pyramid: base corner
 
     // ── mesh 2: unit quad in the xz plane, normal +y (4 verts, 6 idx) ──────
     let v_off: u64 = d
@@ -140,7 +141,7 @@ pub fn geo_build(mut geo: [f32]) -> u32 {
     geo[i_off + 3] = 0.0
     geo[i_off + 4] = 2.0
     geo[i_off + 5] = 3.0
-    write_header(mut geo, 2u64, v_off, 4u64, i_off, 6u64, 0.0)
+    write_header(mut geo, 2u64, v_off, 4u64, i_off, 6u64, 0.0, 0.71)     // quad: half diagonal
     geo[wl.scene.G_DATA_END] = (i_off + 6u64).to_f32()
     3u32
 }

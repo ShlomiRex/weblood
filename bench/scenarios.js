@@ -84,7 +84,7 @@ function bloodSimOnce() {
   if (engine.state[ABI.H_ALIVE] < 0.5) { engine.reset(1); engine.state[ABI.H_CAP] = mode.n; }
 }
 function bloodEmitOnce() {
-  engine.e.wl_render(engine.sp, ABI.STATE_FLOATS, engine.vp, ABI.VIEW_FLOATS, engine.dp, ABI.DRAWLIST_FLOATS);
+  engine.e.wl_render(engine.sp, ABI.STATE_FLOATS, engine.vp, ABI.VIEW_FLOATS, engine.dp, ABI.DRAWLIST_FLOATS, engine.gp, ABI.GEO_FLOATS);
 }
 function bloodFrameOnce() { bloodSimOnce(); engine.render(); }
 

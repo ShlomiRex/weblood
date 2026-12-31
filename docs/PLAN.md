@@ -183,6 +183,10 @@ lit scene, 60 fps, budgets green, goldens pinned.
   upload size vs precision on the examples.
 - **4.4** Host texture upload path (PNG/JPEG decode stays JS-side — decode is host work,
   pixels flow through `geo` staging).
+- **4.6** Closed: node hierarchy transforms (TRS/matrix), per-mesh bounding-radius culling,
+  quantization measured (`bench/quantize-measure.py`: 50% vertex bytes, u16 err ~1.5e-5,
+  deferred at runtime — frames are instance-bound), TEXCOORD_1+ documented as out of ABI
+  scope (one UV set). Build `--release --opt 2` (57 KB -> 41.7 KB, same perf). **[done, ABI v6]**
 - **4.5** `examples/04-gltf-model/` — Blender-exported glTF scene, checksums + budgets. **[done in spirit: generated 2-mesh glTF (gem + base), example page, HUD, golden hash unchanged; base mesh loaded but not spawned — needs wl_spawn]**
 
 ---

@@ -1,4 +1,4 @@
-/// Root export anchor for the weblood kernel — the whole ABI v5 surface.
+/// Root export anchor for the weblood kernel — the whole ABI v6 surface.
 ///
 /// The host allocates five f32 regions with `blood_alloc` and calls:
 ///   wl_reset(state, seed)                     fresh world
@@ -13,7 +13,7 @@ namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 5u32 }
+pub fn version() -> u32 { 6u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).
@@ -70,7 +70,7 @@ pub fn wl_hero(mut state: [f32], mesh: f32, scale: f32) -> u32 {
 /// block at view[V_LIGHTS..V_LIGHTS+44], then culls and emits the draw list.
 /// Returns the instance count.
 @export("wl_render")
-pub fn wl_render(mut state: [f32], mut view: [f32], mut dl: [f32]) -> u32 {
+pub fn wl_render(mut state: [f32], mut view: [f32], mut dl: [f32], geo: [f32]) -> u32 {
     let eye = wl.math.Vec3.new(view[0], view[1], view[2])
     let target = wl.math.Vec3.new(view[3], view[4], view[5])
     let up = wl.math.Vec3.new(view[6], view[7], view[8])
@@ -90,16 +90,16 @@ pub fn wl_render(mut state: [f32], mut view: [f32], mut dl: [f32]) -> u32 {
     // point light 0: the player's headlight (cyan, follows the ship)
     view[44] = state[wl.scene.H_PLAYER_X]; view[45] = 0.2; view[46] = 2.5; view[47] = 9.0
     view[48] = 0.35; view[49] = 0.7; view[50] = 1.0; view[51] = 1.2
-    wl.drawlist.emit(mut state, vp, mut dl)
+    wl.drawlist.emit(mut state, vp, mut dl, geo)
 }
 
 /// Keep-alive anchor for the export set.
 @export("wl_root")
 pub fn root(flag: u32) -> u32 {
-    if flag == 0x574c_3535u32 {
+    if flag == 0x574c_3636u32 {
         let _ = version()
     }
-    0x574c_3535u32
+    0x574c_3636u32
 }
 
 // ── tests ────────────────────────────────────────────────────────────────────
@@ -109,11 +109,13 @@ test "wl_render stages lights and a view-projection matrix" {
         let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
         let vw = std.slice.new<f32>(wl.scene.VIEW_FLOATS, 0.0)
         let dl = std.slice.new<f32>(wl.scene.DRAWLIST_FLOATS, 0.0)
+        let geo = std.slice.new<f32>(wl.scene.GEO_FLOATS, 0.0)
+        let _ = wl_geo_build(mut geo)
         vw[0] = 0.0; vw[1] = 1.0; vw[2] = -4.0
         vw[3] = 0.0; vw[4] = 0.3; vw[5] = 10.0
         vw[6] = 0.0; vw[7] = 1.0; vw[8] = 0.0
         vw[9] = 1.0472; vw[10] = 1.5; vw[11] = 0.3; vw[12] = 60.0
-        let n = wl_render(mut st, mut vw, mut dl)
+        let n = wl_render(mut st, mut vw, mut dl, geo)
         assert n == 0
         assert vw[16 + 5] != 0.0            // perspective term present
         assert vw[40] == 1.0                // one point light

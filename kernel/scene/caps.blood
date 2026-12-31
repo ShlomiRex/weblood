@@ -120,6 +120,8 @@ pub const MESH_VCOUNT: u64 = 1
 pub const MESH_IOFF: u64 = 2
 pub const MESH_ICOUNT: u64 = 3
 pub const MESH_MAT: u64 = 4
+/// Bounding sphere radius around the mesh origin (from vertex data).
+pub const MESH_RADIUS: u64 = 5
 
 // material header fields: [albedo r, albedo g, albedo b, spec_power, spec_intensity, 0,0,0]
 pub const MAT_R: u64 = 0

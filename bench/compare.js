@@ -209,7 +209,7 @@ window.__cmp = { setMode, sweep, results: () => results,
       engine.e.wl_step(engine.sp, ABI.STATE_FLOATS, engine.ip, ABI.INPUT_FLOATS, 0.0167);
       if (engine.state[ABI.H_ALIVE] < 0.5) { engine.reset(1); engine.state[ABI.H_CAP] = n; }
     };
-    const bloodEmitOnce = () => engine.e.wl_render(engine.sp, ABI.STATE_FLOATS, engine.vp, ABI.VIEW_FLOATS, engine.dp, ABI.DRAWLIST_FLOATS);
+    const bloodEmitOnce = () => engine.e.wl_render(engine.sp, ABI.STATE_FLOATS, engine.vp, ABI.VIEW_FLOATS, engine.dp, ABI.DRAWLIST_FLOATS, engine.gp, ABI.GEO_FLOATS);
     const bloodFrameOnce = () => { bloodSimOnce(); engine.render(); };
     let tw = makeWorld();
     const threeSimOnce = () => { stepWorld(tw, 0.0167); if (!tw.alive) tw = makeWorld(); };

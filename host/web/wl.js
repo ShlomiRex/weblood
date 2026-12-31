@@ -1,4 +1,4 @@
-// weblood host shell — engine host (ABI v5).
+// weblood host shell — engine host (ABI v6).
 //
 // Loads the kernel wasm, owns the five ABI regions (state, input, view,
 // drawlist, geo), uploads the kernel-built geometry registry as VAOs, renders
@@ -8,7 +8,7 @@
 // The numbers below mirror kernel/scene/caps.blood — keep all three in sync
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 export const ABI = {
-  VERSION: 5,
+  VERSION: 6,
   STATE_FLOATS: 294944, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 1048576,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
@@ -177,7 +177,7 @@ export class Weblood {
   /** Cull + emit in the kernel, then upload + one instanced draw per mesh command. */
   render() {
     if (this.contextLost) return 0;
-    const n = this.e.wl_render(this.sp, ABI.STATE_FLOATS, this.vp, ABI.VIEW_FLOATS, this.dp, ABI.DRAWLIST_FLOATS);
+    const n = this.e.wl_render(this.sp, ABI.STATE_FLOATS, this.vp, ABI.VIEW_FLOATS, this.dp, ABI.DRAWLIST_FLOATS, this.gp, ABI.GEO_FLOATS);
     const gl = this.gl;
     gl.clearColor(0.043, 0.047, 0.063, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

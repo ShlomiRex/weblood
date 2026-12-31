@@ -13,6 +13,33 @@ rules (lane sequence, lerp 0.25, speed +0.02/step, lane collision) or the identi
 static grid; the glTF scene is engine-only (no twin).
 
 
+
+## Baseline — 2026-12-31 rev 3 (ABI v6, Phase 4.6)
+
+Changes: glTF node hierarchy transforms (TRS/matrix, parent chain), per-mesh
+bounding-radius frustum culling (MESH_RADIUS in mesh header, wl_render gains geo
+slice), quantization measured (`bench/quantize-measure.py`), build uses
+`--release --opt 2` (-O3 was unrolling fixed arrays: 57 KB -> 41.7 KB, same perf),
+suite scripts updated to the 8-arg wl_render.
+
+| scenario | weblood ms | three ms | speedup |
+|---|---|---|---|
+| tunnel sim only, N=500 | 0.0030 | 0.0047 | **1.56×** |
+| tunnel sim only, N=2000 | 0.0063 | 0.0118 | **1.87×** |
+| tunnel sim only, N=8000 | 0.0147 | 0.0383 | **2.61×** |
+| tunnel transform only (emit vs compose), N=2000 | 0.0170 | 0.0392 | **2.30×** |
+| tunnel transform only (emit vs compose), N=8000 | 0.0675 | 0.1303 | **1.93×** |
+| tunnel full frame, N=500 | 0.0082 | 0.0475 | **5.82×** |
+| tunnel full frame, N=2000 | 0.0240 | 0.0787 | **3.28×** |
+| tunnel full frame, N=8000 | 0.0878 | 0.2097 | **2.39×** |
+| static props, 256 | 0.0038 | 0.0453 | **11.83×** |
+| static props, 1024 | 0.0123 | 0.0685 | **5.55×** |
+| static props, 4096 | 0.0325 | 0.0927 | **2.85×** |
+| glTF textured gem scene, 64 props (engine only) | 0.0013 | — | — |
+| glTF textured gem scene, 256 props (engine only) | 0.0088 | — | — |
+
+Gate (all twin scenarios >= 1.25x): **PASS** (slowest: sim_500 1.56x).
+
 ## Baseline — 2026-12-31 rev 2 (ABI v5.1, gap-closure + perf pass)
 
 Changes vs rev 1: hand-rolled glTF JSON scanner (kernel 169 KB -> 41.5 KB),

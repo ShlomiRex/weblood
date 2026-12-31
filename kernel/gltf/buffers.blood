@@ -1,15 +1,17 @@
 /// glTF 2.0 loader — appends meshes + materials from a glTF JSON document and
 /// its binary buffer into the engine's geo registry.
 ///
-/// v3 scope (documented limitations): triangle lists ("mode" 4 / absent) only;
-/// EVERY primitive of every mesh is flattened into one engine mesh (multi-material
-/// meshes work); POSITION (f32 VEC3) required, NORMAL optional (defaults +y),
-/// TEXCOORD_0 (f32 VEC2) optional (0,0 default); indices u16/u32 or implicit
-/// sequential; material = baseColorFactor rgb + roughness mapped to
-/// (spec_power, spec_intensity) + baseColorTexture index as texture slot
-/// (index+1; host decodes the images). Node transforms are not applied (meshes
-/// are used in their own space). JSON is read with the zero-allocation scanner
-/// in wl.gltf (json.blood) — no std.json, no arena.
+/// v4 scope: triangle lists only; every primitive of every mesh is flattened
+/// into one engine mesh; NODE HIERARCHY IS APPLIED (TRS or matrix, parent chain
+/// multiplied root-down; a mesh referenced by several nodes is duplicated per
+/// node); POSITION f32 VEC3 required, NORMAL optional (+y default, transformed
+/// by the node rotation), TEXCOORD_0 optional (0,0 default), TEXCOORD_1+ ignored
+/// (one UV set in the vertex ABI); indices u16/u32 or implicit; material =
+/// baseColorFactor rgb + roughness -> (spec_power, spec_intensity) +
+/// baseColorTexture index as texture slot (index+1). Per-mesh bounding radius
+/// is computed from final vertices -> mesh header MESH_RADIUS (frustum culling).
+/// Limitations: non-uniform node scale transforms normals by the matrix 3x3
+/// (not inverse-transpose). JSON via the zero-alloc scanner (json.blood).
 namespace wl.gltf
 
 fn rd_u16(b: [u8], at: u64) -> u16 {
@@ -51,11 +53,55 @@ fn spec_intensity(roughness: f32) -> f32 {
     if i < 0.0 { 0.0 } else { i }
 }
 
+/// Local matrix of glTF node at `node`: explicit `matrix` (column-major 16) or
+/// T * R * S from translation/rotation/scale (missing fields = identity).
+fn node_local(j: [u8], node: u64) -> wl.math.Mat4 {
+    let mv = obj_get(j, node, b"matrix")
+    if is_num(j, mv) && arr_len(j, mv) >= 16u64 {
+        let m: [f32; 16] = [0.0; 16]
+        let k: u64 = 0
+        while k < 16u64 { m[k] = f32_at(j, arr_at(j, mv, k)); k += 1u64 }
+        return wl.math.Mat4 { m: m }
+    }
+    let tv = obj_get(j, node, b"translation")
+    let has_t = arr_len(j, tv) >= 3u64
+    let t = wl.math.Vec3.new(
+        if has_t { f32_at(j, arr_at(j, tv, 0u64)) } else { 0.0 },
+        if has_t { f32_at(j, arr_at(j, tv, 1u64)) } else { 0.0 },
+        if has_t { f32_at(j, arr_at(j, tv, 2u64)) } else { 0.0 })
+    let rv = obj_get(j, node, b"rotation")
+    let q: wl.math.Quat = if arr_len(j, rv) >= 4u64 {
+        wl.math.Quat {
+            x: f32_at(j, arr_at(j, rv, 0u64))
+            y: f32_at(j, arr_at(j, rv, 1u64))
+            z: f32_at(j, arr_at(j, rv, 2u64))
+            w: f32_at(j, arr_at(j, rv, 3u64))
+        }
+    } else { wl.math.Quat.identity() }
+    let sv = obj_get(j, node, b"scale")
+    let has_s = arr_len(j, sv) >= 3u64
+    let s = wl.math.Vec3.new(
+        if has_s { f32_at(j, arr_at(j, sv, 0u64)) } else { 1.0 },
+        if has_s { f32_at(j, arr_at(j, sv, 1u64)) } else { 1.0 },
+        if has_s { f32_at(j, arr_at(j, sv, 2u64)) } else { 1.0 })
+    wl.math.Mat4.from_translation(t).mul(wl.math.Mat4.from_quat(q)).mul(wl.math.Mat4.from_scale(s))
+}
+
+fn mat_identity(m: wl.math.Mat4) -> bool {
+    let k: u64 = 0
+    while k < 16u64 {
+        let want: f32 = if k == 0u64 || k == 5u64 || k == 10u64 || k == 15u64 { 1.0 } else { 0.0 }
+        if (m.m[k] - want).abs() > 0.000001 { return false }
+        k += 1u64
+    }
+    true
+}
+
 /// Appends one primitive (POSITION/NORMAL/TEXCOORD_0/indices/material) as a
 /// mesh + optional material. Returns the new data cursor, or 0 when the
 /// registry or geo region is exhausted.
 fn build_primitive(j: [u8], bin: [u8], mut geo: [f32], accessors: u64, bvs: u64, mats: u64,
-                   prim: u64, mesh_total: u64, d: u64) -> u64 {
+                   prim: u64, mesh_total: u64, d: u64, tf: wl.math.Mat4, has_tf: bool) -> u64 {
     if prim == 0u64 || mesh_total >= wl.scene.MAX_MESH { return 0u64 }
     let attrs = obj_get(j, prim, b"attributes")
     let pos_acc = obj_get(j, attrs, b"POSITION")
@@ -87,23 +133,34 @@ fn build_primitive(j: [u8], bin: [u8], mut geo: [f32], accessors: u64, bvs: u64,
     let v_off: u64 = d
     let vs = wl.scene.VERT_STRIDE
     if v_off + count * vs > geo.len { return 0u64 }
+    let maxr2: f32 = 0.0
     let k: u64 = 0
     while k < count {
         let po = p_off + k * p_stride
         let vo = v_off + k * vs
-        geo[vo] = rd_f32(bin, po)
-        geo[vo + 1] = rd_f32(bin, po + 4u64)
-        geo[vo + 2] = rd_f32(bin, po + 8u64)
-        if has_nrm {
-            let no = n_off + k * n_stride
-            geo[vo + 3] = rd_f32(bin, no)
-            geo[vo + 4] = rd_f32(bin, no + 4u64)
-            geo[vo + 5] = rd_f32(bin, no + 8u64)
-        } else {
-            geo[vo + 3] = 0.0
-            geo[vo + 4] = 1.0
-            geo[vo + 5] = 0.0
+        let px: f32 = rd_f32(bin, po)
+        let py: f32 = rd_f32(bin, po + 4u64)
+        let pz: f32 = rd_f32(bin, po + 8u64)
+        let nx: f32 = if has_nrm { rd_f32(bin, n_off + k * n_stride) } else { 0.0 }
+        let ny: f32 = if has_nrm { rd_f32(bin, n_off + k * n_stride + 4u64) } else { 1.0 }
+        let nz: f32 = if has_nrm { rd_f32(bin, n_off + k * n_stride + 8u64) } else { 0.0 }
+        if has_tf {
+            let tx = tf.m[0] * px + tf.m[4] * py + tf.m[8] * pz + tf.m[12]
+            let ty = tf.m[1] * px + tf.m[5] * py + tf.m[9] * pz + tf.m[13]
+            let tz = tf.m[2] * px + tf.m[6] * py + tf.m[10] * pz + tf.m[14]
+            px = tx; py = ty; pz = tz
+            let rx = tf.m[0] * nx + tf.m[4] * ny + tf.m[8] * nz
+            let ry = tf.m[1] * nx + tf.m[5] * ny + tf.m[9] * nz
+            let rz = tf.m[2] * nx + tf.m[6] * ny + tf.m[10] * nz
+            let rl = (rx * rx + ry * ry + rz * rz).sqrt()
+            if rl > 0.00001 { nx = rx / rl; ny = ry / rl; nz = rz / rl }
         }
+        geo[vo] = px
+        geo[vo + 1] = py
+        geo[vo + 2] = pz
+        geo[vo + 3] = nx
+        geo[vo + 4] = ny
+        geo[vo + 5] = nz
         if has_uv {
             let uo = u_off + k * u_stride
             geo[vo + 6] = rd_f32(bin, uo)
@@ -112,6 +169,8 @@ fn build_primitive(j: [u8], bin: [u8], mut geo: [f32], accessors: u64, bvs: u64,
             geo[vo + 6] = 0.0
             geo[vo + 7] = 0.0
         }
+        let r2: f32 = px * px + py * py + pz * pz
+        if r2 > maxr2 { maxr2 = r2 }
         k += 1
     }
     let d2: u64 = v_off + count * vs
@@ -187,6 +246,7 @@ fn build_primitive(j: [u8], bin: [u8], mut geo: [f32], accessors: u64, bvs: u64,
     geo[hb + wl.scene.MESH_IOFF] = i_off.to_f32()
     geo[hb + wl.scene.MESH_ICOUNT] = icount.to_f32()
     geo[hb + wl.scene.MESH_MAT] = mat_id.to_f32()
+    geo[hb + wl.scene.MESH_RADIUS] = maxr2.sqrt()
     d2
 }
 
@@ -201,31 +261,97 @@ pub fn load(json: [u8], bin: [u8], mut geo: [f32]) -> u32 {
     let accessors = obj_get(json, root, b"accessors")
     let bvs = obj_get(json, root, b"bufferViews")
     let mats = obj_get(json, root, b"materials")
+    let nodes = obj_get(json, root, b"nodes")
     let n_meshes = arr_len(json, meshes)
+    let n_nodes = arr_len(json, nodes)
+    let nn: u64 = if n_nodes > 64u64 { 64u64 } else { n_nodes }
     let mesh_total: u64 = geo[wl.scene.G_MESH_COUNT].to_u64()
     let d: u64 = geo[wl.scene.G_DATA_END].to_u64()
     let failed = false
 
-    let mi: u64 = 0
-    while mi < n_meshes && !failed {
-        let mpos = arr_at(json, meshes, mi)
-        let prims = obj_get(json, mpos, b"primitives")
-        let np = arr_len(json, prims)
-        let pi: u64 = 0
-        while pi < np && !failed {
-            if mesh_total >= wl.scene.MAX_MESH {
-                failed = true
-            } else {
-                let prim = arr_at(json, prims, pi)
-                let nd = build_primitive(json, bin, mut geo, accessors, bvs, mats, prim, mesh_total, d)
-                if nd > 0u64 {
-                    mesh_total += 1u64
-                    d = nd
-                }
-            }
-            pi += 1u64
+    // parent links from children arrays (glTF nodes are a forest)
+    let parent: [u64; 64] = [999u64; 64]
+    let ni: u64 = 0
+    while ni < nn {
+        let kids = obj_get(json, arr_at(json, nodes, ni), b"children")
+        let nk = arr_len(json, kids)
+        let ki: u64 = 0
+        while ki < nk {
+            let c = int_at(json, arr_at(json, kids, ki))
+            if c < 64u64 { parent[c] = ni }
+            ki += 1u64
         }
-        mi += 1u64
+        ni += 1u64
+    }
+
+    // nodes that reference a mesh: walk parents, multiply root-down, bind
+    let any_bound = false
+    let ni: u64 = 0
+    while ni < nn && !failed {
+        let node = arr_at(json, nodes, ni)
+        let mv = obj_get(json, node, b"mesh")
+        if is_num(json, mv) {
+            let chain: [u64; 64] = [999u64; 64]
+            let depth: u64 = 0
+            let cur: u64 = ni
+            while cur != 999u64 && depth < 64u64 {
+                chain[depth] = cur
+                depth += 1u64
+                cur = parent[cur]
+            }
+            let tf = wl.math.Mat4.identity()
+            let dk: u64 = depth
+            while dk > 0u64 {
+                dk -= 1u64
+                tf = tf.mul(node_local(json, arr_at(json, nodes, chain[dk])))
+            }
+            let is_tf = !mat_identity(tf)
+            let mpos = arr_at(json, meshes, int_at(json, mv))
+            let prims = obj_get(json, mpos, b"primitives")
+            let np = arr_len(json, prims)
+            let pi: u64 = 0
+            while pi < np && !failed {
+                if mesh_total >= wl.scene.MAX_MESH {
+                    failed = true
+                } else {
+                    let prim = arr_at(json, prims, pi)
+                    let nd = build_primitive(json, bin, mut geo, accessors, bvs, mats, prim, mesh_total, d, tf, is_tf)
+                    if nd > 0u64 {
+                        mesh_total += 1u64
+                        d = nd
+                        any_bound = true
+                    }
+                }
+                pi += 1u64
+            }
+        }
+        ni += 1u64
+    }
+
+    // documents without node mesh bindings: load meshes directly (identity)
+    if !any_bound && !failed {
+        let id = wl.math.Mat4.identity()
+        let mi: u64 = 0
+        while mi < n_meshes && !failed {
+            let mpos = arr_at(json, meshes, mi)
+            let prims = obj_get(json, mpos, b"primitives")
+            let np = arr_len(json, prims)
+            let pi: u64 = 0
+            while pi < np && !failed {
+                if mesh_total >= wl.scene.MAX_MESH {
+                    failed = true
+                } else {
+                    let prim = arr_at(json, prims, pi)
+                    let nd = build_primitive(json, bin, mut geo, accessors, bvs, mats, prim, mesh_total, d, id, false)
+                    if nd > 0u64 {
+                        mesh_total += 1u64
+                        d = nd
+                    }
+                }
+                pi += 1u64
+            }
+            mi += 1u64
+        }
     }
     geo[wl.scene.G_MESH_COUNT] = mesh_total.to_f32()
     geo[wl.scene.G_DATA_END] = d.to_f32()
@@ -302,3 +428,26 @@ test "gltf loader rejects garbage and returns 0" {
     }
 }
 
+
+test "gltf loader applies node hierarchy transforms" {
+    provide { std.mem.Arena } {
+        let geo = std.slice.new<f32>(wl.scene.GEO_FLOATS, 0.0)
+        let _ = wl.drawlist.geo_build(mut geo)
+        // parent node translates x+10 and x+5; child node carries the mesh
+        let js: [u8] = b"{\"nodes\":[{\"translation\":[10,0,0],\"children\":[1]},{\"translation\":[5,2,0],\"mesh\":0}],\"bufferViews\":[{\"byteOffset\":0,\"byteLength\":36},{\"byteOffset\":36,\"byteLength\":6}],\"accessors\":[{\"bufferView\":0,\"count\":3},{\"bufferView\":1,\"componentType\":5123,\"count\":3}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}]}"
+        let bn: [u8] = b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x3f\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x3f\x00\x00\x00\x00\x00\x00\x01\x00\x02\x00"
+        let total = load(js, bn, mut geo)
+        assert total == 4
+        let hb = wl.scene.G_MESH_TBL + 3u64 * wl.scene.MESH_HDR
+        let v_off = geo[hb + wl.scene.MESH_VOFF].to_u64()
+        // vertex 1 was (1,0,0) -> parent +10x, child +5x+2y -> (16, 2, 0)
+        assert (geo[v_off + 8u64] - 16.0).abs() < 0.001
+        assert (geo[v_off + 9u64] - 2.0).abs() < 0.001
+        assert geo[v_off + 10u64].abs() < 0.001
+        // normal stays +y
+        assert (geo[v_off + 12u64] - 1.0).abs() < 0.001
+        // bounding radius = |(16,2,0)| ~ 16.1245 (from transformed vertex data)
+        let r = geo[hb + wl.scene.MESH_RADIUS]
+        assert (r - 16.1245).abs() < 0.01
+    }
+}

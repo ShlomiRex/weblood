@@ -13,18 +13,20 @@ namespace wl.drawlist
 /// bounds, radius = max axis scale from the static region).
 @overflow(wrap)
 @inline(always)
-fn vis_slot(state: [f32], planes: [f32], slot: u64) -> u64 {
+fn vis_slot(state: [f32], planes: [f32], slot: u64, geo: [f32]) -> u64 {
     if state[wl.scene.ENT_FLAGS + slot] <= 0.5 { return 0u64 }
     let b = wl.scene.ENT_DATA + slot * wl.scene.ENT_STRIDE
-    let m: f32 = state[b + wl.scene.E_AUX + 3]          // cached max-axis scale
+    let mesh = state[b + wl.scene.E_MESH].to_u64()
+    let mm: u64 = if mesh >= wl.scene.MAX_MESH { wl.scene.MAX_MESH - 1u64 } else { mesh }
+    // per-mesh bounding radius (from the mesh's own vertices) * entity scale
+    let radius: f32 = geo[wl.scene.G_MESH_TBL + mm * wl.scene.MESH_HDR + wl.scene.MESH_RADIUS]
+        * state[b + wl.scene.E_AUX + 3]
     let ok = wl.cull.sphere_visible(planes,
         state[b + wl.scene.E_POS_X],
         state[b + wl.scene.E_POS_X + 1],
         state[b + wl.scene.E_POS_X + 2],
-        m * 0.8660254)
+        radius)
     if !ok { return 0u64 }
-    let mesh = state[b + wl.scene.E_MESH].to_u64()
-    let mm: u64 = if mesh >= wl.scene.MAX_MESH { wl.scene.MAX_MESH - 1u64 } else { mesh }
     mm + 1u64
 }
 
@@ -34,7 +36,7 @@ fn vis_slot(state: [f32], planes: [f32], slot: u64) -> u64 {
 /// Returns the instance count (0 = nothing).
 @overflow(wrap)
 @budget(max_heap_allocs: 0)
-pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32]) -> u32 {
+pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32], geo: [f32]) -> u32 {
     let planes: [f32; 24] = [0.0; 24]
     wl.cull.extract(vp, mut planes)
 
@@ -45,7 +47,7 @@ pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32]) -> u32 {
     let i: u64 = 0
     while i < live {
         let slot = wl.scene.dense_slot(state, i)
-        let v = vis_slot(state, planes, slot)
+        let v = vis_slot(state, planes, slot, geo)
         if v > 0u64 {
             let mm = v - 1u64
             counts[mm] += 1u64
@@ -106,6 +108,12 @@ pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32]) -> u32 {
 
 // ── tests ────────────────────────────────────────────────────────────────────
 
+fn test_geo() -> [f32] needs { std.mem.Arena } {
+    let g = std.slice.new<f32>(wl.scene.GEO_FLOATS, 0.0)
+    let _ = geo_build(mut g)
+    g
+}
+
 fn test_vp() -> wl.math.Mat4 {
     let view = wl.math.Mat4.look_at(wl.math.Vec3.new(0.0, 1.0, -4.0), wl.math.Vec3.new(0.0, 0.3, 10.0), wl.math.Vec3.new(0.0, 1.0, 0.0))
     let proj = wl.math.Mat4.perspective(1.0472, 1.5, 0.3, 60.0)
@@ -116,11 +124,12 @@ test "a visible entity becomes one compact 4-float record and one command" {
     provide { std.mem.Arena } {
         let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
         let dl = std.slice.new<f32>(wl.scene.DRAWLIST_FLOATS, 0.0)
+        let geo = test_geo()
         let h = wl.scene.spawn(mut st, wl.scene.KIND_OBSTACLE, 0.0)
         wl.scene.set_pos(mut st, h, wl.math.Vec3.new(-1.4, 0.1, 20.0))
         wl.scene.set_scale(mut st, h, wl.math.Vec3.new(0.55, 0.55, 0.55))
         wl.scene.set_tint(mut st, h, wl.math.Vec3.new(0.9, 0.3, 0.4))
-        let n = emit(mut st, test_vp(), mut dl)
+        let n = emit(mut st, test_vp(), mut dl, geo)
         assert n == 1
         assert dl[wl.scene.D_INST_COUNT] == 1.0
         assert dl[wl.scene.D_CMD_COUNT] == 1.0
@@ -138,6 +147,7 @@ test "instances are grouped by mesh and commands carry the right material" {
     provide { std.mem.Arena } {
         let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
         let dl = std.slice.new<f32>(wl.scene.DRAWLIST_FLOATS, 0.0)
+        let geo = test_geo()
         // spawn order: pyramid (mesh 1, slot 0), cube (mesh 0, slot 1), pyramid (mesh 1, slot 2)
         let a = wl.scene.spawn(mut st, wl.scene.KIND_PLAYER, 1.0)
         wl.scene.set_pos(mut st, a, wl.math.Vec3.new(0.0, 0.0, 0.0))
@@ -145,7 +155,7 @@ test "instances are grouped by mesh and commands carry the right material" {
         wl.scene.set_pos(mut st, b, wl.math.Vec3.new(0.0, 0.1, 10.0))
         let c = wl.scene.spawn(mut st, wl.scene.KIND_OBSTACLE, 1.0)
         wl.scene.set_pos(mut st, c, wl.math.Vec3.new(0.0, 0.1, 15.0))
-        let n = emit(mut st, test_vp(), mut dl)
+        let n = emit(mut st, test_vp(), mut dl, geo)
         assert n == 3
         assert dl[wl.scene.D_CMD_COUNT] == 2.0
         // command 0: mesh 0 (cube, matte), first 0, count 1
@@ -168,11 +178,12 @@ test "entities behind the camera are culled from the draw list" {
     provide { std.mem.Arena } {
         let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
         let dl = std.slice.new<f32>(wl.scene.DRAWLIST_FLOATS, 0.0)
+        let geo = test_geo()
         let a = wl.scene.spawn(mut st, wl.scene.KIND_OBSTACLE, 0.0)
         wl.scene.set_pos(mut st, a, wl.math.Vec3.new(0.0, 0.1, -30.0))
         let b = wl.scene.spawn(mut st, wl.scene.KIND_OBSTACLE, 0.0)
         wl.scene.set_pos(mut st, b, wl.math.Vec3.new(0.0, 0.1, 20.0))
-        let n = emit(mut st, test_vp(), mut dl)
+        let n = emit(mut st, test_vp(), mut dl, geo)
         assert n == 1
         assert st[wl.scene.H_VISIBLE] == 1.0
         // the surviving record is the visible slot 1
@@ -184,7 +195,8 @@ test "empty scene emits no command" {
     provide { std.mem.Arena } {
         let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
         let dl = std.slice.new<f32>(wl.scene.DRAWLIST_FLOATS, 0.0)
-        let n = emit(mut st, test_vp(), mut dl)
+        let geo = test_geo()
+        let n = emit(mut st, test_vp(), mut dl, geo)
         assert n == 0
         assert dl[wl.scene.D_CMD_COUNT] == 0.0
     }
