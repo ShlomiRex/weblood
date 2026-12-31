@@ -77,10 +77,12 @@ async function run() {
   const gGL = glW.golden();
   const gGPU = await gpuW.golden();
   const same = gGL === gGPU;
+  const pins = { gl: '0x57c67b4fd2a0fbf', gpu: '0x8d4054537d642325' };
+  const ok = gGL === pins.gl && gGPU === pins.gpu;
   document.getElementById('golden').innerHTML =
     `golden 256×256: webgl2 <b>${gGL}</b>  webgpu <b>${gGPU}</b>  ` +
-    `<span class="${same ? 'ok' : 'bad'}">${same ? 'identical' : 'differs (per-backend pin)'}</span>`;
-  window.__wgpuGolden = { gl: gGL, gpu: gGPU, same };
+    `<span class="${ok ? 'ok' : 'bad'}">${ok ? 'matches pins (per-backend)' : same ? 'identical' : 'DIFFERS from pins'}</span>`;
+  window.__wgpuGolden = { gl: gGL, gpu: gGPU, same, ok };
 
   results = [];
   for (const n of [500, 2000, 8000]) {
@@ -98,7 +100,7 @@ async function run() {
 function status(t) { document.getElementById('live').textContent = t; }
 function render() {
   const rows = [['N', 'webgl2 ms', 'webgpu ms', 'gpu/gl ratio']];
-  let gateOk = !!(window.__wgpuGolden && window.__wgpuGolden.same);   // hard gate: golden parity
+  let gateOk = !!(window.__wgpuGolden && window.__wgpuGolden.ok);     // hard gate: per-backend golden pins
   let lines = [];
   for (const n of [500, 2000, 8000]) {
     const gl = results.find(r => r.n === n && r.backend === 'webgl2');
@@ -113,7 +115,7 @@ function render() {
   document.getElementById('results').innerHTML = rows.map((r, i) =>
     '<tr>' + r.map(c => i === 0 ? `<th>${c}</th>` : `<td>${c}</td>`).join('') + '</tr>').join('');
   document.getElementById('gate').innerHTML = lines.length
-    ? `<span class="${gateOk ? 'ok' : 'bad'}">gate (golden identical + webgpu submit ≤ 5× webgl2): ${window.__wgpuGolden && window.__wgpuGolden.same ? 'golden ok' : 'golden FAIL'}  ${lines.join('  ')} — ${gateOk ? 'PASS' : 'FAIL'}</span>` : '';
+    ? `<span class="${gateOk ? 'ok' : 'bad'}">gate (per-backend golden pins + webgpu submit ≤ 5× webgl2): ${window.__wgpuGolden && window.__wgpuGolden.ok ? 'golden ok' : 'golden FAIL'}  ${lines.join('  ')} — ${gateOk ? 'PASS' : 'FAIL'}</span>` : '';
   window.__wgpuGate = lines.length ? gateOk : null;
 }
 

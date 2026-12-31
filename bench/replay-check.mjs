@@ -13,11 +13,13 @@ const wasm = readFileSync(path.join(root, 'host/web/wl.wasm'));
 const e = new WebAssembly.Instance(new WebAssembly.Module(wasm), {}).exports;
 e.__wasm_call_ctors();
 
-const STATE_FLOATS = 295200, INPUT_FLOATS = 16;   // ABI v7
+const STATE_FLOATS = 295712, INPUT_FLOATS = 16, GEO_FLOATS = 1048576;   // ABI v7
 const KEY_LEFT = 1, KEY_RIGHT = 2, KEY_RESTART = 4;
 const sp = e.blood_alloc(STATE_FLOATS * 4, 16) >>> 0;
 const ip = e.blood_alloc(INPUT_FLOATS * 4, 16) >>> 0;
-if (!sp || !ip) throw new Error('alloc failed');
+const gp = e.blood_alloc(GEO_FLOATS * 4, 16) >>> 0;
+if (!sp || !ip || !gp) throw new Error('alloc failed');
+e.wl_geo_build(gp, GEO_FLOATS);
 const stateF = new Float32Array(e.memory.buffer, sp, STATE_FLOATS);
 const stateB = new Uint8Array(e.memory.buffer, sp, STATE_FLOATS * 4);
 const inputF = new Float32Array(e.memory.buffer, ip, INPUT_FLOATS);
@@ -48,7 +50,7 @@ function runStream(flip = -1) {
     const k = flip === f ? (keysAt(f) ^ KEY_RIGHT) : keysAt(f);
     rec.push([k, DT]);
     inputF[0] = k;
-    e.wl_step(sp, STATE_FLOATS, ip, INPUT_FLOATS, DT);
+    e.wl_step(sp, STATE_FLOATS, ip, INPUT_FLOATS, DT, gp, GEO_FLOATS);
   }
   return { hash: stateHash(), rec, frame: stateF[6], alive: stateF[5] };
 }
@@ -57,7 +59,7 @@ function replay(rec) {
   e.wl_reset(sp, STATE_FLOATS, 1.0);
   for (const [k, dt] of rec) {
     inputF[0] = k;
-    e.wl_step(sp, STATE_FLOATS, ip, INPUT_FLOATS, dt);
+    e.wl_step(sp, STATE_FLOATS, ip, INPUT_FLOATS, dt, gp, GEO_FLOATS);
   }
   return stateHash();
 }

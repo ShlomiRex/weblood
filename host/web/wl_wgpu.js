@@ -13,6 +13,8 @@ struct Globals {
 @group(0) @binding(0) var<uniform> G: Globals;
 // static per-slot data: 3 vec4 per slot — quat(xyzw) | scale(xyz,0) | tint(rgb,0)
 @group(0) @binding(1) var<storage, read> S: array<vec4<f32>>;
+// bone palette: 32 mat4 as 128 columns (vec4) written per frame by wl.anim
+@group(0) @binding(2) var<storage, read> BP: array<vec4<f32>>;
 
 struct MatU { matA: vec4<f32>, matB: vec4<f32> };
 @group(1) @binding(0) var<uniform> M: MatU;
@@ -35,13 +37,37 @@ fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
   @location(2) uv: vec2<f32>,
   @location(3) ipos: vec3<f32>,
   @location(4) slotf: f32,
+  @location(5) j4: vec4<f32>,
+  @location(6) w4: vec4<f32>,
 ) -> VOut {
   let slot = i32(slotf + 0.5);
   let q = S[slot * 3];
   let sc = S[slot * 3 + 1].xyz;
   let tn = S[slot * 3 + 2].xyz;
-  let wp = qrot(q, pos * sc) + ipos;
-  let wn = normalize(qrot(q, nrm));
+  var lp = pos;
+  var ln = nrm;
+  let wsum = w4.x + w4.y + w4.z + w4.w;
+  if (wsum > 0.0001) {
+    var sp = vec3<f32>(0.0);
+    var sn = vec3<f32>(0.0);
+    for (var k = 0; k < 4; k++) {
+      var ji = i32(j4.x + 0.5);
+      var wt = w4.x;
+      if (k == 1) { ji = i32(j4.y + 0.5); wt = w4.y; }
+      if (k == 2) { ji = i32(j4.z + 0.5); wt = w4.z; }
+      if (k == 3) { ji = i32(j4.w + 0.5); wt = w4.w; }
+      if (wt > 0.0) {
+        let b = ji * 4;
+        let m = mat4x4<f32>(BP[b], BP[b + 1], BP[b + 2], BP[b + 3]);
+        sp += wt * (m * vec4<f32>(pos, 1.0)).xyz;
+        sn += wt * (m[0].xyz * nrm.x + m[1].xyz * nrm.y + m[2].xyz * nrm.z);
+      }
+    }
+    lp = sp;
+    ln = normalize(sn);
+  }
+  let wp = qrot(q, lp * sc) + ipos;
+  let wn = normalize(qrot(q, ln));
   var o: VOut;
   o.pos = G.vp * vec4<f32>(wp, 1.0);
   // lighting math identical to the GLSL host
@@ -170,7 +196,7 @@ export class WeBloodWgpu {
       if (!f) return 0;
       this._replay.i++;
       this.input[ABI.I_KEYS] = f[0];
-      return this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, f[1]);
+      return this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, f[1], this.gp, ABI.GEO_FLOATS);
     }
     let keys = this.keys;
     if (this.gamepad) {
@@ -184,7 +210,7 @@ export class WeBloodWgpu {
       }
     }
     this.input[ABI.I_KEYS] = keys;
-    const r = this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, dtSeconds);
+    const r = this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, dtSeconds, this.gp, ABI.GEO_FLOATS);
     if (this._rec) this._rec.frames.push([keys, dtSeconds]);
     return r;
   }
@@ -333,6 +359,7 @@ export class WeBloodWgpu {
     const bgl0 = device.createBindGroupLayout({ entries: [
       { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
       { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+      { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
     ]});
     const bgl1 = device.createBindGroupLayout({ entries: [
       { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
@@ -345,10 +372,12 @@ export class WeBloodWgpu {
       vertex: {
         module, entryPoint: 'vs',
         buffers: [
-          { arrayStride: 32, attributes: [
+          { arrayStride: 64, attributes: [
             { shaderLocation: 0, offset: 0, format: 'float32x3' },   // pos
             { shaderLocation: 1, offset: 12, format: 'float32x3' },  // nrm
             { shaderLocation: 2, offset: 24, format: 'float32x2' },  // uv
+            { shaderLocation: 5, offset: 32, format: 'float32x4' },  // joints
+            { shaderLocation: 6, offset: 48, format: 'float32x4' },  // weights
           ]},
           { arrayStride: 16, stepMode: 'instance', attributes: [
             { shaderLocation: 3, offset: 0, format: 'float32x3' },   // instance pos
@@ -368,9 +397,11 @@ export class WeBloodWgpu {
     this.staticBuf = device.createBuffer({ size: ABI.ENT_CAP * 12 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.staticBuf, 0,
       this.state.subarray(ABI.STATIC_BASE, ABI.STATIC_BASE + ABI.ENT_CAP * ABI.STATIC_STRIDE));
+    this.paletteBuf = device.createBuffer({ size: ABI.MAX_BONES * 16 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.group0 = device.createBindGroup({ layout: bgl0, entries: [
       { binding: 0, resource: { buffer: this.globalsBuf } },
       { binding: 1, resource: { buffer: this.staticBuf } },
+      { binding: 2, resource: { buffer: this.paletteBuf } },
     ]});
     this.instanceBuf = device.createBuffer({ size: ABI.MAX_INST_FLOATS * 4, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     this.sampler = device.createSampler({
@@ -394,7 +425,7 @@ export class WeBloodWgpu {
       const ioff = this.geo[ho + ABI.MESH_IOFF] | 0;
       const icount = this.geo[ho + ABI.MESH_ICOUNT] | 0;
       const vbo = device.createBuffer({ size: vcount * 32, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-      device.queue.writeBuffer(vbo, 0, this.geo.subarray(voff, voff + vcount * 8));
+      device.queue.writeBuffer(vbo, 0, this.geo.subarray(voff, voff + vcount * 16));
       const idx = new Uint16Array(Math.ceil(icount / 2) * 2);   // pad to 4-byte size for writeBuffer
       for (let k = 0; k < icount; k++) idx[k] = this.geo[ioff + k];
       const ibo = device.createBuffer({ size: Math.max(4, idx.byteLength), usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
@@ -435,6 +466,7 @@ export class WeBloodWgpu {
     this.gf.set(this.view.subarray(ABI.V_VP, ABI.V_VP + 16), 0);
     this.gf.set(this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS), 16);
     q.writeBuffer(this.globalsBuf, 0, this.gf);
+    q.writeBuffer(this.paletteBuf, 0, this.state.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
     const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;
     if (dmax > dmin) {
       q.writeBuffer(this.staticBuf, dmin * 12 * 4,

@@ -127,6 +127,19 @@ pub fn arr_at(j: [u8], arr: u64, idx: u64) -> u64 {
     j.len()
 }
 
+/// Whether the JSON string value starting at `p` (a quote) equals `s`.
+pub fn str_at_eq(j: [u8], p: u64, s: [u8]) -> bool {
+    if p >= j.len() || j[p].to_u32() != 34u32 { return false }
+    let i: u64 = 0
+    while i < s.len() {
+        if p + 1u64 + i >= j.len() { return false }
+        if j[p + 1u64 + i] != s[i] { return false }
+        i += 1u64
+    }
+    if p + 1u64 + s.len() >= j.len() { return false }
+    j[p + 1u64 + s.len()].to_u32() == 34u32
+}
+
 /// Whether the value at `p` looks like a JSON number.
 pub fn is_num(j: [u8], p: u64) -> bool {
     if p == 0u64 || p >= j.len() { return false }

@@ -93,7 +93,7 @@ pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32], geo: [f32]) -> u3
             dl[c + 2] = mesh_material(m)                 // material id
             dl[c + 3] = first[m].to_f32()                // first instance
             dl[c + 4] = counts[m].to_f32()               // instance count
-            dl[c + 5] = 0.0
+            dl[c + 5] = geo[wl.scene.G_MESH_TBL + m * wl.scene.MESH_HDR + wl.scene.MESH_SKIN]   // skinned? 
             dl[c + 6] = 0.0
             dl[c + 7] = 0.0
             cmd += 1

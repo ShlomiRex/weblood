@@ -1,0 +1,199 @@
+/// Skinning + keyframe animation.
+///
+/// The glTF loader caches the document's node hierarchy, inverse bind matrices
+/// and LINEAR animation tracks in the geo anim block (offsets in wl.scene caps).
+/// Each wl_step calls `evaluate`: the animation clock advances (loops on the
+/// document duration), local TRS are sampled from the tracks, world matrices
+/// are multiplied root-down, and for every joint node the bone matrix
+/// `world(joint) * inverseBind` lands in the state bone palette
+/// (PALETTE_BASE, up to MAX_BONES 4x4 matrices) — the hosts upload it to the
+/// vertex shader for the skinned branch.
+namespace wl.anim
+
+fn read_mat4(geo: [f32], at: u64) -> wl.math.Mat4 {
+    let m: [f32; 16] = [0.0; 16]
+    let k: u64 = 0
+    while k < 16u64 { m[k] = geo[at + k]; k += 1u64 }
+    wl.math.Mat4 { m: m }
+}
+
+fn clamp01(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else { if x > 1.0 { 1.0 } else { x } }
+}
+
+/// Local TRS matrix of `node` at time `t`: base transforms overridden by any
+/// track targeting the node (LINEAR for T/S, nlerp for rotation).
+@overflow(wrap)
+fn node_local(geo: [f32], ab: u64, node: u64, t: f32) -> wl.math.Mat4 {
+    let nb: u64 = ab + wl.scene.ANIM_NODES + node * 12u64
+    let tx: f32 = geo[nb + 1u64]
+    let ty: f32 = geo[nb + 2u64]
+    let tz: f32 = geo[nb + 3u64]
+    let qx: f32 = geo[nb + 4u64]
+    let qy: f32 = geo[nb + 5u64]
+    let qz: f32 = geo[nb + 6u64]
+    let qw: f32 = geo[nb + 7u64]
+    let sx: f32 = geo[nb + 8u64]
+    let sy: f32 = geo[nb + 9u64]
+    let sz: f32 = geo[nb + 10u64]
+    let ntr: u64 = geo[wl.scene.G_TRACK_COUNT].to_u64()
+    let k: u64 = 0
+    while k < ntr && k < wl.scene.ANIM_MAX_TRACKS {
+        let tb: u64 = ab + wl.scene.ANIM_TRACKS + k * 4u64
+        if geo[tb].to_u64() == node {
+            let path: u64 = geo[tb + 1u64].to_u64()
+            let off: u64 = geo[tb + 2u64].to_u64()
+            let cnt: u64 = geo[tb + 3u64].to_u64()
+            if cnt > 0u64 {
+                let tbase: u64 = ab + wl.scene.ANIM_TIMES + off
+                // segment [i0, i1] around t
+                let i0: u64 = 0
+                while i0 + 1u64 < cnt && geo[tbase + i0 + 1u64] <= t { i0 += 1u64 }
+                let i1: u64 = if i0 + 1u64 < cnt { i0 + 1u64 } else { i0 }
+                let f: f32 = if i1 == i0 {
+                    0.0
+                } else {
+                    let ta: f32 = geo[tbase + i0]
+                    let tb2: f32 = geo[tbase + i1]
+                    if tb2 > ta { clamp01((t - ta) / (tb2 - ta)) } else { 0.0 }
+                }
+                let v0: u64 = ab + wl.scene.ANIM_VALS + (off + i0) * 4u64
+                let v1: u64 = ab + wl.scene.ANIM_VALS + (off + i1) * 4u64
+                if path == 1u64 {
+                    let q0 = wl.math.Quat { x: geo[v0], y: geo[v0 + 1u64], z: geo[v0 + 2u64], w: geo[v0 + 3u64] }
+                    let q1 = wl.math.Quat { x: geo[v1], y: geo[v1 + 1u64], z: geo[v1 + 2u64], w: geo[v1 + 3u64] }
+                    let q = q0.nlerp(q1, f)
+                    qx = q.x; qy = q.y; qz = q.z; qw = q.w
+                } else if path == 0u64 {
+                    tx = geo[v0] + (geo[v1] - geo[v0]) * f
+                    ty = geo[v0 + 1u64] + (geo[v1 + 1u64] - geo[v0 + 1u64]) * f
+                    tz = geo[v0 + 2u64] + (geo[v1 + 2u64] - geo[v0 + 2u64]) * f
+                } else {
+                    sx = geo[v0] + (geo[v1] - geo[v0]) * f
+                    sy = geo[v0 + 1u64] + (geo[v1 + 1u64] - geo[v0 + 1u64]) * f
+                    sz = geo[v0 + 2u64] + (geo[v1 + 2u64] - geo[v0 + 2u64]) * f
+                }
+            }
+        }
+        k += 1u64
+    }
+    wl.math.Mat4.from_translation(wl.math.Vec3.new(tx, ty, tz))
+        .mul(wl.math.Mat4.from_quat(wl.math.Quat { x: qx, y: qy, z: qz, w: qw }))
+        .mul(wl.math.Mat4.from_scale(wl.math.Vec3.new(sx, sy, sz)))
+}
+
+/// World matrix of `node`: parent chain multiplied root-down.
+@overflow(wrap)
+fn node_world(geo: [f32], ab: u64, node: u64, t: f32) -> wl.math.Mat4 {
+    let chain: [u64; 32] = [999u64; 32]
+    let depth: u64 = 0
+    let cur: u64 = node
+    while cur != 999u64 && depth < 32u64 {
+        chain[depth] = cur
+        depth += 1u64
+        cur = geo[ab + wl.scene.ANIM_NODES + cur * 12u64].to_u64()
+    }
+    let w = wl.math.Mat4.identity()
+    let dk: u64 = depth
+    while dk > 0u64 {
+        dk -= 1u64
+        w = w.mul(node_local(geo, ab, chain[dk], t))
+    }
+    w
+}
+
+/// Advance the animation clock by `dt` (looping) and refill the bone palette.
+/// No-op when the loaded document has no skin.
+@overflow(wrap)
+pub fn evaluate(mut state: [f32], geo: [f32], dt: f32) {
+    let joints: u64 = geo[wl.scene.G_SKIN_JOINTS].to_u64()
+    if joints == 0u64 { return }
+    let ab: u64 = geo[wl.scene.G_ANIM_BASE].to_u64()
+    let dur: f32 = geo[wl.scene.G_ANIM_DUR]
+    let t0: f32 = state[wl.scene.H_ANIM_T] + dt
+    let t: f32 = if dur > 0.0 { t0 - (t0 / dur).floor() * dur } else { t0 }
+    state[wl.scene.H_ANIM_T] = t
+    let nn: u64 = geo[wl.scene.G_NODE_COUNT].to_u64()
+    let nj: u64 = if joints > wl.scene.MAX_BONES { wl.scene.MAX_BONES } else { joints }
+    let i: u64 = 0
+    while i < nn && i < wl.scene.ANIM_MAX_NODES {
+        let jix: f32 = geo[ab + wl.scene.ANIM_NODES + i * 12u64 + 11u64]
+        if jix >= 0.0 {
+            let j: u64 = jix.to_u64()
+            if j < nj {
+                let w = node_world(geo, ab, i, t)
+                let ibm = read_mat4(geo, ab + wl.scene.ANIM_IBM + j * 16u64)
+                let m = w.mul(ibm)
+                let po: u64 = wl.scene.PALETTE_BASE + j * 16u64
+                let k: u64 = 0
+                while k < 16u64 {
+                    state[po + k] = m.m[k]
+                    k += 1u64
+                }
+            }
+        }
+        i += 1u64
+    }
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "animator samples a rotating joint and writes its bone matrix" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let geo = std.slice.new<f32>(wl.scene.GEO_FLOATS, 0.0)
+        let _ = wl.drawlist.geo_build(mut geo)
+        let ab: u64 = geo[wl.scene.G_DATA_END].to_u64()
+        geo[wl.scene.G_ANIM_BASE] = ab.to_f32()
+        geo[wl.scene.G_ANIM_DUR] = 2.0
+        geo[wl.scene.G_SKIN_JOINTS] = 1.0
+        geo[wl.scene.G_NODE_COUNT] = 1.0
+        geo[wl.scene.G_TRACK_COUNT] = 1.0
+        // node 0: root joint, base identity, joint index 0
+        let nb: u64 = ab + wl.scene.ANIM_NODES
+        geo[nb] = 999.0
+        geo[nb + 1u64] = 0.0; geo[nb + 2u64] = 0.0; geo[nb + 3u64] = 0.0
+        geo[nb + 4u64] = 0.0; geo[nb + 5u64] = 0.0; geo[nb + 6u64] = 0.0; geo[nb + 7u64] = 1.0
+        geo[nb + 8u64] = 1.0; geo[nb + 9u64] = 1.0; geo[nb + 10u64] = 1.0
+        geo[nb + 11u64] = 0.0
+        // IBM: translate(-1, 0, 0)  (column-major: m[12] = -1)
+        let ib: u64 = ab + wl.scene.ANIM_IBM
+        let k: u64 = 0
+        while k < 16u64 { geo[ib + k] = 0.0; k += 1u64 }
+        geo[ib] = 1.0; geo[ib + 5u64] = 1.0; geo[ib + 10u64] = 1.0; geo[ib + 15u64] = 1.0
+        geo[ib + 12u64] = -1.0
+        // track: node 0, rotation, keys at t=0 and t=2, identity -> 90deg about z
+        let tb: u64 = ab + wl.scene.ANIM_TRACKS
+        geo[tb] = 0.0; geo[tb + 1u64] = 1.0; geo[tb + 2u64] = 0.0; geo[tb + 3u64] = 2.0
+        let tm: u64 = ab + wl.scene.ANIM_TIMES
+        geo[tm] = 0.0; geo[tm + 1u64] = 2.0
+        let vv: u64 = ab + wl.scene.ANIM_VALS
+        geo[vv + 3u64] = 1.0                      // key0: identity quat
+        let s: f32 = 0.70710678
+        geo[vv + 4u64 + 2u64] = s; geo[vv + 4u64 + 3u64] = s   // key1: 90deg about z
+
+        // t = 1s -> halfway: 45deg rotation, then translate(-1,0,0) from IBM
+        evaluate(mut st, geo, 1.0)
+        let po: u64 = wl.scene.PALETTE_BASE
+        let c: f32 = 0.70710678
+        // world(45deg z) * T(-1,0,0): column 3 = R * (-1,0,0) = (-c, -c, 0)
+        assert (st[po + 12u64] + c).abs() < 0.001
+        assert (st[po + 13u64] + c).abs() < 0.001
+        assert st[po + 14u64].abs() < 0.001
+        // clock advanced and stored
+        assert (st[wl.scene.H_ANIM_T] - 1.0).abs() < 0.001
+        // loop: +1.5s -> wraps to 0.5s
+        evaluate(mut st, geo, 1.5)
+        assert (st[wl.scene.H_ANIM_T] - 0.5).abs() < 0.001
+    }
+}
+
+test "animator is a no-op without a skin" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let geo = std.slice.new<f32>(wl.scene.GEO_FLOATS, 0.0)
+        let _ = wl.drawlist.geo_build(mut geo)
+        evaluate(mut st, geo, 0.5)
+        assert st[wl.scene.H_ANIM_T] == 0.0
+    }
+}

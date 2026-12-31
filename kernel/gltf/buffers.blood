@@ -129,7 +129,21 @@ fn build_primitive(j: [u8], bin: [u8], mut geo: [f32], accessors: u64, bvs: u64,
     let u_off = bv_offset(j, bvs, u_bv) + int_at(j, obj_get(j, ua, b"byteOffset"))
     let u_stride = bv_stride(j, bvs, u_bv, 8u64)
 
-    // vertex block: pos3 + nrm3 + uv2 interleaved
+    // optional skin data (JOINTS_0 u8/u16 VEC4, WEIGHTS_0 f32 VEC4)
+    let jt_v = obj_get(j, attrs, b"JOINTS_0")
+    let wt_v = obj_get(j, attrs, b"WEIGHTS_0")
+    let skinned = is_num(j, jt_v) && is_num(j, wt_v)
+    let ja = arr_at(j, accessors, int_at(j, jt_v))
+    let j_bv = int_at(j, obj_get(j, ja, b"bufferView"))
+    let j_off = bv_offset(j, bvs, j_bv) + int_at(j, obj_get(j, ja, b"byteOffset"))
+    let j_ct = int_at(j, obj_get(j, ja, b"componentType"))
+    let j_stride = bv_stride(j, bvs, j_bv, if j_ct == 5123u64 { 8u64 } else { 4u64 })
+    let wa = arr_at(j, accessors, int_at(j, wt_v))
+    let w_bv = int_at(j, obj_get(j, wa, b"bufferView"))
+    let w_off = bv_offset(j, bvs, w_bv) + int_at(j, obj_get(j, wa, b"byteOffset"))
+    let w_stride = bv_stride(j, bvs, w_bv, 16u64)
+
+    // vertex block: pos3 + nrm3 + uv2 + joints4 + weights4 interleaved
     let v_off: u64 = d
     let vs = wl.scene.VERT_STRIDE
     if v_off + count * vs > geo.len { return 0u64 }
@@ -144,7 +158,7 @@ fn build_primitive(j: [u8], bin: [u8], mut geo: [f32], accessors: u64, bvs: u64,
         let nx: f32 = if has_nrm { rd_f32(bin, n_off + k * n_stride) } else { 0.0 }
         let ny: f32 = if has_nrm { rd_f32(bin, n_off + k * n_stride + 4u64) } else { 1.0 }
         let nz: f32 = if has_nrm { rd_f32(bin, n_off + k * n_stride + 8u64) } else { 0.0 }
-        if has_tf {
+        if has_tf && !skinned {
             let tx = tf.m[0] * px + tf.m[4] * py + tf.m[8] * pz + tf.m[12]
             let ty = tf.m[1] * px + tf.m[5] * py + tf.m[9] * pz + tf.m[13]
             let tz = tf.m[2] * px + tf.m[6] * py + tf.m[10] * pz + tf.m[14]
@@ -168,6 +182,31 @@ fn build_primitive(j: [u8], bin: [u8], mut geo: [f32], accessors: u64, bvs: u64,
         } else {
             geo[vo + 6] = 0.0
             geo[vo + 7] = 0.0
+        }
+        if skinned {
+            let jo = j_off + k * j_stride
+            let wo = w_off + k * w_stride
+            if j_ct == 5123u64 {
+                geo[vo + 8] = rd_u16(bin, jo).to_u32().to_f32()
+                geo[vo + 9] = rd_u16(bin, jo + 2u64).to_u32().to_f32()
+                geo[vo + 10] = rd_u16(bin, jo + 4u64).to_u32().to_f32()
+                geo[vo + 11] = rd_u16(bin, jo + 6u64).to_u32().to_f32()
+            } else {
+                geo[vo + 8] = bin[jo].to_u32().to_f32()
+                geo[vo + 9] = bin[jo + 1u64].to_u32().to_f32()
+                geo[vo + 10] = bin[jo + 2u64].to_u32().to_f32()
+                geo[vo + 11] = bin[jo + 3u64].to_u32().to_f32()
+            }
+            geo[vo + 12] = rd_f32(bin, wo)
+            geo[vo + 13] = rd_f32(bin, wo + 4u64)
+            geo[vo + 14] = rd_f32(bin, wo + 8u64)
+            geo[vo + 15] = rd_f32(bin, wo + 12u64)
+        } else {
+            let zz: u64 = 8u64
+            while zz < wl.scene.VERT_STRIDE {
+                geo[vo + zz] = 0.0
+                zz += 1u64
+            }
         }
         let r2: f32 = px * px + py * py + pz * pz
         if r2 > maxr2 { maxr2 = r2 }
@@ -247,7 +286,155 @@ fn build_primitive(j: [u8], bin: [u8], mut geo: [f32], accessors: u64, bvs: u64,
     geo[hb + wl.scene.MESH_ICOUNT] = icount.to_f32()
     geo[hb + wl.scene.MESH_MAT] = mat_id.to_f32()
     geo[hb + wl.scene.MESH_RADIUS] = maxr2.sqrt()
+    geo[hb + wl.scene.MESH_SKIN] = if skinned { 1.0 } else { 0.0 }
     d2
+}
+
+/// Caches the document's node hierarchy, inverse bind matrices and LINEAR
+/// animation tracks in the geo anim block (offset in G_ANIM_BASE). Returns the
+/// new data cursor (unchanged when the document has no skins/animations).
+fn load_skin_anim(j: [u8], bin: [u8], mut geo: [f32], root: u64, nodes: u64,
+                  accessors: u64, bvs: u64, d: u64) -> u64 {
+    let skins = obj_get(j, root, b"skins")
+    let anims = obj_get(j, root, b"animations")
+    let nskins = arr_len(j, skins)
+    let nanims = arr_len(j, anims)
+    if nskins == 0u64 && nanims == 0u64 { return d }
+    let ab: u64 = d
+    if ab + wl.scene.ANIM_FLOATS > geo.len { return d }
+    let z: u64 = 0
+    while z < wl.scene.ANIM_FLOATS { geo[ab + z] = 0.0; z += 1u64 }
+    let nn: u64 = arr_len(j, nodes)
+    if nn > wl.scene.ANIM_MAX_NODES { nn = wl.scene.ANIM_MAX_NODES }
+
+    let parent: [u64; 32] = [999u64; 32]
+    let ni: u64 = 0
+    while ni < nn {
+        let kids = obj_get(j, arr_at(j, nodes, ni), b"children")
+        let nk = arr_len(j, kids)
+        let ki: u64 = 0
+        while ki < nk {
+            let c = int_at(j, arr_at(j, kids, ki))
+            if c < 32u64 { parent[c] = ni }
+            ki += 1u64
+        }
+        ni += 1u64
+    }
+
+    let nj: u64 = 0
+    if nskins > 0u64 {
+        let skin = arr_at(j, skins, 0u64)
+        let joints = obj_get(j, skin, b"joints")
+        nj = arr_len(j, joints)
+        if nj > wl.scene.MAX_BONES { nj = wl.scene.MAX_BONES }
+        let ibm_pos = obj_get(j, skin, b"inverseBindMatrices")
+        if is_num(j, ibm_pos) {
+            let ia = arr_at(j, accessors, int_at(j, ibm_pos))
+            let i_bv = int_at(j, obj_get(j, ia, b"bufferView"))
+            let i_off = bv_offset(j, bvs, i_bv) + int_at(j, obj_get(j, ia, b"byteOffset"))
+            let jj: u64 = 0
+            while jj < nj {
+                let k: u64 = 0
+                while k < 16u64 {
+                    geo[ab + wl.scene.ANIM_IBM + jj * 16u64 + k] = rd_f32(bin, i_off + jj * 64u64 + k * 4u64)
+                    k += 1u64
+                }
+                jj += 1u64
+            }
+        }
+    }
+
+    let ni: u64 = 0
+    while ni < nn {
+        let node = arr_at(j, nodes, ni)
+        let nb: u64 = ab + wl.scene.ANIM_NODES + ni * 12u64
+        geo[nb] = parent[ni].to_f32()
+        let tv = obj_get(j, node, b"translation")
+        let has_t = arr_len(j, tv) >= 3u64
+        geo[nb + 1u64] = if has_t { f32_at(j, arr_at(j, tv, 0u64)) } else { 0.0 }
+        geo[nb + 2u64] = if has_t { f32_at(j, arr_at(j, tv, 1u64)) } else { 0.0 }
+        geo[nb + 3u64] = if has_t { f32_at(j, arr_at(j, tv, 2u64)) } else { 0.0 }
+        let rv = obj_get(j, node, b"rotation")
+        let has_r = arr_len(j, rv) >= 4u64
+        geo[nb + 4u64] = if has_r { f32_at(j, arr_at(j, rv, 0u64)) } else { 0.0 }
+        geo[nb + 5u64] = if has_r { f32_at(j, arr_at(j, rv, 1u64)) } else { 0.0 }
+        geo[nb + 6u64] = if has_r { f32_at(j, arr_at(j, rv, 2u64)) } else { 0.0 }
+        geo[nb + 7u64] = if has_r { f32_at(j, arr_at(j, rv, 3u64)) } else { 1.0 }
+        let sv = obj_get(j, node, b"scale")
+        let has_s = arr_len(j, sv) >= 3u64
+        geo[nb + 8u64] = if has_s { f32_at(j, arr_at(j, sv, 0u64)) } else { 1.0 }
+        geo[nb + 9u64] = if has_s { f32_at(j, arr_at(j, sv, 1u64)) } else { 1.0 }
+        geo[nb + 10u64] = if has_s { f32_at(j, arr_at(j, sv, 2u64)) } else { 1.0 }
+        geo[nb + 11u64] = -1.0
+        if nskins > 0u64 {
+            let joints = obj_get(j, arr_at(j, skins, 0u64), b"joints")
+            let jj: u64 = 0
+            while jj < nj {
+                if int_at(j, arr_at(j, joints, jj)) == ni { geo[nb + 11u64] = jj.to_f32() }
+                jj += 1u64
+            }
+        }
+        ni += 1u64
+    }
+
+    let ntr: u64 = 0
+    let keyoff: u64 = 0
+    let maxt: f32 = 0.0
+    if nanims > 0u64 {
+        let an = arr_at(j, anims, 0u64)
+        let channels = obj_get(j, an, b"channels")
+        let samplers = obj_get(j, an, b"samplers")
+        let nch = arr_len(j, channels)
+        let c: u64 = 0
+        while c < nch && ntr < wl.scene.ANIM_MAX_TRACKS {
+            let ch = arr_at(j, channels, c)
+            let tgt = obj_get(j, ch, b"target")
+            let node_i = int_at(j, obj_get(j, tgt, b"node"))
+            let pathp = obj_get(j, tgt, b"path")
+            let pcode: u64 = if str_at_eq(j, pathp, b"translation") { 0u64 }
+                else if str_at_eq(j, pathp, b"rotation") { 1u64 }
+                else if str_at_eq(j, pathp, b"scale") { 2u64 } else { 9u64 }
+            if pcode < 3u64 && node_i < 32u64 {
+                let smp = arr_at(j, samplers, int_at(j, obj_get(j, ch, b"sampler")))
+                let in_acc = arr_at(j, accessors, int_at(j, obj_get(j, smp, b"input")))
+                let cnt = int_at(j, obj_get(j, in_acc, b"count"))
+                let i_bv = int_at(j, obj_get(j, in_acc, b"bufferView"))
+                let i_off = bv_offset(j, bvs, i_bv) + int_at(j, obj_get(j, in_acc, b"byteOffset"))
+                let out_acc = arr_at(j, accessors, int_at(j, obj_get(j, smp, b"output")))
+                let o_bv = int_at(j, obj_get(j, out_acc, b"bufferView"))
+                let o_off = bv_offset(j, bvs, o_bv) + int_at(j, obj_get(j, out_acc, b"byteOffset"))
+                let ncomp: u64 = if pcode == 1u64 { 4u64 } else { 3u64 }
+                if cnt > 0u64 && keyoff + cnt <= wl.scene.ANIM_MAX_KEYS {
+                    let k: u64 = 0
+                    while k < cnt {
+                        let tt = rd_f32(bin, i_off + k * 4u64)
+                        geo[ab + wl.scene.ANIM_TIMES + keyoff + k] = tt
+                        if tt > maxt { maxt = tt }
+                        let v: u64 = 0
+                        while v < ncomp {
+                            geo[ab + wl.scene.ANIM_VALS + (keyoff + k) * 4u64 + v] = rd_f32(bin, o_off + (k * ncomp + v) * 4u64)
+                            v += 1u64
+                        }
+                        k += 1u64
+                    }
+                    let tb: u64 = ab + wl.scene.ANIM_TRACKS + ntr * 4u64
+                    geo[tb] = node_i.to_f32()
+                    geo[tb + 1u64] = pcode.to_f32()
+                    geo[tb + 2u64] = keyoff.to_f32()
+                    geo[tb + 3u64] = cnt.to_f32()
+                    keyoff += cnt
+                    ntr += 1u64
+                }
+            }
+            c += 1u64
+        }
+    }
+    geo[wl.scene.G_ANIM_BASE] = ab.to_f32()
+    geo[wl.scene.G_ANIM_DUR] = maxt
+    geo[wl.scene.G_SKIN_JOINTS] = nj.to_f32()
+    geo[wl.scene.G_NODE_COUNT] = nn.to_f32()
+    geo[wl.scene.G_TRACK_COUNT] = ntr.to_f32()
+    ab + wl.scene.ANIM_FLOATS
 }
 
 /// Loads glTF meshes into `geo` (after the built-in registry). Returns the
@@ -353,6 +540,7 @@ pub fn load(json: [u8], bin: [u8], mut geo: [f32]) -> u32 {
             mi += 1u64
         }
     }
+    d = load_skin_anim(json, bin, mut geo, root, nodes, accessors, bvs, d)
     geo[wl.scene.G_MESH_COUNT] = mesh_total.to_f32()
     geo[wl.scene.G_DATA_END] = d.to_f32()
     mesh_total.to_u32()
@@ -377,12 +565,13 @@ test "gltf loader appends a mesh and material from a triangle" {
         assert geo[hb + wl.scene.MESH_VCOUNT] == 3.0
         assert geo[hb + wl.scene.MESH_ICOUNT] == 3.0
         assert geo[hb + wl.scene.MESH_MAT] == 2.0        // appended material id
-        // vertex 1 = (1, 0, 0), default normal +y, default uv (0, 0)
-        assert geo[v_off + 8u64] == 1.0 && geo[v_off + 9u64] == 0.0 && geo[v_off + 10u64] == 0.0
-        assert geo[v_off + 11u64] == 0.0 && geo[v_off + 12u64] == 1.0
-        assert geo[v_off + 14u64] == 0.0 && geo[v_off + 15u64] == 0.0
+        // vertex 1 = (1, 0, 0), default normal +y, default uv (0, 0), unskinned
+        assert geo[v_off + 16u64] == 1.0 && geo[v_off + 17u64] == 0.0 && geo[v_off + 18u64] == 0.0
+        assert geo[v_off + 19u64] == 0.0 && geo[v_off + 20u64] == 1.0
+        assert geo[v_off + 22u64] == 0.0 && geo[v_off + 23u64] == 0.0
+        assert geo[v_off + 24u64] == 0.0 && geo[v_off + 28u64] == 0.0      // joints 0, weights 0
         // vertex 2 = (0, 1, 0)
-        assert geo[v_off + 17u64] == 1.0
+        assert geo[v_off + 33u64] == 1.0
         // indices 0,1,2
         let i_off = geo[hb + wl.scene.MESH_IOFF].to_u64()
         assert geo[i_off] == 0.0 && geo[i_off + 1] == 1.0 && geo[i_off + 2] == 2.0
@@ -415,7 +604,7 @@ test "gltf loader flattens multiple primitives into separate meshes" {
         // vertex of primitive 2 differs from primitive 1 (x = 1 in both, but block offset differs)
         let v3 = geo[h3 + wl.scene.MESH_VOFF].to_u64()
         let v4 = geo[h4 + wl.scene.MESH_VOFF].to_u64()
-        assert v4 == v3 + 27u64                             // 3 verts * 8 floats + 3 indices
+        assert v4 == v3 + 51u64                             // 3 verts * 16 floats + 3 indices
     }
 }
 
@@ -441,11 +630,11 @@ test "gltf loader applies node hierarchy transforms" {
         let hb = wl.scene.G_MESH_TBL + 3u64 * wl.scene.MESH_HDR
         let v_off = geo[hb + wl.scene.MESH_VOFF].to_u64()
         // vertex 1 was (1,0,0) -> parent +10x, child +5x+2y -> (16, 2, 0)
-        assert (geo[v_off + 8u64] - 16.0).abs() < 0.001
-        assert (geo[v_off + 9u64] - 2.0).abs() < 0.001
-        assert geo[v_off + 10u64].abs() < 0.001
+        assert (geo[v_off + 16u64] - 16.0).abs() < 0.001
+        assert (geo[v_off + 17u64] - 2.0).abs() < 0.001
+        assert geo[v_off + 18u64].abs() < 0.001
         // normal stays +y
-        assert (geo[v_off + 12u64] - 1.0).abs() < 0.001
+        assert (geo[v_off + 20u64] - 1.0).abs() < 0.001
         // bounding radius = |(16,2,0)| ~ 16.1245 (from transformed vertex data)
         let r = geo[hb + wl.scene.MESH_RADIUS]
         assert (r - 16.1245).abs() < 0.01

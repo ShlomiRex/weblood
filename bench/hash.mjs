@@ -11,14 +11,16 @@ const e = instance.exports;
 if (e.__wasm_call_ctors) e.__wasm_call_ctors();
 
 // Mirrors kernel/scene/caps.blood (ABI v1).
-const STATE_FLOATS = 295200, INPUT_FLOATS = 16, STEP = 0.016666668;
+const STATE_FLOATS = 295712, INPUT_FLOATS = 16, GEO_FLOATS = 1048576, STEP = 0.016666668;
 
 const sp = e.blood_alloc(STATE_FLOATS * 4, 16) >>> 0;
 const ip = e.blood_alloc(INPUT_FLOATS * 4, 16) >>> 0;
-if (!sp || !ip) throw new Error('blood_alloc failed');
+const gp = e.blood_alloc(GEO_FLOATS * 4, 16) >>> 0;
+if (!sp || !ip || !gp) throw new Error('blood_alloc failed');
+e.wl_geo_build(gp, GEO_FLOATS);
 new Float32Array(e.memory.buffer, ip, INPUT_FLOATS).fill(0);
 e.wl_reset(sp, STATE_FLOATS, 1.0);
-for (let i = 0; i < steps; i++) e.wl_step(sp, STATE_FLOATS, ip, INPUT_FLOATS, STEP);
+for (let i = 0; i < steps; i++) e.wl_step(sp, STATE_FLOATS, ip, INPUT_FLOATS, STEP, gp, GEO_FLOATS);
 
 const bits = new Uint32Array(e.memory.buffer, sp, STATE_FLOATS);
 let h = 0xcbf29ce484222325n;

@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: Phase 6 complete (ABI v7)** — 6.0 spawner stagger (stream; checksum `14764265917262124552`, golden `0x57c67b4fd2a0fbf`), 6.1 replay (run = seed + input stream; bench/replay-check.mjs; press V in example 02), 6.2 native macOS Metal host (`native/`; golden hash identical on WebGL2, WebGPU and native Metal — triple-backend pixel parity). Suite rev 4 gate PASS (frame 11.1×/5.35×/3.54× vs three.js). 53 tests. Next: 6.3 skinning/animation, material v2, text/SDF.
+**Status: Phase 6 complete incl. 6.3 skinning+animation (ABI v8)** — 64-byte vertices (joints+weights), glTF JOINTS/WEIGHTS/skins/animations loader, `wl.anim` kernel animator (track sampling → bone palette), skinning branches in WebGL2/WGSL/MSL hosts, `examples/05-skinned` waving 3-joint strip (numerically verified: exact T·Rz(22°)·T⁻¹ palette), per-backend golden pins (gl 0x57c67b4fd2a0fbf, gpu/metal 0x8d4054537d642325), checksum `9025040131850049032`, 55 tests, kernel 60.5 KB (64 KB gate). Suite rev 5: all ≥1.4× except tunnel_sim_500 1.20× (recorded open item).
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

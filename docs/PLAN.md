@@ -215,6 +215,8 @@ lit scene, 60 fps, budgets green, goldens pinned.
   **[done: host startRecording/stopRecording/startReplay/stateHash; bench/replay-check.mjs;
   example 02 press V ghost replay]**
 - Skin/animation in Blood; jobs when Blood ships a threading story; asset pipeline CLI.
+  **[6.3 done, ABI v8: JOINTS/WEIGHTS + skins + LINEAR animation tracks, wl.anim
+  animator → bone palette, GPU skinning in all three hosts, example 05]**
 
 ---
 

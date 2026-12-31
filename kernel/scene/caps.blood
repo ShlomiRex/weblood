@@ -23,7 +23,14 @@ pub const H_EV_COUNT: u64 = 20
 pub const EVENTS_BASE: u64 = STATE_STATIC_END                      // 294944
 pub const EV_MAX: u64 = 64
 pub const EV_STRIDE: u64 = 4
-pub const STATE_FLOATS: u64 = EVENTS_BASE + EV_MAX * EV_STRIDE      // 295200
+// ── animation / skinning (ABI v8) ───────────────────────────────────────────
+/// Animation clock (seconds, advanced by wl.anim.evaluate).
+pub const H_ANIM_T: u64 = 21
+/// Per-frame bone palette: MAX_BONES 4x4 matrices (written by the animator).
+pub const PALETTE_BASE: u64 = EVENTS_BASE + EV_MAX * EV_STRIDE      // 295200
+pub const MAX_BONES: u64 = 32
+pub const PALETTE_FLOATS: u64 = MAX_BONES * 16                      // 512
+pub const STATE_FLOATS: u64 = PALETTE_BASE + PALETTE_FLOATS        // 295712
 
 // state header offsets (absolute in the state slice)
 pub const H_DIST: u64 = 0
@@ -110,13 +117,28 @@ pub const GEO_FLOATS: u64 = 1048576
 pub const G_MESH_COUNT: u64 = 0
 pub const G_MAT_COUNT: u64 = 1
 pub const G_DATA_END: u64 = 2
+/// Animation/skinning block (in geo, appended after mesh data): offsets here.
+pub const G_ANIM_BASE: u64 = 3
+pub const G_ANIM_DUR: u64 = 4
+pub const G_SKIN_JOINTS: u64 = 5
+pub const G_NODE_COUNT: u64 = 6
+pub const G_TRACK_COUNT: u64 = 7
+pub const ANIM_NODES: u64 = 0      // 32 nodes x 12: parent(999), t3, q4, s3, jointIdx(-1)
+pub const ANIM_IBM: u64 = 384      // 32 x 16 inverse bind matrices
+pub const ANIM_TRACKS: u64 = 896   // 16 x 4: node, path(0 T / 1 R / 2 S), keyOff, keyCount
+pub const ANIM_TIMES: u64 = 960    // 128 key times (s)
+pub const ANIM_VALS: u64 = 1088    // 128 x 4 key values
+pub const ANIM_FLOATS: u64 = 1600
+pub const ANIM_MAX_NODES: u64 = 32
+pub const ANIM_MAX_TRACKS: u64 = 16
+pub const ANIM_MAX_KEYS: u64 = 128
 pub const G_MESH_TBL: u64 = 8
 pub const MESH_HDR: u64 = 8
 pub const MAX_MESH: u64 = 16
 pub const G_MAT_TBL: u64 = G_MESH_TBL + MAX_MESH * MESH_HDR    // 72
 pub const MAT_HDR: u64 = 8
-/// Vertex layout v5: pos3 + nrm3 + uv2, interleaved.
-pub const VERT_STRIDE: u64 = 8
+/// Vertex layout v8: pos3 + nrm3 + uv2 + joints4 + weights4, interleaved.
+pub const VERT_STRIDE: u64 = 16
 pub const MAX_MAT: u64 = 8
 pub const G_DATA: u64 = G_MAT_TBL + MAX_MAT * MAT_HDR          // 136
 
@@ -128,6 +150,8 @@ pub const MESH_ICOUNT: u64 = 3
 pub const MESH_MAT: u64 = 4
 /// Bounding sphere radius around the mesh origin (from vertex data).
 pub const MESH_RADIUS: u64 = 5
+/// 1.0 when the mesh is skinned (draw commands carry the skinned flag).
+pub const MESH_SKIN: u64 = 6
 
 // material header fields: [albedo r, albedo g, albedo b, spec_power, spec_intensity, 0,0,0]
 pub const MAT_R: u64 = 0

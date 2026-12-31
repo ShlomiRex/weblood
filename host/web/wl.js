@@ -8,13 +8,14 @@
 // The numbers below mirror kernel/scene/caps.blood — keep all three in sync
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 export const ABI = {
-  VERSION: 7,
-  STATE_FLOATS: 295200, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 1048576,
+  VERSION: 8,
+  STATE_FLOATS: 295712, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 1048576,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
   H_ALIVE: 5, H_FRAME: 6, H_ACC: 7, H_CAP: 8, H_SEED: 9, H_PREV_KEYS: 10,
   H_ACTIVE: 11, H_VISIBLE: 12, H_PLAYER_H: 13,
-  H_DENSE_N: 17, H_DIRTY_MIN: 18, H_DIRTY_MAX: 19, H_EV_COUNT: 20,
+  H_DENSE_N: 17, H_DIRTY_MIN: 18, H_DIRTY_MAX: 19, H_EV_COUNT: 20, H_ANIM_T: 21,
+  PALETTE_BASE: 295200, MAX_BONES: 32,
   EVENTS_BASE: 294944, EV_MAX: 64, EV_STRIDE: 4,
   STATIC_BASE: 196640, STATIC_STRIDE: 12, ENT_CAP: 8192,
   // draw-list
@@ -29,7 +30,7 @@ export const ABI = {
   // geo registry
   G_MESH_COUNT: 0, G_MAT_COUNT: 1, G_MESH_TBL: 8, MESH_HDR: 8,
   G_MAT_TBL: 136, MAT_HDR: 8, G_DATA: 200,
-  MESH_VOFF: 0, MESH_VCOUNT: 1, MESH_IOFF: 2, MESH_ICOUNT: 3, MESH_MAT: 4, MESH_RADIUS: 5,
+  MESH_VOFF: 0, MESH_VCOUNT: 1, MESH_IOFF: 2, MESH_ICOUNT: 3, MESH_MAT: 4, MESH_RADIUS: 5, MESH_SKIN: 6,
   MAT_R: 0, MAT_G: 1, MAT_B: 2, MAT_SPEC_POW: 3, MAT_SPEC_INT: 4, MAT_TEX: 5,
 };
 
@@ -202,7 +203,7 @@ export class Weblood {
       if (!f) return 0;
       this._replay.i++;
       this.input[ABI.I_KEYS] = f[0];
-      return this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, f[1]);
+      return this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, f[1], this.gp, ABI.GEO_FLOATS);
     }
     let keys = this.keys;
     if (this.gamepad) {
@@ -216,7 +217,7 @@ export class Weblood {
       }
     }
     this.input[ABI.I_KEYS] = keys;
-    const r = this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, dtSeconds);
+    const r = this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, dtSeconds, this.gp, ABI.GEO_FLOATS);
     if (this._rec) this._rec.frames.push([keys, dtSeconds]);
     return r;
   }
@@ -329,6 +330,7 @@ export class Weblood {
     gl.useProgram(this.prog);
     gl.uniformMatrix4fv(this.uVp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
     gl.uniform4fv(this.uLd, this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS));
+    gl.uniformMatrix4fv(this.uBones, false, this.state.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
     // static texture: upload only the band that changed since the last frame
     const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;
     if (dmax > dmin) {
@@ -402,6 +404,9 @@ export class Weblood {
       layout(location=2) in vec3 a_ipos;
       layout(location=3) in float a_slot;
       layout(location=4) in vec2 a_uv;
+      layout(location=5) in vec4 a_j;
+      layout(location=6) in vec4 a_w;
+      uniform mat4 u_bones[32];      // bone palette (world * inverseBind)
       uniform sampler2D u_static;   // 3 RGBA32F texels per slot: quat | scale+pad | tint+pad
       uniform mat4 u_vp;
       uniform vec4 u_ld[11];   // 0 sun dir | 1 sun color | 2.x light count | 3+2i point pos/radius | 4+2i color/intensity
@@ -416,8 +421,23 @@ export class Weblood {
         vec3 sc = texelFetch(u_static, ivec2(1, slot), 0).xyz;
         vec3 tn = texelFetch(u_static, ivec2(2, slot), 0).xyz;
         v_uv = a_uv;
-        vec3 wp = qrot(q, a_pos * sc) + a_ipos;
-        vec3 wn = normalize(qrot(q, a_nrm));
+        vec3 lp = a_pos;
+        vec3 ln = a_nrm;
+        float wsum = a_w.x + a_w.y + a_w.z + a_w.w;
+        if (wsum > 0.0001) {
+          vec3 sp = a_w.x * (u_bones[int(a_j.x + 0.5)] * vec4(a_pos, 1.0)).xyz;
+          sp += a_w.y * (u_bones[int(a_j.y + 0.5)] * vec4(a_pos, 1.0)).xyz;
+          sp += a_w.z * (u_bones[int(a_j.z + 0.5)] * vec4(a_pos, 1.0)).xyz;
+          sp += a_w.w * (u_bones[int(a_j.w + 0.5)] * vec4(a_pos, 1.0)).xyz;
+          vec3 sn = a_w.x * (mat3(u_bones[int(a_j.x + 0.5)]) * a_nrm);
+          sn += a_w.y * (mat3(u_bones[int(a_j.y + 0.5)]) * a_nrm);
+          sn += a_w.z * (mat3(u_bones[int(a_j.z + 0.5)]) * a_nrm);
+          sn += a_w.w * (mat3(u_bones[int(a_j.w + 0.5)]) * a_nrm);
+          lp = sp;
+          ln = normalize(sn);
+        }
+        vec3 wp = qrot(q, lp * sc) + a_ipos;
+        vec3 wn = normalize(qrot(q, ln));
         gl_Position = u_vp * vec4(wp, 1.0);
         vec3 lit = u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
         int cnt = int(u_ld[2].x);
@@ -462,6 +482,7 @@ export class Weblood {
     gl.uniform1i(this.uStatic, 0);
     this.uTex = gl.getUniformLocation(prog, 'u_tex');
     gl.uniform1i(this.uTex, 1);
+    this.uBones = gl.getUniformLocation(prog, 'u_bones');
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
 
@@ -516,10 +537,12 @@ export class Weblood {
       gl.bindVertexArray(vao);
       const vbo = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      gl.bufferData(gl.ARRAY_BUFFER, this.geo.subarray(voff, voff + vcount * 8), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
-      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
-      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 32, 24);
+      gl.bufferData(gl.ARRAY_BUFFER, this.geo.subarray(voff, voff + vcount * 16), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 64, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 64, 12);
+      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 64, 24);
+      gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 64, 32);
+      gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 64, 48);
       const idx = new Uint16Array(icount);
       for (let k = 0; k < icount; k++) idx[k] = this.geo[ioff + k];
       const ebo = gl.createBuffer();

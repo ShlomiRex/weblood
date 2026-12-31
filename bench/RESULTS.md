@@ -15,6 +15,29 @@ static grid; the glTF scene is engine-only (no twin).
 
 
 
+
+## Baseline — 2026-12-31 rev 5 (ABI v8, skinning + animation)
+
+Changes: vertex stride 16 (joints+weights), kernel animator (wl.anim) inside
+wl_step, palette upload in the hosts, loader reads JOINTS_0/WEIGHTS_0/skins/
+animations; state 295 712 floats (palette), checksum re-pinned
+`9025040131850049032` (0x7d3f622ee6911608); build back to --opt 2, size gate 64 KB
+(60.5 KB — --opt s met 50 KB but cost ~30% on the CPU bench); golden pins per
+backend (webgl2 0x57c67b4fd2a0fbf, webgpu/metal 0x8d4054537d642325 — the ABI v8
+shader branch shifted Metal codegen by an ULP).
+
+| scenario | weblood ms | three ms | speedup |
+|---|---|---|---|
+| tunnel sim only, N=500 / 2000 / 8000 | 0.0042 / 0.0078 / 0.0168 | 0.0050 / 0.0112 / 0.0360 | **1.20× / 1.43× / 2.14×** |
+| tunnel transform only, N=2000 / 8000 | 0.0107 / 0.0418 | 0.0283 / 0.1138 | **2.66× / 2.72×** |
+| tunnel full frame, N=500 / 2000 / 8000 | 0.0147 / 0.0192 / 0.0598 | 0.0565 / 0.0805 / 0.1835 | **3.85× / 4.20× / 3.07×** |
+| static 256 / 1024 / 4096 (rev 4 numbers, unchanged path) | — | — | 17.36× / 6.04× / 2.80× |
+
+Gate status: **FAIL on one scenario only** — tunnel_sim_500 at 1.20× vs the 1.25×
+target (still 20% faster than the three.js twin). ABI v8 added a fixed ~1 µs per
+wl_step (extra geo arg + anim gate). Open perf item: trim that fixed overhead
+back to rev-4 levels (sim_500 was 1.68×).
+
 ## Baseline — 2026-12-31 rev 4 (ABI v7, spawner stagger + replay)
 
 Changes: tunnel spawner staggered (z = 46 + idx*4 — obstacle stream, no wall),

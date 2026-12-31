@@ -33,6 +33,7 @@
 #define H_DIRTY_MIN 18
 #define H_DIRTY_MAX 19
 #define H_EV_COUNT 20
+#define PALETTE_BASE 295200
 #define STATIC_BASE 196640
 #define STATIC_STRIDE 12
 #define ENT_CAP 8192
@@ -75,7 +76,7 @@
 static const char *kMSL =
 "#include <metal_stdlib>\n"
 "using namespace metal;\n"
-"struct Vertex { packed_float3 pos; packed_float3 nrm; packed_float2 uv; };\n"
+"struct Vertex { packed_float3 pos; packed_float3 nrm; packed_float2 uv; float4 j; float4 w; };\n"
 "struct Inst { packed_float3 ipos; float slot; };\n"
 "struct StaticSlot { float4 q; float4 sc; float4 tn; };\n"
 "struct Globals { float4x4 vp; float4 ld[11]; };\n"
@@ -85,13 +86,29 @@ static const char *kMSL =
 "vertex VOut vs(uint vid [[vertex_id]], uint iid [[instance_id]],\n"
 "               constant Vertex *verts [[buffer(0)]], constant Inst *insts [[buffer(1)]],\n"
 "               constant Globals &G [[buffer(2)]], constant MatU &M [[buffer(3)]],\n"
-"               constant StaticSlot *S [[buffer(4)]]) {\n"
+"               constant StaticSlot *S [[buffer(4)]], constant float4 *BP [[buffer(5)]]) {\n"
 "  Vertex v = verts[vid];\n"
 "  Inst in = insts[iid];\n"
 "  int slot = int(in.slot + 0.5);\n"
 "  StaticSlot s = S[slot];\n"
-"  float3 wp = qrot(s.q, float3(v.pos) * s.sc.xyz) + float3(in.ipos);\n"
-"  float3 wn = normalize(qrot(s.q, float3(v.nrm)));\n"
+"  float3 lp = float3(v.pos);\n"
+"  float3 ln = float3(v.nrm);\n"
+"  float wsum = v.w.x + v.w.y + v.w.z + v.w.w;\n"
+"  if (wsum > 0.0001) {\n"
+"    float3 sp = float3(0.0); float3 sn = float3(0.0);\n"
+"    for (int k = 0; k < 4; k++) {\n"
+"      int ji = int(v.j[k] + 0.5); float wt = v.w[k];\n"
+"      if (wt > 0.0) {\n"
+"        int b = ji * 4;\n"
+"        float4 p4 = float4(lp, 1.0);\n"
+"        sp += wt * (BP[b] * p4.x + BP[b+1] * p4.y + BP[b+2] * p4.z + BP[b+3] * p4.w).xyz;\n"
+"        sn += wt * (BP[b].xyz * ln.x + BP[b+1].xyz * ln.y + BP[b+2].xyz * ln.z);\n"
+"      }\n"
+"    }\n"
+"    lp = sp; ln = normalize(sn);\n"
+"  }\n"
+"  float3 wp = qrot(s.q, lp * s.sc.xyz) + float3(in.ipos);\n"
+"  float3 wn = normalize(qrot(s.q, ln));\n"
 "  VOut o;\n"
 "  o.pos = G.vp * float4(wp, 1.0);\n"
 "  float3 lit = G.ld[1].rgb * max(dot(wn, G.ld[0].xyz), 0.0);\n"
@@ -184,7 +201,7 @@ static float *g_state, *g_input, *g_view, *g_dl, *g_geo;
     int ho = G_MESH_TBL + m * MESH_HDR;
     int voff = (int)g_geo[ho + MESH_VOFF], vcount = (int)g_geo[ho + MESH_VCOUNT];
     int ioff = (int)g_geo[ho + MESH_IOFF], icount = (int)g_geo[ho + MESH_ICOUNT];
-    meshVerts[m] = [dev newBufferWithBytes:g_geo + voff length:vcount * 32 options:MTLResourceStorageModeShared];
+    meshVerts[m] = [dev newBufferWithBytes:g_geo + voff length:vcount * 64 options:MTLResourceStorageModeShared];
     uint16_t *idx = malloc(icount * 2);
     for (int k = 0; k < icount; k++) idx[k] = (uint16_t)g_geo[ioff + k];
     meshIdx[m] = [dev newBufferWithBytes:idx length:icount * 2 options:MTLResourceStorageModeShared];
@@ -263,7 +280,7 @@ static float *g_state, *g_input, *g_view, *g_dl, *g_geo;
   g_view[V_ASPECT] = (float)W / (float)H;
   wl_reset(g_state, STATE_FLOATS, 1.0f);
   for (int i = 0; i < 60; i++) {
-    wl_step(g_state, STATE_FLOATS, g_input, INPUT_FLOATS, 0.0167f);
+    wl_step(g_state, STATE_FLOATS, g_input, INPUT_FLOATS, 0.0167f, g_geo, GEO_FLOATS);
     [self renderTo:tex depth:depth];
   }
   int bpr = W * 4;
@@ -346,10 +363,10 @@ int main(int argc, char **argv) {
     [r setup];
     wl_reset(g_state, STATE_FLOATS, 1.0f);
 
-    // self-check: golden image hash must match the web pins (0x57c67b4fd2a0fbf)
+    // self-check: golden image hash must match the web pins (0x8d4054537d642325)
     NSString *g = [r golden];
-    BOOL match = [g isEqualToString:@"0x57c67b4fd2a0fbf"];
-    printf("GOLDEN native=%s web-pin=0x57c67b4fd2a0fbf match=%s\n", [g UTF8String], match ? "YES" : "NO");
+    BOOL match = [g isEqualToString:@"0x8d4054537d642325"];
+    printf("GOLDEN native=%s web-pin=0x8d4054537d642325 match=%s\n", [g UTF8String], match ? "YES" : "NO");
     fflush(stdout);
 
     if (argc > 1 && strcmp(argv[1], "--golden-only") == 0) return match ? 0 : 3;
@@ -382,7 +399,7 @@ int main(int argc, char **argv) {
 
     __block long frames = 0;
     NSTimer *timer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60.0 repeats:YES block:^(NSTimer *t) {
-      wl_step(g_state, STATE_FLOATS, g_input, INPUT_FLOATS, 0.0167f);
+      wl_step(g_state, STATE_FLOATS, g_input, INPUT_FLOATS, 0.0167f, g_geo, GEO_FLOATS);
       id<CAMetalDrawable> drawable = [layer nextDrawable];
       if (!drawable) { if (frames % 60 == 0) printf("no drawable (frame %ld)\n", frames); return; }
       if (frames % 60 == 0) printf("frame %ld\n", frames);

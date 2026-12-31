@@ -78,7 +78,7 @@ function stepBlood() {
   const t0 = performance.now();
   engine.state[ABI.H_CAP] = mode.n;       // budget stays per-mode
   engine.input[ABI.I_KEYS] = 0;
-  engine.e.wl_step(engine.sp, ABI.STATE_FLOATS, engine.ip, ABI.INPUT_FLOATS, 0.0167);
+  engine.e.wl_step(engine.sp, ABI.STATE_FLOATS, engine.ip, ABI.INPUT_FLOATS, 0.0167, engine.gp, ABI.GEO_FLOATS);
   engine.render();
   if (engine.state[ABI.H_ALIVE] < 0.5) { engine.reset(1); engine.state[ABI.H_CAP] = mode.n; }
   return performance.now() - t0;
@@ -206,7 +206,7 @@ window.__cmp = { setMode, sweep, results: () => results,
     const WARM = 400, N = 600;
     const bloodSimOnce = () => {
       engine.state[ABI.H_CAP] = n; engine.input[ABI.I_KEYS] = 0;
-      engine.e.wl_step(engine.sp, ABI.STATE_FLOATS, engine.ip, ABI.INPUT_FLOATS, 0.0167);
+      engine.e.wl_step(engine.sp, ABI.STATE_FLOATS, engine.ip, ABI.INPUT_FLOATS, 0.0167, engine.gp, ABI.GEO_FLOATS);
       if (engine.state[ABI.H_ALIVE] < 0.5) { engine.reset(1); engine.state[ABI.H_CAP] = n; }
     };
     const bloodEmitOnce = () => engine.e.wl_render(engine.sp, ABI.STATE_FLOATS, engine.vp, ABI.VIEW_FLOATS, engine.dp, ABI.DRAWLIST_FLOATS, engine.gp, ABI.GEO_FLOATS);

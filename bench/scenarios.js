@@ -80,7 +80,7 @@ function setMode(engineName, n) { mode = { engine: engineName, n }; mount(engine
 function bloodReset(n) { engine.reset(1); engine.state[ABI.H_CAP] = n; }
 function bloodSimOnce() {
   engine.state[ABI.H_CAP] = mode.n; engine.input[ABI.I_KEYS] = 0;
-  engine.e.wl_step(engine.sp, ABI.STATE_FLOATS, engine.ip, ABI.INPUT_FLOATS, 0.0167);
+  engine.e.wl_step(engine.sp, ABI.STATE_FLOATS, engine.ip, ABI.INPUT_FLOATS, 0.0167, engine.gp, ABI.GEO_FLOATS);
   if (engine.state[ABI.H_ALIVE] < 0.5) { engine.reset(1); engine.state[ABI.H_CAP] = mode.n; }
 }
 function bloodEmitOnce() {

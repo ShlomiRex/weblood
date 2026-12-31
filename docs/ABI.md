@@ -1,10 +1,11 @@
-# weblood ABI v7
+# weblood ABI v8
 
 The complete host ↔ kernel contract. Three sources must stay in sync:
 `kernel/scene/caps.blood` (source of truth), `host/web/wl.js` (`ABI` object), this file.
 Bump `wl_version()` on any change (v1 → v2: lights block, geo registry, mesh-grouped commands; v2 → v3: dense active list, static per-slot region, 4-float instance records; v3 → v4: glTF loader, wl_hero, geo region 1M floats, MAX_MESH 16; v4 → v5: vertex stride 8 (uv2), material texture slot, wl_spawn static props;
 v5 → v6: per-mesh bounding radius (MESH_RADIUS), wl_render gains the geo slice,
-glTF node hierarchy transforms; v6 → v7: kernel→host event ring in the state region).
+glTF node hierarchy transforms; v6 → v7: kernel→host event ring in the state region; v7 → v8: skinning (64-byte
+vertex: joints+weights), animation block in geo, bone palette in state, wl_step gains geo).
 
 Everything crossing the ABI is **f32** in flat linear memory. Numbers only — no strings,
 no objects, no callbacks. The kernel has zero host imports.
@@ -13,9 +14,9 @@ no objects, no callbacks. The kernel has zero host imports.
 
 | export | JS call | returns |
 |---|---|---|
-| `wl_version` | `wl_version()` | ABI version (7) |
+| `wl_version` | `wl_version()` | ABI version (8) |
 | `wl_reset` | `wl_reset(statePtr, stateLen, seed)` | — |
-| `wl_step` | `wl_step(statePtr, stateLen, inputPtr, inputLen, dt)` | substeps run |
+| `wl_step` | `wl_step(statePtr, stateLen, inputPtr, inputLen, dt, geoPtr, geoLen)` | substeps run (also advances the animator) |
 | `wl_render` | `wl_render(statePtr, stateLen, viewPtr, viewLen, dlPtr, dlLen, geoPtr, geoLen)` | instance count (geo slice supplies per-mesh cull radius) |
 | `wl_geo_build` | `wl_geo_build(geoPtr, geoLen)` | mesh count (called once at init) |
 | `wl_gltf_load` | `wl_gltf_load(jsonPtr, jsonLen, binPtr, binLen, geoPtr, geoLen)` | total mesh count (0 = parse failure) |
@@ -27,7 +28,7 @@ Host allocates all five regions once with `blood_alloc(bytes, 16)` after `__wasm
 
 ## Regions
 
-### state — 295 200 f32
+### state — 295 712 f32
 
 | offset | field |
 |---|---|
@@ -50,6 +51,7 @@ Host allocates all five regions once with `blood_alloc(bytes, 16)` after `__wasm
 | 18 | `DIRTY_MIN` (static dirty range start; ENT_CAP = empty) |
 | 19 | `DIRTY_MAX` (static dirty range end, exclusive) |
 | 20 | `EV_COUNT` (kernel→host event ring count; host clears after draining) |
+| 21 | `ANIM_T` (animation clock, seconds, loops on the document duration) |
 | 32 .. 163 872 | entity records: 8192 × stride 20 |
 | 163 872 .. 172 064 | entity alive flags: 8192 × f32 (1.0 = alive) |
 | 172 064 .. 180 256 | visible-slot scratch: 8192 × f32 (slot*8 + mesh, written by emit) |
@@ -57,6 +59,7 @@ Host allocates all five regions once with `blood_alloc(bytes, 16)` after `__wasm
 | 188 448 .. 196 640 | dense slot→index map: 8192 × f32 |
 | 196 640 .. 294 944 | static per-slot GPU data: 8192 × stride 12 |
 | 294 944 .. 295 200 | event ring: 64 × stride 4 `[type, a, b, 0]` (type 1 = collision, a = player x, b = obstacle z) |
+| 295 200 .. 295 712 | bone palette: 32 × mat4 column-major (world(joint) × inverseBind), written per step by wl.anim |
 
 Entity record (stride 20): `0..2` pos xyz · `10` mesh_id (0 cube, 1 pyramid, 2 quad) ·
 `11` kind (0 none, 1 obstacle, 2 player, 3 static prop) · `16..19` aux (obstacle: lane,
@@ -106,13 +109,14 @@ GPUs resolve visibility via the depth buffer; the kernel culls with a 6-plane fr
 
 ### geo — 1 048 576 f32 (4 MB; filled by `wl_geo_build`, appended by `wl_gltf_load`)
 
-`0` mesh count, `1` material count, `2` data-end cursor (append point for glTF).
+`0` mesh count, `1` material count, `2` data-end cursor, `3` anim block base (`G_ANIM_BASE`), `4` anim duration (s), `5` skin joint count (`0` = no skins), `6` node count, `7` track count. The anim block (appended after mesh data) holds: 32 node records × 12 (`parent`, t3, q4, s3, joint index or −1), 32 inverse bind mat4, 16 tracks × 4 (`node`, path 0 T / 1 R / 2 S, key offset, key count), 128 key times, 128 × vec4 key values.
 Mesh table at `8`, stride 8 (MAX_MESH 16):
 `[vert_off, vert_count, idx_off, idx_count, material_id, radius, 0, 0]` (offsets in f32 units;
-vertices are **pos3 + nrm3 + uv2 = 8 floats** (`VERT_STRIDE`); indices are f32 integers
+vertices are **pos3 + nrm3 + uv2 + joints4 + weights4 = 16 floats** (`VERT_STRIDE`); joints are bone indices (f32 ints), weights sum to 1 (all-zero = unskinned); indices are f32 integers
 relative to the mesh; `material_id` is the authoritative material for the draw;
 `radius` = bounding sphere around the mesh origin computed from its vertices — the
-cull radius is `radius * entity max-axis scale`).
+cull radius is `radius * entity max-axis scale`; `skin` = 1.0 for skinned meshes —
+skinned draw commands carry it in command field `[5]`).
 Material table at `136`, stride 8: `[albedo r, g, b, spec_power, spec_intensity, tex_slot, 0, 0]`.
 `tex_slot` is 0 for no texture, or 1+n for the host texture array filled from glTF
 `images[n]` (the host decodes PNG/JPEG; slot 0 is a 1x1 white fallback; the fragment
@@ -127,7 +131,8 @@ verts/18i, shiny), 2 quad (4v/6i, matte).
   outward pyramid faces), dense list compaction, dirty-range marking, grouped emit,
   frustum culling, and the pinned 600-step state checksum `13260048706667335663`.
 - `node bench/check-sums.mjs` — the wasm kernel reproduces the pinned hash (native == wasm).
-- `window.__wl.golden()` in the example → pinned `bench/goldens.tsv`: `0x57c67b4fd2a0fbf`.
+- `window.__wl.golden()` in the example → pinned `bench/goldens.tsv`: webgl2 `0x57c67b4fd2a0fbf`,
+  webgpu/native-metal `0x8d4054537d642325` (ABI v8 shader branch shifted Metal codegen by an ULP).
 - `bench/compare.html` — steady-state CPU table + committed gate: weblood frame speedup
   ≥1.25× vs the three.js twin at every N (currently 4.7× / 2.7× / 1.9× at N=500/2000/8000;
   see docs/PHASE3-FINDINGS.md).

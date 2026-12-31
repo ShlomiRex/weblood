@@ -1,0 +1,7 @@
+/// wl.anim — skinning + keyframe animation (glTF channels evaluated in the kernel).
+Package {
+    name: "wl.anim"
+    deps: [Dep { name: "wl.scene" }, Dep { name: "wl.math" }]
+    test_deps: [Dep { name: "wl.drawlist" }]
+    caps: []
+}

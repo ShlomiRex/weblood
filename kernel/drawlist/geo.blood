@@ -19,6 +19,11 @@ fn put_v_uv(mut geo: [f32], d: u64, x: f32, y: f32, z: f32, nx: f32, ny: f32, nz
     geo[d + 5] = nz
     geo[d + 6] = u
     geo[d + 7] = v
+    let k: u64 = 8
+    while k < wl.scene.VERT_STRIDE {
+        geo[d + k] = 0.0
+        k += 1
+    }
     d + wl.scene.VERT_STRIDE
 }
 
@@ -56,6 +61,7 @@ fn write_header(mut geo: [f32], m: u64, v_off: u64, vc: u64, i_off: u64, ic: u64
     geo[b + wl.scene.MESH_ICOUNT] = ic.to_f32()
     geo[b + wl.scene.MESH_MAT] = mat
     geo[b + wl.scene.MESH_RADIUS] = radius
+    geo[b + wl.scene.MESH_SKIN] = 0.0
 }
 
 fn write_material(mut geo: [f32], m: u64, r: f32, g: f32, b: f32, spec_pow: f32, spec_int: f32, tex: f32) {
