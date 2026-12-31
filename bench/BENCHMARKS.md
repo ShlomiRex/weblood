@@ -70,3 +70,15 @@ Known cosmetic issue: weblood enemy/player tints render pale in Star Swarm.
   native `--golden-only` `GOLDEN native=0x92cd3d0bb5ac71bd web-pin=0x92cd3d0bb5ac71bd match=YES` ·
   goldens dump.
 - Goldens: webgl2 `0xd6939835f4fba2af` · webgpu `0x92cd3d0bb5ac71bd` · metal `0x92cd3d0bb5ac71bd`.
+
+
+## G1 materials showcase (examples/17-materials)
+
+Not a three.js suite scenario (suite stays 20/20) — a GL-host feature showcase that cycles 17
+material configurations on a cube (phong/basic/lambert/toon/matcap/normal/depth/standard metal+
+env/standard dielectric+emissive/physical clearcoat/physical sheen/MR map/bump/wireframe/front+
+polygonOffset/distance/custom hook). Verified by headless probes: golden pin held; per-kind mean
+pixel brightness distinct (phong 617, basic 753, lambert 643, toon 315, matcap 753, normal 503,
+depth 744, standard 288, stdMetal 269); emissive 617->743->617; bump/displacement/mr/env toggles
+reversible; custom shader fragments and hooks render (checker rgb 26,51,204 / hook constant red
+255,0,0). Per-row evidence is in docs/FEATURES.md G1 entries.

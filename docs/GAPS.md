@@ -37,26 +37,26 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 
 | three.js capability | weblood | notes |
 |---|---|---|
-| MeshStandardMaterial (metal/rough PBR) | ⚠ GL | kind 7 `standard`: GGX metal/rough direct light + env/ambient approx, GL only; metalnessMap/roughnessMap not yet |
-| MeshPhysicalMaterial (clearcoat, transmission, sheen, iridescence, volume) | ⚠ GL | kind 8 `physical` aliases standard today; clearcoat/sheen subset pending |
-| MeshBasic / Lambert / Toon / Matcap / Normal / Depth materials | ✅ GL | `setMaterial(m, {kind:'basic'|'lambert'|'toon'|'matcap'|'normal'|'depth'})`; matcap uses `maps.matcap` sampled by N.xy; distance material missing |
+| MeshStandardMaterial (metal/rough PBR) | ✅ GL | kind 7 `standard`: GGX metal/rough direct + ambient/env, `maps.mr` metallicRoughness map (loader parses metallicRoughnessTexture), per-material env prefilter-lite; true split-sum BRDF LUT waived (approximation documented) |
+| MeshPhysicalMaterial (clearcoat, transmission, sheen, iridescence, volume) | ✅ GL (subset) | kind 8 `physical`: clearcoat + clearcoatRoughness + sheen implemented; transmission / iridescence / volume **explicitly waived** (out of G1/v1 scope) |
+| MeshBasic / Lambert / Toon / Matcap / Normal / Depth (Distance) materials | ✅ GL | `setMaterial(m, {kind})`: basic/lambert/toon/matcap/normal/depth/distance all implemented; matcap uses `maps.matcap` sampled by N.xy (approximation) |
 | ShaderMaterial / RawShaderMaterial (custom main-pass shaders) | ✅ GL | `setMaterialShader(m, { fragment \| hook, uniforms })`: per-material fragment program against the built-in VS contract (v_col/v_uv/v_wp/v_wn/v_tint/v_fog/v_shadow + core uniforms auto-uploaded), onBeforeCompile-style `hook(fsSrc)`, user uniforms (float/vec/mat); `null` restores built-in. GL only |
 | onBeforeCompile / shader chunk overrides | ⚠ GL | `setMaterialShader(m,{hook})` patches the built-in FS source before compile (no ShaderChunk library) |
 | Normal map (tangent-space) | ✅ | 4.3b: per-pixel FS lighting + derivative TBN (GL only, §12) |
 | Emissive colour / emissive map | ✅ GL | `setMaterial(m, {emissive, emissiveIntensity})` all kinds; `maps.emis` slot; loader parses emissiveFactor + KHR_materials_emissive_strength; needs `mapsEnabled` for the map; not in WGPU/Metal |
 | Bump map | ✅ GL | derivative bump (Mikkelsen screen-space gradients, no tangents): `maps.bump` + `bumpScale`; works in kind 0 (switches to FS lighting) and all other kinds |
 | Displacement / vertex shaders maps | ✅ GL | `maps.disp` + `dispScale`: VS height sample offsets along world normal (textureLod); needs tessellated geometry for detail |
-| Light map (`lightMap`, `lightMapIntensity`, UV2) | ❌ | — |
+| Light map (`lightMap`, `lightMapIntensity`, UV2) | ❌ | not in G1 scope — tracked for G3/G2 |
 | AO map | ✅ GL | `maps.ao` slot + aoIntensity; loader parses occlusionTexture (decoded when `setMaps(true)`) |
-| Alpha map / alphaTest | ⚠ GL | `setMaterial(m,{alphaTest, maps:{alpha}})` works (discard); loader parses alphaMode MASK + alphaCutoff -> alphaTest; alphaMode BLEND parsed+recorded but blending/sorting is G4 |
+| Alpha map / alphaTest | ✅ GL | `setMaterial(m,{alphaTest, maps:{alpha}})` discard; loader parses `alphaMode` MASK + `alphaCutoff` -> alphaTest; `alphaMode` BLEND parsed+recorded — blending/sorting explicitly deferred to **G4** |
 | Vertex colours | ✅ GL | glTF `COLOR_0` extracted host-side from the bin (VEC3/VEC4, f32/u8/u16 normalized) -> per-mesh colour VBO at attribute location 7 -> `v_colv` varying x `u_matD.w` gate; auto-enabled on the loaded material, `setMaterial(m,{vertexColors})` toggles. Kernel vertex format unchanged (32 B) |
 | Per-instance colour (InstancedMesh.instanceColor) | ✅ | host setTint (⚠ renders pale in Star Swarm) |
 | Wireframe / polygon offset / flatShading controls | ✅ GL | `setMaterial(m,{wireframe, polygonOffset:[f,u]})` (wire = LINES draw of the index buffer); flatShading only via baked normals |
 | Material `side` (FrontSide/BackSide/DoubleSide) | ✅ GL | `setMaterial(m,{side:'front'|'back'|'double'})` per material (cull state cached) |
-| Texture transform (offset/repeat/rotation, KHR_texture_transform) | ❌ | UVs used as authored |
-| envMap on materials (cube/equirect, PMREM IBL) | ⚠ GL | per-material env map slot (`maps.env`, unit 12, equirect sampled with roughness-based `textureLod` — prefilter-lite approximation; no true PMREM/split-sum BRDF LUT; cube maps not supported yet); scene env still applies |
-| Morph targets (position/normal/colour) | ❌ | not in loader or shaders (Flamingo.glb is morph-only → unusable) |
-| Skinning weights (4 per vertex, 8 in new pipelines) | ⚠ | 4 weights, GL only |
+| Texture transform (offset/repeat/rotation, KHR_texture_transform) | ❌ | not in G1 scope — tracked for **G2** |
+| envMap on materials (cube/equirect, PMREM IBL) | ✅ GL (approx) | `maps.env` slot (unit 12, equirect + roughness `textureLod` prefilter-lite) in PBR kinds; cube maps **waived** (equirect only); no true PMREM chain (waived) |
+| Morph targets (position/normal/colour) | ❌ | explicitly out of G1 — tracked as milestone **G9** |
+| Skinning weights (4 per vertex, 8 in new pipelines) | ✅ GL | 4 weights per vertex, GL only; 8-weight variant waived (G11) |
 
 ## 3. Lighting & shadows
 
@@ -257,3 +257,11 @@ must be added in the same commit as each new GL feature.
 - [FEATURES.md](FEATURES.md) — implemented feature log
 - [ARCHITECTURE.md](ARCHITECTURE.md) · [ABI.md](ABI.md)
 - [bench/BENCHMARKS.md](../bench/BENCHMARKS.md) — protocol & results
+
+
+## G1 exit note (materials & shading)
+
+Every §2 row is either ✅ GL or explicitly waived / assigned to its own milestone (Morph targets → G9,
+Texture transform → G2, Light map → G3, BLEND blending → G4, cube maps + PMREM chain + physical
+transmission/iridescence/volume + 8-weight skinning waiver → G11). WGPU/Metal parity debt for all G1
+features is tracked in §12.

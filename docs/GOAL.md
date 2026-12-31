@@ -89,6 +89,17 @@ three.js in every suite scenario.**
 
 ## Status snapshot (verified 2026-12-31, ABI v15 / wl_version 15)
 
+**G1 (Materials & shading) — COMPLETE.** All GAPS §2 rows ✅ GL or explicitly waived/assigned
+(Morph targets → G9, Texture transform → G2, Light map → G3, BLEND → G4, cube/PMREM/physical
+transmission+iridescence+volume/8-weight waiver → G11). Shipped: material DB+`setMaterial` API;
+kinds phong/basic/lambert/toon/matcap/normal/depth/standard(GGX)/physical(clearcoat+sheen)/distance;
+bump (derivative) + displacement; emissive colour+map; AO; alphaMap+alphaTest; MR map; vertex colours
+(COLOR_0 host stream); per-material env prefilter-lite; per-material side/wireframe/polygonOffset;
+main-pass custom shader hook (`setMaterialShader` fragment | hook | uniforms); glTF material
+parsing (alphaMode/cutoff, emissiveFactor+strength, occlusion/emissive/normal/metallicRoughness
+textures); demo examples/17-materials; GL golden 0xd6939835f4fba2af held throughout; WGPU/Metal
+parity debt rows in GAPS §12.
+
 Pins: `blood test` 55/55 · checksum `334276854849676808` · webgl2 golden
 `0xd6939835f4fba2af` · webgpu = metal golden `0x92cd3d0bb5ac71bd` (native
 `--golden-only` match=YES) · gate script `./scripts/check-pins.sh`.
