@@ -161,8 +161,8 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 
 | three.js capability | weblood | notes |
 |---|---|---|
-| Raycaster (meshes, instanced, lines, points, sprites, recursive, visible) | ⚠ | host `pick(px,py)`: bounding-sphere test against alive entities; no triangle precision, no lines/points |
-| Raycaster params (layers, near/far) | ⚠ | maxDist only |
+| Raycaster (meshes, instanced, lines, points, sprites, recursive, visible) | ✅ GL | `host/web/wl_pick.js`: Möller–Trumbore triangle tests; `w.pick(px,py,opts)` upgraded to exact entity hits (bounding-sphere prefilter + triangles) plus line/point overlays and sprites; `w.createRaycaster()` -> `setFromCameraPx/setFromNdc/set(origin,dir)/setLayers/setNearFar/intersectObject/intersectObjects(list, recursive)/intersectEntities`, object kinds mesh (with instanced `positions`), lines, points, sprite, visible flag; probes: cube centre d 6.25 face 2 point [0,0,0.75], just-outside-face null (old sphere hit), line hit [0,1.2,0], point, rotated corner x 0.81, instanced 6.5/7.5 |
+| Raycaster params (layers, near/far) | ✅ GL | `opts.layers` / `rc.setLayers`, `opts.near` / `opts.far` / legacy `maxDist`; probe layers 0 -> null, near 10 -> null, far 1 -> null, maxDist 1 -> null |
 | OrbitControls / TrackballControls / PointerLock / Fly / Drag | ⚠ | examples/orbit.js (simple demo orbit), no engine controls |
 | Transform controls / gizmos | ❌ | — |
 | Mouse / touch -> game input | ✅ | host input region (fixed-step sim input) |
@@ -213,6 +213,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | composer pass chain + bloom (ping-pong RTs, feedback-loop safe) | ✅ GL | ❌ debt | ❌ debt |
 | GPGPU float ping-pong / procedural sky / compile() prewarm | ✅ GL | ❌ debt | ❌ debt |
 | AnimationMixer (clock/weight control, fades, crossfade, loop modes) + tween | ✅ GL | ❌ debt | ❌ debt |
+| triangle-accurate Raycaster (meshes/instanced/lines/points/sprites, layers, near/far) | ✅ GL | ❌ debt | ❌ debt |
 | HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ❌ debt | ❌ debt |
 | tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ❌ debt | ❌ debt |
 | alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ❌ debt | ❌ debt |

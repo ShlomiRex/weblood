@@ -10,6 +10,7 @@
 import { computeVertexNormals } from './wl_geo.js';
 import { parseOBJ, parseMTL, parseSTL, parsePLY } from './wl_loaders.js';
 import { AnimationMixer, createTween } from './wl_anim.js';
+import { Raycaster } from './wl_pick.js?v=2';
 export const ABI = {
   VERSION: 15,
   STATE_FLOATS: 149280, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 16912,
@@ -773,14 +774,16 @@ export class Weblood {
     this.state[b] = x; this.state[b + 1] = y; this.state[b + 2] = z;
     this._dirtySlot(id - 1);
   }
+  _staticBase(id) { return ABI.STATIC_BASE + (id - 1) * ABI.STATIC_STRIDE; }
   setQuat(id, x, y, z, w) {
-    const b = this._entBase(id) + ABI.E_QUAT_X;
+    const b = this._staticBase(id) + 0;   // ST_QUAT in the GPU-facing static region
     this.state[b] = x; this.state[b + 1] = y; this.state[b + 2] = z; this.state[b + 3] = w;
     this._dirtySlot(id - 1);
   }
   setScale(id, sx, sy = sx, sz = sx) {
-    const b = this._entBase(id) + ABI.E_SCALE_X;
+    const b = this._staticBase(id) + 4;   // ST_SCALE
     this.state[b] = sx; this.state[b + 1] = sy; this.state[b + 2] = sz;
+    this.state[this._entBase(id) + 19] = Math.max(Math.abs(sx), Math.abs(sy), Math.abs(sz));   // E_AUX+3 cached max scale (culling)
     this._dirtySlot(id - 1);
   }
   setMesh(id, mesh) { this.state[this._entBase(id) + ABI.E_MESH] = mesh; this._dirtySlot(id - 1); }
@@ -795,7 +798,8 @@ export class Weblood {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
     gl.bindVertexArray(null);
-    const o = { vao, vbo, count: positions.length / 3, mode: gl.LINES, color };
+    const posArr = positions instanceof Float32Array ? positions.slice() : new Float32Array(positions);
+    const o = { vao, vbo, count: posArr.length / 3, mode: gl.LINES, color, pos: posArr };
     this.overlays.push(o);
     this._invalidateDlist();
     return o;
@@ -806,6 +810,7 @@ export class Weblood {
     gl.bindBuffer(gl.ARRAY_BUFFER, o.vbo);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, positions instanceof Float32Array ? positions : new Float32Array(positions));
     o.count = positions.length / 3;
+    o.pos = positions instanceof Float32Array ? positions.slice() : new Float32Array(positions);
     this._invalidateDlist();
     return o;
   }
@@ -1000,44 +1005,37 @@ export class Weblood {
   /** M7 raycast picking: screen point (canvas px, origin top-left) -> nearest
    *  alive entity whose bounding sphere the view ray hits (null when none).
    *  Uses the entity record pos/scale, mesh header radius and ENT_FLAGS liveness. */
-  pick(px, py, maxDist = Infinity) {
-    const st = this.state, v = this.view, geo = this.geo;
-    const W = this.canvas.width, H = this.canvas.height;
-    const nx = (px / W) * 2 - 1, ny = 1 - (py / H) * 2;
-    const ex = v[ABI.V_EYE], ey = v[ABI.V_EYE + 1], ez = v[ABI.V_EYE + 2];
-    let fx = v[ABI.V_TARGET] - ex, fy = v[ABI.V_TARGET + 1] - ey, fz = v[ABI.V_TARGET + 2] - ez;
-    const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
-    const ux = v[ABI.V_UP], uy = v[ABI.V_UP + 1], uz = v[ABI.V_UP + 2];
-    let rx = fy * uz - fz * uy, ry = fz * ux - fx * uz, rz = fx * uy - fy * ux;   // right = f x up
-    const rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; ry /= rl; rz /= rl;
-    const u2x = ry * fz - rz * fy, u2y = rz * fx - rx * fz, u2z = rx * fy - ry * fx; // up2 = right x f
-    const tanH = Math.tan(v[ABI.V_FOV] * 0.5), asp = v[ABI.V_ASPECT] || (W / H);
-    let dx = fx + (rx * nx * tanH * asp) + (u2x * ny * tanH);
-    let dy = fy + (ry * nx * tanH * asp) + (u2y * ny * tanH);
-    let dz = fz + (rz * nx * tanH * asp) + (u2z * ny * tanH);
-    const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
-    let best = null, bestT = maxDist;
-    for (let s = 0; s < ABI.ENT_CAP; s++) {
-      if (st[ABI.ENT_FLAGS + s] < 0.5) continue;
-      const b = ABI.ENT_DATA + s * ABI.ENT_STRIDE;
-      const mesh = st[b + ABI.E_MESH] | 0;
-      if (!(mesh >= 0)) continue;
-      const ho = ABI.G_MESH_TBL + mesh * ABI.MESH_HDR;
-      const rad = geo[ho + ABI.MESH_RADIUS];
-      if (!(rad > 0)) continue;
-      const sc = Math.max(st[b + ABI.E_SCALE_X], st[b + ABI.E_SCALE_X + 1], st[b + ABI.E_SCALE_X + 2]);
-      const r = rad * sc;
-      const ocx = st[b] - ex, ocy = st[b + 1] - ey, ocz = st[b + 2] - ez;
-      const tca = ocx * dx + ocy * dy + ocz * dz;
-      if (tca < 0) continue;
-      const d2 = ocx * ocx + ocy * ocy + ocz * ocz - tca * tca;
-      if (d2 > r * r) continue;
-      const t = tca - Math.sqrt(r * r - d2);
-      if (t < bestT) { bestT = t; best = { id: s + 1, dist: t, mesh, x: st[b], y: st[b + 1], z: st[b + 2] }; }
+  /** G10: triangle-accurate raycast pick. (px,py) canvas pixels (top-left origin).
+   *  opts: number (legacy maxDist) or { layers, near, far, maxDist, overlays: true, lines: true, points: true, sprites: true }.
+   *  Returns nearest hit { id, mesh, dist, point:[x,y,z], faceIndex, kind, hits } or null. */
+  pick(px, py, opts = {}) {
+    if (typeof opts === 'number') opts = { maxDist: opts };
+    const rc = this.createRaycaster();
+    rc.setFromCameraPx(px, py);
+    if (opts.layers !== undefined) rc.setLayers(opts.layers);
+    if (opts.near !== undefined) rc.near = opts.near;
+    if (opts.far !== undefined) rc.far = opts.far;
+    else if (opts.maxDist !== undefined) rc.far = opts.maxDist;
+    let hits = rc.intersectEntities({ layers: opts.layers, maxDist: rc.far });
+    const extra = [];
+    if (opts.overlays !== false) {
+      for (const o of (this.overlays || [])) {
+        if (!o.pos) continue;
+        const isLine = o.mode === this.gl.LINES;
+        if (isLine && opts.lines === false) continue;
+        if (!isLine && opts.points === false) continue;
+        rc.intersectObject({ kind: isLine ? 'lines' : 'points', positions: o.pos, id: -1, layers: o.layers, threshold: isLine ? opts.lineThreshold : opts.pointThreshold }, extra);
+      }
     }
-    return best;
+    if (opts.sprites !== false) for (const sp of (this.sprites || [])) rc.intersectObject({ kind: 'sprite', pos: sp.pos, size: sp.size || 1, id: sp.id, layers: sp.layers }, extra);
+    if (extra.length) hits = hits.concat(extra).sort((a, b) => a.distance - b.distance);
+    if (!hits.length) return null;
+    const h = hits[0];
+    return { id: h.id, mesh: h.mesh !== undefined ? h.mesh : null, dist: h.distance, point: h.point, faceIndex: h.faceIndex, kind: h.kind, hits };
   }
-  setTint(id, r, g, b) { const o = this._entBase(id) + 12; this.state[o] = r; this.state[o + 1] = g; this.state[o + 2] = b; this.state[o + 3] = 1; this._dirtySlot(id - 1); }
+  /** G10: Raycaster bound to this host (use for explicit object lists / NDC rays / layers / near-far). */
+  createRaycaster() { if (!this.ABI) this.ABI = ABI; return new Raycaster(this); }
+  setTint(id, r, g, b) { const o = this._staticBase(id) + 8; this.state[o] = r; this.state[o + 1] = g; this.state[o + 2] = b; this.state[o + 3] = 1; this._dirtySlot(id - 1); }
 
   /** Upload an image (PNG/JPEG) as a texture slot; returns the slot index (1+n). */
   /** G2: Basis Universal transcoder (vendor/basis/basis_transcoder.js + .wasm, three r160 build). */
