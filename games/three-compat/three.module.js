@@ -422,6 +422,20 @@ export class Matrix4 extends Float32Array {
     te[3]=0; te[7]=0; te[11]=0; te[15]=1;
     return this;
   }
+  makeTranslation(x, y, z) { return this.set(1,0,0,x, 0,1,0,y, 0,0,1,z, 0,0,0,1); }
+  makeScale(x, y, z) { return this.set(x,0,0,0, 0,y,0,0, 0,0,z,0, 0,0,0,1); }
+  makeRotationX(a) { const c = Math.cos(a), s = Math.sin(a); return this.set(1,0,0,0, 0,c,-s,0, 0,s,c,0, 0,0,0,1); }
+  makeRotationY(a) { const c = Math.cos(a), s = Math.sin(a); return this.set(c,0,s,0, 0,1,0,0, -s,0,c,0, 0,0,0,1); }
+  makeRotationZ(a) { const c = Math.cos(a), s = Math.sin(a); return this.set(c,-s,0,0, s,c,0,0, 0,0,1,0, 0,0,0,1); }
+  makeRotationFromEuler(e) { const q = eulerToQuat(e.x, e.y, e.z); return this.makeRotationFromQuaternion({ x: q[0], y: q[1], z: q[2], w: q[3] }); }
+  makeRotationFromAxisAngle(axis, a) { const h = a / 2, s = Math.sin(h); return this.makeRotationFromQuaternion({ x: axis.x * s, y: axis.y * s, z: axis.z * s, w: Math.cos(h) }); }
+  makeBasis(xAxis, yAxis, zAxis) { return this.set(xAxis.x,yAxis.x,zAxis.x,0, xAxis.y,yAxis.y,zAxis.y,0, xAxis.z,yAxis.z,zAxis.z,0, 0,0,0,1); }
+  setPosition(x, y, z) { const e = this; if (typeof x === 'object') { e[12] = x.x; e[13] = x.y; e[14] = x.z; } else { e[12] = x; e[13] = y; e[14] = z; } return this; }
+  transpose() { let t; const m = this; t = m[1]; m[1] = m[4]; m[4] = t; t = m[2]; m[2] = m[8]; m[8] = t; t = m[6]; m[6] = m[9]; m[9] = t; t = m[3]; m[3] = m[12]; m[12] = t; t = m[7]; m[7] = m[13]; m[13] = t; t = m[11]; m[11] = m[14]; m[14] = t; return this; }
+  scale(v) { const e = this, x = v.x, y = v.y, z = v.z; e[0]*=x; e[4]*=y; e[8]*=z; e[1]*=x; e[5]*=y; e[9]*=z; e[2]*=x; e[6]*=y; e[10]*=z; e[3]*=x; e[7]*=y; e[11]*=z; return this; }
+  fromArray(a, off = 0) { for (let i = 0; i < 16; i++) this[i] = a[off + i]; return this; }
+  toArray(a = [], off = 0) { for (let i = 0; i < 16; i++) a[off + i] = this[i]; return a; }
+  lookAt(eye, target, up) { const z = new Vector3().copy(eye).sub(target); if (z.lengthSq() === 0) z.z = 1; z.normalize(); const x = new Vector3().crossVectors(up, z); if (x.lengthSq() === 0) { if (Math.abs(up.z) === 1) z.x += 0.0001; else z.z += 0.0001; z.normalize(); up.crossVectors(up, z); } x.normalize(); const y = new Vector3().crossVectors(z, x); return this.set(x.x, y.x, z.x, 0, x.y, y.y, z.y, 0, x.z, y.z, z.z, 0, 0, 0, 0, 1); }
   compose(position, quaternion, scale) {
     this.makeRotationFromQuaternion(quaternion);
     const te=this, sx=scale.x, sy=scale.y, sz=scale.z;
