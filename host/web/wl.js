@@ -19,7 +19,7 @@ export const ABI = {
   H_SCENE_GEN: 22, H_DLIST_GEN: 23, H_DLIST_VIEWH: 24, H_DLIST_FRESH: 25,
   PALETTE_BASE: 147744, MAX_BONES: 64,
   EVENTS_BASE: 147488, EV_MAX: 64, EV_STRIDE: 4,
-  STATIC_BASE: 98336, STATIC_STRIDE: 12, ENT_CAP: 4096,
+  STATIC_BASE: 98336, STATIC_STRIDE: 12, ENT_CAP: 4096, ENT_FLAGS: 81952,
   ENT_DATA: 32, ENT_STRIDE: 20, E_QUAT_X: 3, E_SCALE_X: 7, E_MESH: 10,
   G_SKIN_JOINTS: 5,
   // draw-list
@@ -325,6 +325,46 @@ export class Weblood {
     this._dirtySlot(id - 1);
   }
   setMesh(id, mesh) { this.state[this._entBase(id) + ABI.E_MESH] = mesh; this._dirtySlot(id - 1); }
+  /** M7 raycast picking: screen point (canvas px, origin top-left) -> nearest
+   *  alive entity whose bounding sphere the view ray hits (null when none).
+   *  Uses the entity record pos/scale, mesh header radius and ENT_FLAGS liveness. */
+  pick(px, py, maxDist = Infinity) {
+    const st = this.state, v = this.view, geo = this.geo;
+    const W = this.canvas.width, H = this.canvas.height;
+    const nx = (px / W) * 2 - 1, ny = 1 - (py / H) * 2;
+    const ex = v[ABI.V_EYE], ey = v[ABI.V_EYE + 1], ez = v[ABI.V_EYE + 2];
+    let fx = v[ABI.V_TARGET] - ex, fy = v[ABI.V_TARGET + 1] - ey, fz = v[ABI.V_TARGET + 2] - ez;
+    const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
+    const ux = v[ABI.V_UP], uy = v[ABI.V_UP + 1], uz = v[ABI.V_UP + 2];
+    let rx = fy * uz - fz * uy, ry = fz * ux - fx * uz, rz = fx * uy - fy * ux;   // right = f x up
+    const rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; ry /= rl; rz /= rl;
+    const u2x = ry * fz - rz * fy, u2y = rz * fx - rx * fz, u2z = rx * fy - ry * fx; // up2 = right x f
+    const tanH = Math.tan(v[ABI.V_FOV] * 0.5), asp = v[ABI.V_ASPECT] || (W / H);
+    let dx = fx + (rx * nx * tanH * asp) + (u2x * ny * tanH);
+    let dy = fy + (ry * nx * tanH * asp) + (u2y * ny * tanH);
+    let dz = fz + (rz * nx * tanH * asp) + (u2z * ny * tanH);
+    const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+    let best = null, bestT = maxDist;
+    for (let s = 0; s < ABI.ENT_CAP; s++) {
+      if (st[ABI.ENT_FLAGS + s] < 0.5) continue;
+      const b = ABI.ENT_DATA + s * ABI.ENT_STRIDE;
+      const mesh = st[b + ABI.E_MESH] | 0;
+      if (!(mesh >= 0)) continue;
+      const ho = ABI.G_MESH_TBL + mesh * ABI.MESH_HDR;
+      const rad = geo[ho + ABI.MESH_RADIUS];
+      if (!(rad > 0)) continue;
+      const sc = Math.max(st[b + ABI.E_SCALE_X], st[b + ABI.E_SCALE_X + 1], st[b + ABI.E_SCALE_X + 2]);
+      const r = rad * sc;
+      const ocx = st[b] - ex, ocy = st[b + 1] - ey, ocz = st[b + 2] - ez;
+      const tca = ocx * dx + ocy * dy + ocz * dz;
+      if (tca < 0) continue;
+      const d2 = ocx * ocx + ocy * ocy + ocz * ocz - tca * tca;
+      if (d2 > r * r) continue;
+      const t = tca - Math.sqrt(r * r - d2);
+      if (t < bestT) { bestT = t; best = { id: s + 1, dist: t, mesh, x: st[b], y: st[b + 1], z: st[b + 2] }; }
+    }
+    return best;
+  }
   setTint(id, r, g, b) { const o = this._entBase(id) + 12; this.state[o] = r; this.state[o + 1] = g; this.state[o + 2] = b; this.state[o + 3] = 1; this._dirtySlot(id - 1); }
 
   /** Upload an image (PNG/JPEG) as a texture slot; returns the slot index (1+n). */

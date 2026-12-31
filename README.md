@@ -6,7 +6,7 @@
 
 **Goal:** [docs/GOAL.md](docs/GOAL.md) — three.js r160 parity, CPU ≥1.25× and total RAM < three.js in every suite scenario.
 
-**Status: ABI v14 — M6 complete: MAX_BONES 64, anim caps 64/48/512, loader-reject error path, 64-node guards, 2-clip animation blending (H_ANIM_W crossfade, clip B block); checksum 14048567845041923592, goldens unchanged, suite unchanged (CPU 2.18×–7.5×, RAM 0.88/23.75/10.95/6.51/1.75 MB). Next: M7 lines/points/raycast.
+**Status: ABI v14 — M6 done; M7 part 1: host `pick(px,py)` raycast (bounding-sphere, ENT_FLAGS liveness) verified; pins/suite unchanged (CPU 1.91×–10×, RAM 0.88/23.75/10.95/6.51/1.75 MB). Next: M7 lines/points/sprites, then M8/M10/M11/M12.
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)
