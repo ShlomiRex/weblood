@@ -1091,13 +1091,41 @@ export class WebGLRenderer {
     scene.traverse((o) => {
       if (o === scene || o.isLight || o.isCamera) return;
       if (o.isMesh && (o.name === 'sky' || o.renderOrder <= -999)) return;
-      if (o.isMesh) this._syncMesh(o, seen);
+      if (o.isInstancedMesh) this._syncInstances(o, seen);
+      else if (o.isMesh) this._syncMesh(o, seen);
       else if (o.isPoints) this._syncPoints(o, seen);
     });
     // hide removed entities
     for (const [o, ent] of this._objects) {
       if (!seen.has(o) && !o.isPoints) { w.setScale(ent, 0); }
     }
+  }
+  _syncInstances(o, seen) {
+    const w = this._engine;
+    o._syncWorld();
+    const id = this._meshIdFor(o.geometry, o.material);
+    if (id < 0) return;
+    const cnt = Math.min(o.count | 0, 1500);
+    if (!o._instEnts) o._instEnts = [];
+    const im = o.instanceMatrix.array, ic = o.instanceColor ? o.instanceColor.array : null;
+    const pm = new Matrix4().compose({ x: o._wp.x, y: o._wp.y, z: o._wp.z }, { x: o._wq[0], y: o._wq[1], z: o._wq[2], w: o._wq[3] }, { x: o._ws.x, y: o._ws.y, z: o._ws.z });
+    const tmp = new Matrix4(), q = new Quaternion();
+    let spawned = 0;
+    for (let i = 0; i < cnt; i++) {
+      tmp.fromArray(im, i * 16);
+      const m4 = new Matrix4().multiplyMatrices(pm, tmp);
+      let sx = Math.hypot(m4[0], m4[1], m4[2]) || 1, sy = Math.hypot(m4[4], m4[5], m4[6]) || 1, sz = Math.hypot(m4[8], m4[9], m4[10]) || 1;
+      if (sx * sy * sz === 0) { if (o._instEnts[i]) w.setScale(o._instEnts[i], 0); continue; }
+      const r = m4.clone(); r[0] /= sx; r[1] /= sx; r[2] /= sx; r[4] /= sy; r[5] /= sy; r[6] /= sy; r[8] /= sz; r[9] /= sz; r[10] /= sz;
+      q.setFromRotationMatrix(r);
+      const px = m4[12], py = m4[13], pz = m4[14];
+      let ent = o._instEnts[i];
+      if (!ent) { try { ent = w.spawn(id, px, py, pz, 1); o._instEnts[i] = ent; spawned++; } catch (e) { this._gap('instanced entity cap reached (' + o.count + ')'); break; } }
+      w.setPos(ent, px, py, pz); w.setQuat(ent, q.x, q.y, q.z, q.w); w.setScale(ent, sx, sy, sz);
+      if (ic) { try { w.setTint(ent, ic[i * 3], ic[i * 3 + 1], ic[i * 3 + 2]); } catch (e) {} }
+    }
+    for (let i = cnt; i < o._instEnts.length; i++) if (o._instEnts[i]) w.setScale(o._instEnts[i], 0);
+    seen.add(o);
   }
   _syncMesh(o, seen) {
     const w = this._engine;
