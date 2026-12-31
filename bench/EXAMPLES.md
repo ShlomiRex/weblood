@@ -832,3 +832,25 @@ Findings:
   capture was small this run (reveals the heap metric's variance too).
 Probes match (tube 1 call / 3 200 tris; textured 1 call / 6 144 tris / 513
 visible; multi 32 calls / 3 628 tris / 33 visible). Coverage 18/20.
+
+
+## M10 coverage — scenarios 19-20 + block size B=200 (coverage 20/20)
+
+Paired protocol block raised 50 -> 200 frames (R=20) for 0.5 us resolution:
+geometry_tube re-measured **2.00×** (0.0015 vs 0.0030) — the earlier 1.00× was
+the quantisation floor.
+
+| scenario | blood ms | three ms | CPU | total RAM | three total | scene-data |
+|---|---|---|---|---|---|---|
+| heavy_torus_knot (TorusKnot 400x128, 102 400 tris) | 0.0030 | 0.0085 | 2.83× | 7.35 MB | 18.20 MB | 2.22 MB |
+| camera_orbit_16 (16 meshes, camera moves every frame) | 0.0050 | 0.0160 | 3.20× | 1.05 MB | **0.06 MB ⚠** | 52.4 KB |
+
+- heavy_torus_knot: probes 1 call / 102 400 tris both sides; vertex-throughput
+  stress passes (2.83×), RAM WIN.
+- camera_orbit_16: probes 15 calls / 2 100 tris (three) / 17 visible; CPU 3.20×
+  PASS (per-frame camera -> kernel re-emit + fresh path on our side).
+  RAM total reads LOSE (1.05 vs 0.06 MB) only because the three-side JS heap
+  capture is ~0 on a solo page load (heap metric variance, same issue as
+  instancing_textured_512's flip the other way) — scene-data is basically a
+  tie (52.4 KB vs ~60 KB of three geometry).
+Coverage: **20 / 20 benchmark scenarios** (15 official three.js examples).

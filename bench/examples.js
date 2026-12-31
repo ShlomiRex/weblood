@@ -131,7 +131,7 @@ async function benchPair(blood, three, glSync) {
  *  three...) in one tight loop and take the median of each side's per-frame
  *  times — machine drift (thermal/load) hits adjacent frames equally. */
 async function benchPaired(blood, three, glSync) {
-  const WARM = 400, B = 50, R = 40;
+  const WARM = 400, B = 200, R = 20;
   const drain = (side) => { if (glSync) { try { glSync(side); } catch (e) { /* context gone */ } } };
   for (let i = 0; i < WARM; i++) { blood(); three(); }
   drain('blood'); drain('three'); await settle();
@@ -697,6 +697,81 @@ async function setupShapes() {
   };
 }
 
+// ═══ 5k. heavy TorusKnot (vertex-throughput stress) ═════════════════════════
+let knotData = null;
+async function setupKnot() {
+  if (!knotData) {
+    const cam = new THREE.PerspectiveCamera(45, W / H, 1, 2000);
+    cam.position.set(0, 0, 60);
+    const t = makeThree(cam);
+    t.scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const pl = new THREE.PointLight(0xffffff, 3, 0, 0); cam.add(pl); t.scene.add(cam);
+    const geo = new THREE.TorusKnotGeometry(10, 3, 400, 128);
+    t.scene.add(new THREE.Mesh(geo, new THREE.MeshPhongMaterial({ color: 0x44aa88 })));
+    knotData = { t, geo };
+  }
+  await newEngine();
+  const d = knotData;
+  const g = encodeGltfMany([{ position: d.geo.attributes.position.array, normal: d.geo.attributes.normal ? d.geo.attributes.normal.array : null, uv: d.geo.attributes.uv ? d.geo.attributes.uv.array : null, index: d.geo.index ? d.geo.index.array : null }]);
+  const firstId = await bloodLoadGeometry(g);
+  engine.spawn(firstId, 0, 0, 0, 1);
+  engine.setCamera([0, 0, 60], [0, 0, 0], [0, 1, 0], 45 * Math.PI / 180, 1, 2000);
+  const t3 = d.t;
+  return {
+    threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
+    bloodFrame: () => { engine.render(); },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+  };
+}
+
+// ═══ 5l. camera orbit over 16 meshes (camera-driven per-frame path) ═════════
+let orbitData = null;
+async function setupOrbit() {
+  if (!orbitData) {
+    const cam = new THREE.PerspectiveCamera(45, W / H, 1, 2000);
+    const t = makeThree(cam);
+    t.scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const pl = new THREE.PointLight(0xffffff, 3, 0, 0); cam.add(pl); t.scene.add(cam);
+    const material = new THREE.MeshPhongMaterial({ color: 0x6688cc });
+    const geoms = [];
+    for (let i = 0; i < 16; i++) {
+      const g = new THREE.SphereGeometry(12 + (i % 4) * 4, 10, 8);
+      g.translate((i % 4 - 1.5) * 60, (Math.floor(i / 4) - 1.5) * 60, 0);
+      geoms.push(g);
+      t.scene.add(new THREE.Mesh(g, material));
+    }
+    orbitData = { t, geoms };
+  }
+  await newEngine();
+  const d = orbitData;
+  const g = encodeGltfMany(d.geoms.map(geo => ({ position: geo.attributes.position.array, normal: geo.attributes.normal ? geo.attributes.normal.array : null, uv: geo.attributes.uv ? geo.attributes.uv.array : null, index: geo.index ? geo.index.array : null })));
+  const firstId = await bloodLoadGeometry(g);
+  for (let i = 0; i < d.geoms.length; i++) engine.spawn(firstId + i, 0, 0, 0, 1);
+  const t3 = d.t;
+  let time = 0;
+  const camAt = () => { const a = time * 0.05; return [Math.cos(a) * 200, 60, Math.sin(a) * 200]; };
+  function threeFrame() {
+    time += 1 / 60;
+    const p = camAt();
+    t3.camera.position.set(p[0], p[1], p[2]);
+    t3.camera.lookAt(0, 0, 0);
+    t3.renderer.render(t3.scene, t3.camera);
+  }
+  function bloodFrame() {
+    time += 1 / 60;
+    const p = camAt();
+    engine.setCamera(p, [0, 0, 0], [0, 1, 0], 45 * Math.PI / 180, 1, 2000);
+    engine.render();
+  }
+  bloodFrame();
+  return {
+    threeFrame, bloodFrame,
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+  };
+}
+
 // ═══ 5h. webgl_geometry_tube (official: webgl_geometry_spline_editor family) ═
 // Static CatmullRom tube (TubeGeometry 200 x 8) rendered by both sides.
 let tubeData = null;
@@ -1127,6 +1202,8 @@ const scenarios = [
   { id: 'geometry_tube',               group: 'geoms',    label: 'webgl_geometry_tube — static CatmullRom TubeGeometry (200 x 8)', setup: () => setupTube() },
   { id: 'instancing_textured_512',     group: 'instperf', label: 'instancing + texture — 512 textured unit boxes (static)', setup: () => setupInstTex() },
   { id: 'multi_mesh_32',               group: 'geoms',    label: 'multi-draw — 32 separate meshes (distinct geometries, static)', setup: () => setupMany() },
+  { id: 'heavy_torus_knot',            group: 'geoms',    label: 'heavy geometry — TorusKnotGeometry 400 x 128 (102 400 tris)', setup: () => setupKnot() },
+  { id: 'camera_orbit_16',             group: 'geoms',    label: 'camera orbit — 16 meshes, moving camera every frame', setup: () => setupOrbit() },
   { id: 'animation_skinning_blending', group: 'anim',     label: 'webgl_animation_skinning_blending — Xbot.glb, 2-clip crossfade (H_ANIM_W 0.5)', setup: () => setupXbot() },
   { id: 'geometry_extrude_shapes',     group: 'extrude',  label: 'webgl_geometry_extrude_shapes — 3 extruded shapes (render only)', setup: () => setupExtrude() },
 ];
