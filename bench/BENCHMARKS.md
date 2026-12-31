@@ -427,3 +427,13 @@ Raw: bench/results/2026-12-31-t2-probes-{blood,three}.json · same host/browser/
 | texture upload 512x512 RGBA (1 MiB), 40 uploads: med / p95 / mean ms | 0.3 / 0.4 / 0.28 | 0.2 / 1.1 / 0.88 | comparable median; weblood higher tail (upload only vs upload+render — not perfectly matched) |
 | pick 1000 boxes, 50 rays: med / p95 / mean ms | 0.1 / 0.2 / 0.14 | 0.1 / 0.8 / 0.32 | tie median; three lower tail |
 | 4096 rotating meshes: CPU med / p95, calls | 1.7 / 2.7 ms, 1543 calls | 0.2 / 0.3 ms, 3 calls | weblood ~8.5x less CPU, 514x fewer calls |
+
+
+## 25-scenario paired suite — health check 2026-12-31 (`bench/examples.html?proto=paired&rounds=3&blocks=20`, served from :8132, real three r160 + Weblood in one page)
+All 25 scenarios completed, 0 errors (`status: done`, `__exResults.length = 25`) in ~16 s. Quick protocol is below the
+resolution floor for many micro-scenes (0.005-0.03 ms), so individual ratios here are noise; gate (all >= 1.0) needs the
+official protocol (blocks=200 rounds=20; small scenes blocks=800 rounds=12). Sample ratios (bloodMs/threeMs):
+instancing_performance_1000 0.015/0.035 (2.3x), instancing_performance_4000 0.025/0.020 (0.8x), instancing_dynamic_1000
+0.315/0.520 (1.65x), instancing_dynamic_3375 0.965/1.565 (1.62x), loader_gltf_helmet 0.010/0.015 (1.5x), terrain 2.0x,
+shadow_directional_pcf 4.3x, post_bloom 1.8x, animation_mixer_crossfade 2.2x, animation_skinning_blending 2.6x.
+NOTE: run bench/examples.html from :8132 (the :8131 SW shim would replace `three` with the compat shim and break the three side).

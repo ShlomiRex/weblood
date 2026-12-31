@@ -240,3 +240,8 @@ stress tests (perf canaries). Live: https://threejs.org/examples/ · https://git
 | (h) soak/leak | DONE — engine dispose loop flat; arenas grow-only (documented); three churn +0.8 MB/40 |
 | T2 (official canaries, Sponza, points, BatchedMesh, pick-10k, transparent, skinning, upload) | PARTIAL — texture upload 512², pick-1000, drawcalls-4096 measured; Sponza, points 1-2M, BatchedMesh, transparent sort, skinning crowd, pick-10k still OPEN |
 | T3 (external OSS suites: webgl-engine-bench, endel K1-K9, mvaligursky boxes) | OPEN |
+
+
+### Suite health check (2026-12-31)
+bench/examples.html?proto=paired&rounds=3&blocks=20 from :8132: all 25 scenarios done, 0 errors (~16 s). Run the paired suite from :8132
+(not :8131 — the SW there would swap `three` for the compat shim). Official gate still uses blocks=200 rounds=20 (small scenes 800/12).
