@@ -71,6 +71,38 @@ export class Vector2 {
   copy(v) { this.x = v.x; this.y = v.y; return this; }
   clone() { return new Vector2(this.x, this.y); }
 }
+export class Quaternion {
+  constructor(x = 0, y = 0, z = 0, w = 1) { this.x = x; this.y = y; this.z = z; this.w = w; this.isQuaternion = true; }
+  set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; }
+  copy(q) { this.x = q.x; this.y = q.y; this.z = q.z; this.w = q.w; return this; }
+  clone() { return new Quaternion(this.x, this.y, this.z, this.w); }
+  identity() { this.x = this.y = this.z = 0; this.w = 1; return this; }
+  setFromAxisAngle(axis, angle) { const h = angle / 2, s = Math.sin(h); this.x = axis.x * s; this.y = axis.y * s; this.z = axis.z * s; this.w = Math.cos(h); return this; }
+  setFromEuler(e) { const q = eulerToQuat(e.x, e.y, e.z); return this.set(q[0], q[1], q[2], q[3]); }
+  setFromRotationMatrix(m) {
+    const e = m, m11 = e[0], m12 = e[4], m13 = e[8], m21 = e[1], m22 = e[5], m23 = e[9], m31 = e[2], m32 = e[6], m33 = e[10], tr = m11 + m22 + m33;
+    if (tr > 0) { const s = 0.5 / Math.sqrt(tr + 1.0); this.w = 0.25 / s; this.x = (m32 - m23) * s; this.y = (m13 - m31) * s; this.z = (m21 - m12) * s; }
+    else if (m11 > m22 && m11 > m33) { const s = 2.0 * Math.sqrt(1.0 + m11 - m22 - m33); this.w = (m32 - m23) / s; this.x = 0.25 * s; this.y = (m12 + m21) / s; this.z = (m13 + m31) / s; }
+    else if (m22 > m33) { const s = 2.0 * Math.sqrt(1.0 + m22 - m11 - m33); this.w = (m13 - m31) / s; this.x = (m12 + m21) / s; this.y = 0.25 * s; this.z = (m23 + m32) / s; }
+    else { const s = 2.0 * Math.sqrt(1.0 + m33 - m11 - m22); this.w = (m21 - m12) / s; this.x = (m13 + m31) / s; this.y = (m23 + m32) / s; this.z = 0.25 * s; }
+    return this;
+  }
+  multiply(q) { return this.multiplyQuaternions(this, q); }
+  premultiply(q) { return this.multiplyQuaternions(q, this); }
+  multiplyQuaternions(a, b) { const r = quatMul(a, b); this.x = r.x; this.y = r.y; this.z = r.z; this.w = r.w; return this; }
+  normalize() { const l = Math.hypot(this.x, this.y, this.z, this.w) || 1; this.x /= l; this.y /= l; this.z /= l; this.w /= l; return this; }
+  conjugate() { this.x = -this.x; this.y = -this.y; this.z = -this.z; return this; }
+  invert() { this.conjugate(); const l2 = this.x*this.x + this.y*this.y + this.z*this.z + this.w*this.w || 1; return this.set(this.x/l2, this.y/l2, this.z/l2, this.w/l2); }
+  slerp(qb, t) {
+    const a = this, b = qb; let cos = a.x*b.x + a.y*b.y + a.z*b.z + a.w*b.w;
+    if (cos < 0) { cos = -cos; b = { x: -qb.x, y: -qb.y, z: -qb.z, w: -qb.w }; } else b = qb;
+    if (cos > 0.9995) { this.x += (b.x - a.x) * t; this.y += (b.y - a.y) * t; this.z += (b.z - a.z) * t; this.w += (b.w - a.w) * t; return this.normalize(); }
+    const th = Math.acos(cos), s = Math.sin(th), w1 = Math.sin((1 - t) * th) / s, w2 = Math.sin(t * th) / s;
+    this.x = a.x*w1 + b.x*w2; this.y = a.y*w1 + b.y*w2; this.z = a.z*w1 + b.z*w2; this.w = a.w*w1 + b.w*w2; return this;
+  }
+  angleTo(q) { const d = Math.abs(this.x*q.x + this.y*q.y + this.z*q.z + this.w*q.w); return 2 * Math.acos(Math.min(1, d)); }
+  rotateTowards(q, t) { return this.slerp(q, t); }
+}
 export class Vector4 {
   constructor(x = 0, y = 0, z = 0, w = 1) { this.x = x; this.y = y; this.z = z; this.w = w; this.isVector4 = true; }
   set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; }
@@ -568,6 +600,20 @@ export class ShaderMaterial extends Material {
   constructor(o = {}) { super(o); this.type = 'ShaderMaterial'; this.uniforms = o.uniforms || {}; this.vertexShader = o.vertexShader || ''; this.fragmentShader = o.fragmentShader || ''; this.defines = o.defines || {}; }
 }
 
+export class InstancedMesh extends Mesh {
+  constructor(geometry, material, count = 1) {
+    super(geometry, material); this.type = 'InstancedMesh'; this.isInstancedMesh = true; this.count = count; this.instanceMatrix = { array: new Float32Array(count * 16), count, itemSize: 16 };
+    this.instanceColor = null; this.boundingBox = null; this.boundingSphere = null;
+    for (let i = 0; i < count; i++) { const o = i * 16; this.instanceMatrix.array[o] = 1; this.instanceMatrix.array[o + 5] = 1; this.instanceMatrix.array[o + 10] = 1; this.instanceMatrix.array[o + 15] = 1; }
+  }
+  setMatrixAt(i, m) { const o = i * 16, a = this.instanceMatrix.array, e = m.elements || m; for (let k = 0; k < 16; k++) a[o + k] = e[k]; return this; }
+  getMatrixAt(i, m) { const o = i * 16, a = this.instanceMatrix.array, e = m.elements || m; for (let k = 0; k < 16; k++) e[k] = a[o + k]; return this; }
+  setColorAt(i, c) { if (!this.instanceColor) this.instanceColor = { array: new Float32Array(this.count * 3), count: this.count, itemSize: 3 }; const o = i * 3; this.instanceColor.array[o] = c.r; this.instanceColor.array[o + 1] = c.g; this.instanceColor.array[o + 2] = c.b; return this; }
+  getColorAt(i, c) { const o = i * 3, a = this.instanceColor ? this.instanceColor.array : []; return c.setRGB(a[o] || 1, a[o + 1] || 1, a[o + 2] || 1); }
+  computeBoundingSphere() { const s = new Vector3(); const first = new Vector3(this.instanceMatrix.array[12], this.instanceMatrix.array[13], this.instanceMatrix.array[14]); let r = 0; for (let i = 0; i < this.count; i++) { const o = i * 16; s.set(this.instanceMatrix.array[o + 12], this.instanceMatrix.array[o + 13], this.instanceMatrix.array[o + 14]); r = Math.max(r, s.distanceTo(first)); } if (!this.boundingSphere) this.boundingSphere = { center: first.clone(), radius: r + 1 }; return this; }
+  computeBoundingBox() { this.computeBoundingSphere(); return this; }
+  setInstanceMatrixAt() {}
+}
 export class Mesh extends Object3D {
   constructor(geometry, material) { super(); this.type = 'Mesh'; this.isMesh = true; this.geometry = geometry || new BufferGeometry(); this.material = material || new MeshBasicMaterial(); }
 }
