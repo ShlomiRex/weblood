@@ -111,6 +111,16 @@ glTF baseColor/emissive auto-tag, gated output encode); material unit slots flip
 examples/18-textures; tests assets in examples/06-geometries (hdr/dds/ktx2/cube/uvquad). GL golden
 0xd6939835f4fba2af held throughout; WGPU/Metal parity debt rows added to GAPS §12.
 
+**G3 (Geometry builders) — COMPLETE.** All GAPS §5 rows ✅ GL or explicitly waived (Text/Parametric/
+Convex/bevels/holes, InstancedMesh dynamic count, kernel LOD, u32 glTF indices, morph targets → G9).
+Shipped: `host/web/wl_geo.js` runtime builders (box, plane, sphere, cylinder, cone, torus, capsule,
+circle, ring, torusKnot, tube, lathe, polyhedron tetra/octa/icosa/dodeca, extrude + Shape/Path 2D,
+curves Line/Quadratic/Cubic/Ellipse/CatmullRom/Spline, edges) + utils (computeVertexNormals, merge,
+toNonIndexed, computeTangents); `WeBlood.addGeometry(geo, opts)` writes into the kernel geo arena
+(auto-growing via _growGeo, MAX_MESH 16, MAX_MAT 8) and rebuilds GL tables; initGL now preserves
+camera/ambient/env/tone state across rebuilds; demo examples/19-geometry (13 meshes + wire edges);
+GL golden 0xd6939835f4fba2af held throughout; §12 parity debt rows updated.
+
 Pins: `blood test` 55/55 · checksum `334276854849676808` · webgl2 golden
 `0xd6939835f4fba2af` · webgpu = metal golden `0x92cd3d0bb5ac71bd` (native
 `--golden-only` match=YES) · gate script `./scripts/check-pins.sh`.

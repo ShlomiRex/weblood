@@ -129,6 +129,7 @@ export class Weblood {
    *  Returns the mesh id; spawn it with w.spawn(meshId, ...). */
   addGeometry(g, opts = {}) {
     const geo = this.geo;
+    geo[2] = geo[2] | 0;
     const MAX_MESH = 16, MAX_MAT = (ABI.G_DATA - ABI.G_MAT_TBL) / ABI.MAT_HDR;
     const meshIx = geo[ABI.G_MESH_COUNT] | 0;
     if (meshIx >= MAX_MESH) throw new Error('addGeometry: mesh table full (MAX_MESH ' + MAX_MESH + ')');
@@ -139,40 +140,43 @@ export class Weblood {
     let uvs = g.uvs ? (g.uvs instanceof Float32Array ? g.uvs : new Float32Array(g.uvs)) : new Float32Array(vcount * 2);
     const icount = idx ? idx.length : vcount;
     const stride = ABI.VERT_STRIDE;
-    const cursor = geo[2] | 0;
+    let need = (geo[2] | 0) + vcount * stride + Math.ceil(icount / 2) + 64;
+    while (need > this.geoCap && this.geoCap < ABI.MAX_GEO_FLOATS) this._growGeo(Math.min(this.geoCap * 2, ABI.MAX_GEO_FLOATS));
+    if (need > this.geoCap) throw new Error('addGeometry: geo arena full (max ' + ABI.MAX_GEO_FLOATS + ' f32)');
+    const ageo = this.geo;
+    const cursor = ageo[2] | 0;
     const voff = cursor, ioff = voff + vcount * stride, words = Math.ceil(icount / 2), end = ioff + words;
-    if (end > geo.length - 64) throw new Error('addGeometry: geo arena full');
     for (let i = 0; i < vcount; i++) {
       const o = voff + i * stride;
-      geo[o] = pos[i * 3]; geo[o + 1] = pos[i * 3 + 1]; geo[o + 2] = pos[i * 3 + 2];
-      geo[o + 3] = nrm[i * 3]; geo[o + 4] = nrm[i * 3 + 1]; geo[o + 5] = nrm[i * 3 + 2];
-      geo[o + 6] = uvs[i * 2]; geo[o + 7] = uvs[i * 2 + 1];
+      ageo[o] = pos[i * 3]; ageo[o + 1] = pos[i * 3 + 1]; ageo[o + 2] = pos[i * 3 + 2];
+      ageo[o + 3] = nrm[i * 3]; ageo[o + 4] = nrm[i * 3 + 1]; ageo[o + 5] = nrm[i * 3 + 2];
+      ageo[o + 6] = uvs[i * 2]; ageo[o + 7] = uvs[i * 2 + 1];
     }
     const idx16 = new Uint16Array(this.e.memory.buffer, this.gp + ioff * 4, words * 2);
     if (idx) for (let k = 0; k < icount; k++) idx16[k] = idx[k];
     else for (let k = 0; k < icount; k++) idx16[k] = k;
     if (icount & 1) idx16[icount] = 0;
-    geo[2] = end;
+    ageo[2] = end;
     let matIx = (typeof opts.material === 'number') ? opts.material : -1;
     if (matIx < 0) {
-      matIx = geo[ABI.G_MAT_COUNT] | 0;
+      matIx = ageo[ABI.G_MAT_COUNT] | 0;
       if (matIx >= MAX_MAT) throw new Error('addGeometry: material table full (MAX_MAT ' + MAX_MAT + ')');
       const mo = ABI.G_MAT_TBL + matIx * ABI.MAT_HDR;
       const col = opts.color || [0.8, 0.8, 0.8];
-      geo[mo + ABI.MAT_R] = col[0]; geo[mo + ABI.MAT_G] = col[1]; geo[mo + ABI.MAT_B] = col[2];
-      geo[mo + ABI.MAT_SPEC_POW] = opts.specPow || 24;
-      geo[mo + ABI.MAT_SPEC_INT] = opts.specInt !== undefined ? opts.specInt : 0.2;
-      geo[mo + ABI.MAT_TEX] = opts.texSlot || 0;
-      geo[ABI.G_MAT_COUNT] = matIx + 1;
+      ageo[mo + ABI.MAT_R] = col[0]; ageo[mo + ABI.MAT_G] = col[1]; ageo[mo + ABI.MAT_B] = col[2];
+      ageo[mo + ABI.MAT_SPEC_POW] = opts.specPow || 24;
+      ageo[mo + ABI.MAT_SPEC_INT] = opts.specInt !== undefined ? opts.specInt : 0.2;
+      ageo[mo + ABI.MAT_TEX] = opts.texSlot || 0;
+      ageo[ABI.G_MAT_COUNT] = matIx + 1;
     }
     let r2 = 0;
     for (let i = 0; i < vcount; i++) { const d = pos[i * 3] * pos[i * 3] + pos[i * 3 + 1] * pos[i * 3 + 1] + pos[i * 3 + 2] * pos[i * 3 + 2]; if (d > r2) r2 = d; }
     const ho = ABI.G_MESH_TBL + meshIx * ABI.MESH_HDR;
-    geo[ho + ABI.MESH_VOFF] = voff; geo[ho + ABI.MESH_VCOUNT] = vcount;
-    geo[ho + ABI.MESH_IOFF] = ioff; geo[ho + ABI.MESH_ICOUNT] = icount;
-    geo[ho + ABI.MESH_MAT] = matIx; geo[ho + ABI.MESH_RADIUS] = Math.sqrt(r2);
-    geo[ho + ABI.MESH_SKIN] = 0; geo[ho + ABI.MESH_SKIN_OFF] = 0;
-    geo[ABI.G_MESH_COUNT] = meshIx + 1;
+    ageo[ho + ABI.MESH_VOFF] = voff; ageo[ho + ABI.MESH_VCOUNT] = vcount;
+    ageo[ho + ABI.MESH_IOFF] = ioff; ageo[ho + ABI.MESH_ICOUNT] = icount;
+    ageo[ho + ABI.MESH_MAT] = matIx; ageo[ho + ABI.MESH_RADIUS] = Math.sqrt(r2);
+    ageo[ho + ABI.MESH_SKIN] = 0; ageo[ho + ABI.MESH_SKIN_OFF] = 0;
+    ageo[ABI.G_MESH_COUNT] = meshIx + 1;
     this.initGL(this.canvas);
     this._invalidateDlist();
     this.setMaterial(matIx, Object.assign({ kind: opts.kind || 'phong' }, opts.mat || {}));

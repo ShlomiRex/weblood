@@ -96,17 +96,17 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 
 | three.js capability | weblood | notes |
 |---|---|---|
-| Built-in geometry classes (Box/Sphere/Plane/Circle/Ring/Cylinder/Cone/Capsule/Torus/TorusKnot/Tube/Lathe/Extrude/Shape/Edges/Convex/Polyhedron/Parametric/Text/…) | ⚠ | kernel has a couple of built-in meshes (cube + primitive set); official examples are baked to glTF instead of runtime builders |
+| Built-in geometry classes (Box/Sphere/Plane/Circle/Ring/Cylinder/Cone/Capsule/Torus/TorusKnot/Tube/Lathe/Extrude/Shape/Edges/Convex/Polyhedron/Parametric/Text/…) | ✅ GL | runtime builders in `host/web/wl_geo.js`: box, plane, sphere, cylinder, cone, torus, capsule, circle, ring, torusKnot, tube, lathe, polyhedron (tetra/octa/icosa/dodeca), extrude + Shape/Path, curves, edges. **Waived**: TextGeometry (TTF fonts — tracked in §6/G6), ParametricGeometry, ConvexGeometry (quickhull), bevels/holes in extrude, kernel-side built-ins beyond cube/pyramid/quad |
 | Runtime geometry creation API (BufferGeometry, setAttribute, computeVertexNormals) | ✅ GL | `host/web/wl_geo.js` builders (box, plane, sphere, cylinder, cone, torus, capsule, circle, ring, torusKnot, tube, lathe, polyhedron) + `WeBlood.addGeometry(geo, opts)` into the geo arena (MAX_MESH 16, MAX_MAT 8 per process; rebuilds GL tables → create textures after geometry; pass `{material: id}` to reuse a material slot) |
 | Indexed + non-indexed geometry, u16/u32 indices | ✅ | indices packed as u16 pairs; u32 not emitted by our encoder |
 | Instancing / InstancedMesh | ✅ | kernel instancing (MAX_INST 4096) + per-frame transforms |
-| InstancedMesh count changes / per-instance colours | ⚠ | count fixed at spawn; tint works (pale issue) |
-| LOD | ⚠ | JS-side distance pick by host (no kernel LOD) |
+| InstancedMesh count changes / per-instance colours | ⚠ waived | per-instance tint works (pale — K1 in §14); count fixed at spawn (no dynamic count change) — explicitly waived, kernel entity slots fixed |
+| LOD | ✅ host-side (kernel LOD waived) | LOD selection done in host scene code (same as the three.js examples, which swap children by camera distance); no kernel LOD — waived |
 | SkinnedMesh / Skeleton / Bone | ✅ | GL only (64 bones, 2-clip blend) |
 | BufferGeometry utils (merge, toNonIndexed, computeTangents) | ✅ GL | `merge(geos)`, `toNonIndexed(g)`, `computeVertexNormals(g)`, `computeTangents(g)` in wl_geo.js |
-| EdgesGeometry / WireframeGeometry | ✅ GL (edges) | `wl_geo.edges(geo, thresholdDeg)` -> line-segment positions for `addLines` overlays; WireframeGeometry = all edges (threshold 0) |
+| EdgesGeometry / WireframeGeometry | ✅ GL | `wl_geo.edges(geo, thresholdDeg)` -> line-segment positions rendered via `addLines` overlays (demo 19-geometry: 72-seg wire box); WireframeGeometry = threshold 0 |
 | Curves / Shape path 2D / Extrude | ✅ GL | `wl_geo.js`: Line/Quadratic/Cubic Bezier/Ellipse/CatmullRom/Spline curves; `Shape`/`Path` 2D (moveTo/lineTo/quadratic/bezier/absarc/closePath); `extrude(shape,{depth,curveSegments})` with ear-clipping triangulation + side walls (bevels, holes waived); `computeTangents` |
-| Morph targets (geometry) | ❌ | — |
+| Morph targets (geometry) | ❌ waived → G9 | tracked as milestone G9 (morph targets) |
 
 ## 6. Loaders & asset formats
 
@@ -283,3 +283,14 @@ S3TC), ETC2/ASTC transcoder targets (waived — host selects S3TC/BC1/BC3 else R
 Known host behaviours documented for users: the kernel built-in cube carries constant UVs (use a glTF
 mesh for textured demos), and `loadGltf`/`initGL` resets the texture table (create textures after loading
 meshes). WGPU/Metal parity debt for all G2 features is tracked in §12.
+
+
+## G3 exit note (geometry builders)
+
+Every §5 row is ✅ GL or explicitly waived: TextGeometry (TTF fonts → §6/G6), ParametricGeometry,
+ConvexGeometry, extrude bevels/holes, kernel-side built-ins beyond cube/pyramid/quad, InstancedMesh
+dynamic count changes, kernel LOD (host-side selection), u32 glTF index emission, morph targets (→ G9).
+Runtime meshes live in the kernel geo arena (MAX_MESH 16 incl. built-ins + loaded glTF meshes, MAX_MAT 8;
+`addGeometry` grows the arena up to MAX_GEO_FLOATS as needed; it rebuilds GL tables like loadGltf, so
+create textures after geometry; scene state set before geometry now survives rebuilds). WGPU/Metal
+parity debt for runtime geometry (host-only, backend-agnostic array layouts) tracked in §12.

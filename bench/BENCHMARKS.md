@@ -94,3 +94,15 @@ Headless probe evidence: sampler params REPEAT/NEAREST/aniso 4 (max 16); uv tran
 HDR (0.5,0.25,0) -> avg [126,63,0]; DDS red -> avg [251,0,0]; KTX2 etc1s -> [217,0,0], uastc -> [0,218,0];
 colour mgmt grey 128 -> linear 126 / sRGB decode 54 / +encode 126; cube env 0 -> [255,220,255] -> 0;
 golden 0xd6939835f4fba2af held throughout.
+
+
+## G3 geometry builders showcase (examples/19-geometry)
+
+Not a three.js suite scenario (suite stays 20/20) — a demo rendering 13 runtime-built meshes
+(wl_geo.js builders registered in the kernel geo arena via addGeometry) plus a wireframe edges
+overlay. Probe evidence: box 54v/144i, sphere 273v/1320i, cylinder 86v/240i, cone 85v/300i,
+torus 429v/2304i, capsule 210v/1092i, torusKnot 441v/2304i, tube 297v/1536i, lathe 105v/480i,
+tetra 12v/4 tris, octa 24v/8 tris, icosa 60v/20 tris, dodeca 72v/60 tris, extrude star 60v/36 tris,
+blob 108v/68 tris (cap area == shoelace), all normals unit length, tangents finite w=±1, edges
+72 segs for 3x3x3 box. Demo probe: frames advancing, meshes 13, meshCount 16 (3 builtin + 13),
+arena cursor 25324 f32. Golden 0xd6939835f4fba2af held throughout.
