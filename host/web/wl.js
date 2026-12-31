@@ -7,6 +7,7 @@
 //
 // The numbers below mirror kernel/scene/caps.blood — keep all three in sync
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
+import { computeVertexNormals } from './wl_geo.js';
 export const ABI = {
   VERSION: 15,
   STATE_FLOATS: 149280, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 16912,
@@ -121,6 +122,65 @@ export class Weblood {
   }
   /** Force the next render to re-emit + re-establish GL state. */
   _invalidateDlist() { if (this.state) this.state[ABI.H_DLIST_GEN] = -1; this._lastMat = -1; }
+
+  /** G3: register a runtime geometry ({positions, normals?, uvs?, indices?}) in the kernel geo arena.
+   *  Writes verts (pos3+nrm3+uv2 = 8 f32) + packed u16 indices + mesh header + material slot,
+   *  then rebuilds the GL tables (like loadGltf: call this before creating textures).
+   *  Returns the mesh id; spawn it with w.spawn(meshId, ...). */
+  addGeometry(g, opts = {}) {
+    const geo = this.geo;
+    const MAX_MESH = 16, MAX_MAT = (ABI.G_DATA - ABI.G_MAT_TBL) / ABI.MAT_HDR;
+    const meshIx = geo[ABI.G_MESH_COUNT] | 0;
+    if (meshIx >= MAX_MESH) throw new Error('addGeometry: mesh table full (MAX_MESH ' + MAX_MESH + ')');
+    let pos = g.positions instanceof Float32Array ? g.positions : new Float32Array(g.positions);
+    const vcount = pos.length / 3;
+    let idx = g.indices ? (g.indices instanceof Uint32Array ? g.indices : Uint32Array.from(g.indices)) : null;
+    let nrm = g.normals ? (g.normals instanceof Float32Array ? g.normals : new Float32Array(g.normals)) : computeVertexNormals({ positions: pos, indices: idx }).normals;
+    let uvs = g.uvs ? (g.uvs instanceof Float32Array ? g.uvs : new Float32Array(g.uvs)) : new Float32Array(vcount * 2);
+    const icount = idx ? idx.length : vcount;
+    const stride = ABI.VERT_STRIDE;
+    const cursor = geo[2] | 0;
+    const voff = cursor, ioff = voff + vcount * stride, words = Math.ceil(icount / 2), end = ioff + words;
+    if (end > geo.length - 64) throw new Error('addGeometry: geo arena full');
+    for (let i = 0; i < vcount; i++) {
+      const o = voff + i * stride;
+      geo[o] = pos[i * 3]; geo[o + 1] = pos[i * 3 + 1]; geo[o + 2] = pos[i * 3 + 2];
+      geo[o + 3] = nrm[i * 3]; geo[o + 4] = nrm[i * 3 + 1]; geo[o + 5] = nrm[i * 3 + 2];
+      geo[o + 6] = uvs[i * 2]; geo[o + 7] = uvs[i * 2 + 1];
+    }
+    const idx16 = new Uint16Array(this.e.memory.buffer, this.gp + ioff * 4, words * 2);
+    if (idx) for (let k = 0; k < icount; k++) idx16[k] = idx[k];
+    else for (let k = 0; k < icount; k++) idx16[k] = k;
+    if (icount & 1) idx16[icount] = 0;
+    geo[2] = end;
+    let matIx = (typeof opts.material === 'number') ? opts.material : -1;
+    if (matIx < 0) {
+      matIx = geo[ABI.G_MAT_COUNT] | 0;
+      if (matIx >= MAX_MAT) throw new Error('addGeometry: material table full (MAX_MAT ' + MAX_MAT + ')');
+      const mo = ABI.G_MAT_TBL + matIx * ABI.MAT_HDR;
+      const col = opts.color || [0.8, 0.8, 0.8];
+      geo[mo + ABI.MAT_R] = col[0]; geo[mo + ABI.MAT_G] = col[1]; geo[mo + ABI.MAT_B] = col[2];
+      geo[mo + ABI.MAT_SPEC_POW] = opts.specPow || 24;
+      geo[mo + ABI.MAT_SPEC_INT] = opts.specInt !== undefined ? opts.specInt : 0.2;
+      geo[mo + ABI.MAT_TEX] = opts.texSlot || 0;
+      geo[ABI.G_MAT_COUNT] = matIx + 1;
+    }
+    let r2 = 0;
+    for (let i = 0; i < vcount; i++) { const d = pos[i * 3] * pos[i * 3] + pos[i * 3 + 1] * pos[i * 3 + 1] + pos[i * 3 + 2] * pos[i * 3 + 2]; if (d > r2) r2 = d; }
+    const ho = ABI.G_MESH_TBL + meshIx * ABI.MESH_HDR;
+    geo[ho + ABI.MESH_VOFF] = voff; geo[ho + ABI.MESH_VCOUNT] = vcount;
+    geo[ho + ABI.MESH_IOFF] = ioff; geo[ho + ABI.MESH_ICOUNT] = icount;
+    geo[ho + ABI.MESH_MAT] = matIx; geo[ho + ABI.MESH_RADIUS] = Math.sqrt(r2);
+    geo[ho + ABI.MESH_SKIN] = 0; geo[ho + ABI.MESH_SKIN_OFF] = 0;
+    geo[ABI.G_MESH_COUNT] = meshIx + 1;
+    this.initGL(this.canvas);
+    this._invalidateDlist();
+    this.setMaterial(matIx, Object.assign({ kind: opts.kind || 'phong' }, opts.mat || {}));
+    this._lastMat = -1; this._invalidateDlist();
+    this.geoArenaUse = end;
+    this.meshCount = meshIx + 1;
+    return meshIx;
+  }
 
   /** Loads glTF 2.0 (json + external .bin) through the kernel loader into the
    *  geo registry, then rebuilds the GL mesh table. Returns total mesh count (0 = failed). */
