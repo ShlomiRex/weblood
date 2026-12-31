@@ -376,6 +376,17 @@ export class WebGLRenderer {
           fu[o2] = U ? U[vi * 2] : 0; fu[o2 + 1] = U ? U[vi * 2 + 1] : 0;
         }
       }
+      const cA = geo.attributes.color;
+      let fc = null;
+      if (cA && cA.array) {
+        const isz = cA.itemSize, ca = cA.array;
+        fc = new Float32Array(ic * isz);
+        for (let t = 0; t < ic; t++) {
+          const vi = g.indices[t];
+          for (let q = 0; q < isz; q++) fc[t * isz + q] = ca[vi * isz + q];
+        }
+        geo.attributes.color = { array: fc, itemSize: isz, count: ic, needsUpdate: false };
+      }
       g.positions = fp; g.normals = fn; g.uvs = fu; g.indices = null;
     }
     const opts = this._matOpts(mat);

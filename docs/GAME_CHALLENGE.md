@@ -371,3 +371,17 @@ time of writing; host still clamps sun colour).
   the standard-kind draw for terrain does not use matDB[5]'s edited uniforms (upload site mismatch or
   another material id used in the draw command). Next: trace which matIx the terrain draw command carries
   and which upload site feeds u_matA/u_matD.
+
+
+### Root cause: stale shim via SW cache + flat-shading colour expansion (2026-12-31)
+1. sw-three.js fetched the shim without cache control -> the service worker served a STALE shim from its
+   HTTP cache, so several probe-driven changes (vertex colours, light scaling) never reached the page.
+   Fixed: fetch(..., {cache:'no-store'}) + Network.clearBrowserCache. After that the terrain reports
+   hasCol:true, vcol:true (first time in the live page).
+2. flatShading expansion duplicated vertices (40,401 -> 240,000) without expanding the colour attribute,
+   so the rgba length check failed and colour/vcol were silently dropped. Fixed: expand colour array
+   alongside positions/normals/uvs.
+Open: at the menu camera the visible white shapes (distant ridge + centre blob + sparkles) don't change
+when material 5 is tinted red -> either those are not the terrain mesh (camera may be inside a hill) or
+the material upload path for the standard draw still mismatches. Next: check in gameplay view after
+Start; tint ALL standard materials one by one if needed.
