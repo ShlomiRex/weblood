@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: Phase 2 complete** — the engine runs a playable 3D tunnel-runner in the browser: 42 kernel tests green, native ↔ wasm checksum gate (`4968370717843453237`), 500 obstacles → 501 instances at ~0.2 ms CPU/frame, 16 KB zero-import wasm. Open `examples/02-tunnel-runner/` over any static server. Phase 3 (WebGL2 renderer v1: meshes, materials, lights) is next.
+**Status: Phase 3 complete (renderer v1)** — ABI v2: geo registry (cube/pyramid/quad + materials), mesh-grouped draw commands, staged lights (sun + player headlight), host VAOs/uniforms/DPR/context-loss, golden-image hash `0xa781995fd824a07c`, 47 tests, checksum `7362266153932223797`. Honest comparison: full-frame CPU at parity with a warmed three.js twin at N≥8000 (~1.2–1.5× ahead at N≤2000; sim 2.8× faster at 8000) — details in docs/PHASE3-FINDINGS.md. Phase 4 (glTF) is next.
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

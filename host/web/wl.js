@@ -1,25 +1,32 @@
-// weblood host shell — engine host.
+// weblood host shell — engine host (ABI v2).
 //
-// Loads the kernel wasm, owns the four ABI memory regions, renders the
-// draw-list with WebGL2 GPU instancing (projection happens on the GPU), and
-// feeds keyboard/pointer state into the input region. ~250 lines.
+// Loads the kernel wasm, owns the five ABI regions (state, input, view,
+// drawlist, geo), uploads the kernel-built geometry registry as VAOs, renders
+// the draw-list with WebGL2 GPU instancing per mesh command (projection and
+// lighting on the GPU), and feeds input into the input region.
 //
-// The numbers below mirror kernel/scene/caps.blood (ABI v1) — keep all three
-// in sync (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
+// The numbers below mirror kernel/scene/caps.blood — keep all three in sync
+// (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 export const ABI = {
-  STATE_FLOATS: 180256, INPUT_FLOATS: 16, VIEW_FLOATS: 32, DRAWLIST_FLOATS: 131600,
+  VERSION: 2,
+  STATE_FLOATS: 180256, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
   H_ALIVE: 5, H_FRAME: 6, H_ACC: 7, H_CAP: 8, H_SEED: 9, H_PREV_KEYS: 10,
   H_ACTIVE: 11, H_VISIBLE: 12, H_PLAYER_H: 13,
   // draw-list
-  D_CMD_COUNT: 0, D_INST_COUNT: 1, D_CMDS: 16, D_INST: 528, INST_STRIDE: 16,
-  // view (input part)
+  D_CMD_COUNT: 0, D_INST_COUNT: 1, D_CMDS: 16, CMD_STRIDE: 8, D_INST: 528, INST_STRIDE: 16,
+  // view (input part) + output blocks
   V_EYE: 0, V_TARGET: 3, V_UP: 6, V_FOV: 9, V_ASPECT: 10, V_NEAR: 11, V_FAR: 12,
-  V_TIME: 13, V_FRAME: 14, V_VP: 16,
+  V_TIME: 13, V_FRAME: 14, V_VP: 16, V_LIGHTS: 32, LIGHTS_FLOATS: 44,
   // input
-  I_KEYS: 0,
+  I_KEYS: 0, I_PTR_X: 1, I_PTR_Y: 2,
   KEY_LEFT: 1, KEY_RIGHT: 2, KEY_RESTART: 4, KEY_ESC: 8, KEY_UP: 16, KEY_DOWN: 32,
+  // geo registry
+  G_MESH_COUNT: 0, G_MAT_COUNT: 1, G_MESH_TBL: 8, MESH_HDR: 8,
+  G_MAT_TBL: 72, MAT_HDR: 8, G_DATA: 136,
+  MESH_VOFF: 0, MESH_VCOUNT: 1, MESH_IOFF: 2, MESH_ICOUNT: 3, MESH_MAT: 4,
+  MAT_R: 0, MAT_G: 1, MAT_B: 2, MAT_SPEC_POW: 3, MAT_SPEC_INT: 4,
 };
 
 export class Weblood {
@@ -35,19 +42,33 @@ export class Weblood {
     w.ip = w.e.blood_alloc(ABI.INPUT_FLOATS * 4, 16) >>> 0;
     w.vp = w.e.blood_alloc(ABI.VIEW_FLOATS * 4, 16) >>> 0;
     w.dp = w.e.blood_alloc(ABI.DRAWLIST_FLOATS * 4, 16) >>> 0;
-    if (!w.sp || !w.ip || !w.vp || !w.dp) throw new Error('blood_alloc failed');
-    const buf = w.e.memory.buffer;
-    w.state = new Float32Array(buf, w.sp, ABI.STATE_FLOATS);
-    w.input = new Float32Array(buf, w.ip, ABI.INPUT_FLOATS);
-    w.view = new Float32Array(buf, w.vp, ABI.VIEW_FLOATS);
-    w.dl = new Float32Array(buf, w.dp, ABI.DRAWLIST_FLOATS);
+    w.gp = w.e.blood_alloc(ABI.GEO_FLOATS * 4, 16) >>> 0;
+    if (!w.sp || !w.ip || !w.vp || !w.dp || !w.gp) throw new Error('blood_alloc failed');
+    w.refreshViews();
     w.input.fill(0);
     w.view.fill(0);
     w.keys = 0;
     w.setCamera([0, 1.0, -4.0], [0, 0.3, 10.0], [0, 1, 0], 1.0472, 0.3, 60.0);
-    w.initGL(canvas, opts);
+    w.meshCount = w.e.wl_geo_build(w.gp, ABI.GEO_FLOATS);
+    w.initGL(canvas);
+    w.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); w.contextLost = true; });
+    w.canvas.addEventListener('webglcontextrestored', () => {
+      w.contextLost = false;
+      w.refreshViews();     // memory may have moved; regions live in wasm linear memory
+      w.initGL(w.canvas);   // rebuild program, buffers, VAOs from the same geo region
+    });
     w.reset(opts.seed ?? 1);
     return w;
+  }
+
+  /** (Re)create typed-array views over the wasm memory regions. */
+  refreshViews() {
+    const buf = this.e.memory.buffer;
+    this.state = new Float32Array(buf, this.sp, ABI.STATE_FLOATS);
+    this.input = new Float32Array(buf, this.ip, ABI.INPUT_FLOATS);
+    this.view = new Float32Array(buf, this.vp, ABI.VIEW_FLOATS);
+    this.dl = new Float32Array(buf, this.dp, ABI.DRAWLIST_FLOATS);
+    this.geo = new Float32Array(buf, this.gp, ABI.GEO_FLOATS);
   }
 
   setCamera(eye, target, up, fov, near, far) {
@@ -59,9 +80,12 @@ export class Weblood {
     if (!v[ABI.V_ASPECT]) v[ABI.V_ASPECT] = 1.5;
   }
 
-  resize(wpx, hpx) {
-    this.gl.viewport(0, 0, wpx, hpx);
-    this.view[ABI.V_ASPECT] = wpx / hpx;
+  /** Resize the canvas backing store: cssW × cssH at devicePixelRatio dpr. */
+  resize(cssW, cssH, dpr = 1) {
+    this.canvas.width = Math.max(1, Math.round(cssW * dpr));
+    this.canvas.height = Math.max(1, Math.round(cssH * dpr));
+    this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    this.view[ABI.V_ASPECT] = this.canvas.width / this.canvas.height;
   }
 
   /** Fresh world (also reachable with the restart key bit). */
@@ -70,27 +94,87 @@ export class Weblood {
   /** Level-triggered key state; the kernel does edge detection itself. */
   setKey(bit, down) { if (down) this.keys |= bit; else this.keys &= ~bit; }
 
+  /** Click-to-lock pointer: mouse deltas land in the input region (ptr x/y). */
+  enablePointerLock() {
+    const c = this.canvas;
+    c.addEventListener('click', () => { if (document.pointerLockElement !== c) c.requestPointerLock(); });
+    addEventListener('mousemove', e => {
+      if (document.pointerLockElement === c) {
+        this.input[ABI.I_PTR_X] += e.movementX;
+        this.input[ABI.I_PTR_Y] += e.movementY;
+      }
+    });
+  }
+
   /** One host frame: writes the key mask, runs fixed 60 Hz sub-steps. */
   step(dtSeconds) {
     this.input[ABI.I_KEYS] = this.keys;
     return this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, dtSeconds);
   }
 
-  /** Cull + emit in the kernel, then upload + one instanced draw call. */
+  /** Cull + emit in the kernel, then upload + one instanced draw per mesh command. */
   render() {
+    if (this.contextLost) return 0;
     const n = this.e.wl_render(this.sp, ABI.STATE_FLOATS, this.vp, ABI.VIEW_FLOATS, this.dp, ABI.DRAWLIST_FLOATS);
     const gl = this.gl;
     gl.clearColor(0.043, 0.047, 0.063, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (n > 0) {
-      gl.uniformMatrix4fv(this.uVp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.dl.subarray(ABI.D_INST, ABI.D_INST + n * ABI.INST_STRIDE));
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n);
+    if (n <= 0) return 0;
+    gl.useProgram(this.prog);
+    gl.uniformMatrix4fv(this.uVp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
+    gl.uniform4fv(this.uLd, this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS));
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.dl.subarray(ABI.D_INST, ABI.D_INST + n * ABI.INST_STRIDE));
+    const cmds = this.dl[ABI.D_CMD_COUNT] | 0;
+    for (let c = 0; c < cmds; c++) {
+      const o = ABI.D_CMDS + c * ABI.CMD_STRIDE;
+      const meshIx = this.dl[o + 1] | 0;
+      const matIx = this.dl[o + 2] | 0;
+      const first = this.dl[o + 3] | 0;
+      const count = this.dl[o + 4] | 0;
+      const mesh = this.meshes[meshIx];
+      if (!mesh || count <= 0) continue;
+      gl.bindVertexArray(mesh.vao);
+      // instance attributes are VAO state; enable + point them at this command's slice
+      const base = first * 64;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 64, base + 0);  gl.vertexAttribDivisor(2, 1);
+      gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 64, base + 12); gl.vertexAttribDivisor(3, 1);
+      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 3, gl.FLOAT, false, 64, base + 28); gl.vertexAttribDivisor(4, 1);
+      gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 64, base + 40); gl.vertexAttribDivisor(5, 1);
+      const mat = this.materials[matIx] || this.materials[0];
+      gl.uniform4f(this.uMatA, mat.r, mat.g, mat.b, mat.specPow);
+      gl.uniform4f(this.uMatB, mat.specInt, 0, 0, 0);
+      gl.drawElementsInstanced(gl.TRIANGLES, mesh.idxCount, gl.UNSIGNED_SHORT, 0, count);
     }
+    gl.bindVertexArray(null);
     return n;
   }
 
-  initGL(canvas, opts = {}) {
+  /**
+   * Golden-image gate: deterministic world (seed 1, 60 fixed steps, 256x256),
+   * read back the framebuffer in-frame and FNV-1a the RGBA bytes.
+   * Must equal the pinned hash in bench/goldens.tsv.
+   */
+  golden(wpx = 256, hpx = 256) {
+    const saveW = this.canvas.width, saveH = this.canvas.height;
+    this.canvas.width = wpx; this.canvas.height = hpx;
+    this.gl.viewport(0, 0, wpx, hpx);
+    this.view[ABI.V_ASPECT] = wpx / hpx;
+    this.reset(1);
+    for (let i = 0; i < 60; i++) { this.step(0.0167); this.render(); }
+    const px = new Uint8Array(wpx * hpx * 4);
+    this.gl.readPixels(0, 0, wpx, hpx, this.gl.RGBA, this.gl.UNSIGNED_BYTE, px);
+    let h = 0xcbf29ce484222325n;
+    const P = 0x100000001b3n, M = (1n << 64n) - 1n;
+    for (let i = 0; i < px.length; i++) h = ((h ^ BigInt(px[i])) * P) & M;
+    this.canvas.width = saveW; this.canvas.height = saveH;
+    this.gl.viewport(0, 0, saveW, saveH);
+    this.view[ABI.V_ASPECT] = saveW / saveH;
+    return '0x' + h.toString(16);
+  }
+
+  initGL(canvas) {
     this.canvas = canvas;
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
     if (!gl) throw new Error('webgl2 unavailable');
@@ -103,16 +187,33 @@ export class Weblood {
       layout(location=4) in vec3 a_iscale;
       layout(location=5) in vec4 a_itint;
       uniform mat4 u_vp;
+      uniform vec4 u_ld[11];   // 0 sun dir | 1 sun color | 2.x light count | 3+2i point pos/radius | 4+2i color/intensity
+      uniform vec4 u_matA;     // albedo rgb, spec power
+      uniform vec4 u_matB;     // spec intensity, -, -, -
       out vec3 v_col;
       vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
       void main() {
         vec3 wp = qrot(a_iquat, a_pos * a_iscale) + a_ipos;
-        vec3 wn = qrot(a_iquat, a_nrm);
+        vec3 wn = normalize(qrot(a_iquat, a_nrm));
         gl_Position = u_vp * vec4(wp, 1.0);
-        vec3 lightDir = normalize(vec3(0.3, 0.8, -0.5));
-        float ndl = max(dot(wn, lightDir), 0.0);
+        vec3 lit = u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
+        int cnt = int(u_ld[2].x);
+        for (int i = 0; i < 4; i++) {
+          if (i >= cnt) break;
+          vec4 lp = u_ld[3 + 2 * i];
+          vec4 lc = u_ld[4 + 2 * i];
+          vec3 d = lp.xyz - wp;
+          float dist = max(length(d), 0.0001);
+          float att = clamp(1.0 - dist / lp.w, 0.0, 1.0);
+          att *= att;
+          lit += lc.rgb * lc.w * att * max(dot(wn, d / dist), 0.0);
+        }
+        vec3 L = normalize(u_ld[0].xyz);
+        vec3 H = normalize(L + vec3(0.0, 0.0, -1.0));
+        float spec = pow(max(dot(wn, H), 0.0), u_matA.w) * u_matB.x;
+        vec3 col = a_itint.rgb * u_matA.rgb * lit + u_ld[1].rgb * vec3(spec);
         float fog = clamp(1.0 - wp.z / 46.0, 0.12, 1.0);
-        v_col = a_itint.rgb * (0.35 + 0.65 * ndl) * fog;
+        v_col = col * fog;
       }`;
     const fs = `#version 300 es
       precision mediump float;
@@ -127,32 +228,53 @@ export class Weblood {
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
     gl.useProgram(prog);
+    this.prog = prog;
     this.uVp = gl.getUniformLocation(prog, 'u_vp');
+    this.uLd = gl.getUniformLocation(prog, 'u_ld');
+    this.uMatA = gl.getUniformLocation(prog, 'u_matA');
+    this.uMatB = gl.getUniformLocation(prog, 'u_matB');
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    // static unit cube: 36 vertices of (pos3, normal3)
-    const P = [[-0.5,-0.5,-0.5],[0.5,-0.5,-0.5],[0.5,0.5,-0.5],[-0.5,0.5,-0.5],
-               [-0.5,-0.5,0.5],[0.5,-0.5,0.5],[0.5,0.5,0.5],[-0.5,0.5,0.5]];
-    const quads = [
-      [4,5,6,7, 0,0,-1], [1,0,3,2, 0,0,1], [0,4,7,3, -1,0,0],
-      [5,1,2,6, 1,0,0], [4,5,1,0, 0,1,0], [2,3,7,6, 0,-1,0],
-    ];
-    const verts = [];
-    for (const [a,b,c,d,nx,ny,nz] of quads)
-      for (const i of [a,b,c,a,c,d]) verts.push(...P[i], nx, ny, nz);
-    const vbo = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
-    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-    // instance stream: straight out of the draw-list region (16 floats each)
-    const ibo = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, ibo);
+
+    // dynamic instance buffer (all instances of the frame live here)
+    this.ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
     gl.bufferData(gl.ARRAY_BUFFER, ABI.DRAWLIST_FLOATS * 4, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 64, 0);  gl.vertexAttribDivisor(2, 1);
-    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 64, 12); gl.vertexAttribDivisor(3, 1);
-    gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 3, gl.FLOAT, false, 64, 28); gl.vertexAttribDivisor(4, 1);
-    gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 64, 40); gl.vertexAttribDivisor(5, 1);
-    gl.vertexAttribDivisor(0, 0); gl.vertexAttribDivisor(1, 0);
+
+    // materials
+    this.materials = [];
+    const matCount = this.geo[ABI.G_MAT_COUNT] | 0;
+    for (let m = 0; m < matCount; m++) {
+      const o = ABI.G_MAT_TBL + m * ABI.MAT_HDR;
+      this.materials.push({
+        r: this.geo[o + ABI.MAT_R], g: this.geo[o + ABI.MAT_G], b: this.geo[o + ABI.MAT_B],
+        specPow: this.geo[o + ABI.MAT_SPEC_POW], specInt: this.geo[o + ABI.MAT_SPEC_INT],
+      });
+    }
+
+    // one VAO per mesh, built from the geo region (vertex = pos3 + nrm3)
+    this.meshes = [];
+    const meshCount = this.geo[ABI.G_MESH_COUNT] | 0;
+    for (let m = 0; m < meshCount; m++) {
+      const ho = ABI.G_MESH_TBL + m * ABI.MESH_HDR;
+      const voff = this.geo[ho + ABI.MESH_VOFF] | 0;
+      const vcount = this.geo[ho + ABI.MESH_VCOUNT] | 0;
+      const ioff = this.geo[ho + ABI.MESH_IOFF] | 0;
+      const icount = this.geo[ho + ABI.MESH_ICOUNT] | 0;
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, this.geo.subarray(voff, voff + vcount * 6), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      const idx = new Uint16Array(icount);
+      for (let k = 0; k < icount; k++) idx[k] = this.geo[ioff + k];
+      const ebo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      this.meshes.push({ vao, idxCount: icount, matId: this.geo[ho + ABI.MESH_MAT] | 0 });
+    }
   }
 }

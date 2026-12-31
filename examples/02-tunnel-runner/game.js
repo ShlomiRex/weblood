@@ -4,9 +4,10 @@
 import { Weblood, ABI } from '../../host/web/wl.js';
 
 const canvas = document.getElementById('view');
+const DPR = () => Math.min(devicePixelRatio || 1, 2);
 canvas.width = innerWidth; canvas.height = innerHeight;
 const w = await Weblood.load(canvas);
-w.resize(canvas.width, canvas.height);
+w.resize(innerWidth, innerHeight, DPR());
 
 const KEYMAP = {
   ArrowLeft: ABI.KEY_LEFT, a: ABI.KEY_LEFT,
@@ -16,7 +17,7 @@ const KEYMAP = {
 };
 addEventListener('keydown', e => { const b = KEYMAP[e.key]; if (b) { w.setKey(b, true); e.preventDefault(); } });
 addEventListener('keyup', e => { const b = KEYMAP[e.key]; if (b) w.setKey(b, false); });
-addEventListener('resize', () => { canvas.width = innerWidth; canvas.height = innerHeight; w.resize(canvas.width, canvas.height); });
+addEventListener('resize', () => { w.resize(innerWidth, innerHeight, DPR()); });
 
 const hud = document.getElementById('hud');
 let frames = 0, cpuSum = 0, cpuN = 0, fpsN = 0, fpsT0 = performance.now();
@@ -65,5 +66,5 @@ function frameBody() {
   }
   requestAnimationFrame(frame);
 }
-window.__wl = { w, ABI };
+window.__wl = { w, ABI, golden: () => w.golden() };
 requestAnimationFrame(frame);

@@ -1,0 +1,3 @@
+# Golden framebuffer hash: seed 1, 60 fixed steps, 256x256, FNV-1a over RGBA
+# Compute in the browser: window.__wl.golden()  (examples/02-tunnel-runner)
+tunnel_frame60_256x256	0xa781995fd824a07c

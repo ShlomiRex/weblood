@@ -49,18 +49,25 @@ fn write_inst(mut dl: [f32], w: u64, state: [f32], b: u64) {
 }
 
 /// Emits the visible set of `state` under `vp` into `dl`.
-/// Returns the instance count (0 means nothing to draw).
+/// Single-pass cull into the VIS scratch (packed slot*8+mesh), then one scatter
+/// pass over the visible list only. Returns the instance count (0 = nothing).
 @budget(max_heap_allocs: 0)
 pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32]) -> u32 {
     let planes: [f32; 24] = [0.0; 24]
     wl.cull.extract(vp, mut planes)
 
-    // pass 1: visible count per mesh
+    // pass 1: cull once, count per mesh, record visible (slot*8 + mesh) in scratch
     let counts: [u64; 8] = [0u64; 8]
+    let n: u64 = 0
     let i: u64 = 0
     while i < wl.scene.ENT_CAP {
         let v = vis_mesh(state, planes, i)
-        if v > 0u64 { counts[v - 1u64] += 1u64 }
+        if v > 0u64 {
+            let mm = v - 1u64
+            counts[mm] += 1u64
+            state[wl.scene.VIS_BASE + n] = (i * 8u64 + mm).to_f32()
+            n += 1u64
+        }
         i += 1
     }
     // prefix sums -> first instance index per mesh bucket
@@ -72,18 +79,17 @@ pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32]) -> u32 {
         total += counts[m]
         m += 1
     }
-    // pass 2: scatter instances into their mesh bucket
+    // pass 2: scatter the visible list into mesh buckets
     let cursor: [u64; 8] = [0u64; 8]
-    let i: u64 = 0
-    while i < wl.scene.ENT_CAP {
-        let v = vis_mesh(state, planes, i)
-        if v > 0u64 {
-            let mm = v - 1u64
-            let at = first[mm] + cursor[mm]
-            cursor[mm] += 1u64
-            write_inst(mut dl, wl.scene.D_INST + at * wl.scene.INST_STRIDE, state, wl.scene.ENT_DATA + i * wl.scene.ENT_STRIDE)
-        }
-        i += 1
+    let k: u64 = 0
+    while k < n {
+        let packed = state[wl.scene.VIS_BASE + k].to_u64()
+        let slot = packed / 8u64
+        let mm = packed % 8u64
+        let at = first[mm] + cursor[mm]
+        cursor[mm] += 1u64
+        write_inst(mut dl, wl.scene.D_INST + at * wl.scene.INST_STRIDE, state, wl.scene.ENT_DATA + slot * wl.scene.ENT_STRIDE)
+        k += 1
     }
     // commands, ascending mesh id
     let cmd: u64 = 0

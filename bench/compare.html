@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>weblood — bench: weblood vs three.js</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c10; color: #e8e8ef; font: 13px/1.4 "SF Mono", Menlo, monospace; overflow: hidden; }
+  #stage { position: absolute; inset: 0; }
+  canvas { width: 100vw; height: 100vh; display: block; }
+  #panel { position: absolute; top: 12px; left: 12px; background: rgba(10,12,18,.9); border: 1px solid #2a2f3e; border-radius: 8px; padding: 10px 14px; min-width: 520px; }
+  #panel h1 { font-size: 14px; margin: 0 0 6px; color: #7fd7ff; }
+  #panel .row { margin: 2px 0; color: #b8bdd0; white-space: pre; }
+  #panel button { background: #1a2030; color: #cfd6ea; border: 1px solid #39415a; border-radius: 5px; padding: 3px 10px; margin: 4px 4px 0 0; cursor: pointer; font: inherit; }
+  #panel button.on { background: #2b5f9e; border-color: #6ea8ff; color: #fff; }
+  #panel table { border-collapse: collapse; margin-top: 6px; }
+  #panel td, #panel th { border: 1px solid #2a2f3e; padding: 2px 10px; text-align: right; }
+  #panel th { color: #7fd7ff; font-weight: normal; }
+  .gate-ok { color: #7dffa8; } .gate-fail { color: #ff7d7d; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="panel">
+  <h1>weblood vs three.js — CPU ms/frame, same deterministic world</h1>
+  <div class="row" id="live">loading…</div>
+  <div class="row">
+    <button id="b-blood">engine: weblood</button>
+    <button id="b-three">engine: three.js</button>
+    <button id="b-500">N=500</button>
+    <button id="b-2000">N=2000</button>
+    <button id="b-8000">N=8000</button>
+    <button id="b-run">Run full benchmark</button>
+  </div>
+  <table id="results"></table>
+  <div class="row" id="gate"></div>
+</div>
+<script type="module" src="./compare.js"></script>
+</body>
+</html>
