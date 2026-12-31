@@ -940,6 +940,22 @@ export class WeBloodWgpu {
 
   /** Golden-image hash — async (WebGPU readback needs mapAsync). Same scene as
    *  the WebGL2 host: seed 1, 60 steps, 256x256, FNV-1a over RGBA (bottom-up). */
+  /** G15-rem (WGSL): GPGPU ping-pong — two RGBA8 targets, a custom fragment runs per step reading the
+   *  previous state via `t` (plus `s` sampler); `init` fragment seeds the first target.
+   *  Fragment contract: `@fragment fn pfs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32>`. */
+  createGPGPU(w, h, opts = {}) {
+    if (!opts.fragment) throw new Error('createGPGPU: opts.fragment required');
+    const rtA = this.addRenderTarget(w, h), rtB = this.addRenderTarget(w, h);
+    const g = { w, h, cur: rtA, next: rtB };
+    if (opts.init) { this.renderPost(rtA, { target: rtB, fragment: opts.init }); const t = g.cur; g.cur = g.next; g.next = t; }
+    return {
+      width: w, height: h,
+      step: () => { this.renderPost(g.cur, { target: g.next, fragment: opts.fragment }); const t = g.cur; g.cur = g.next; g.next = t; return this; },
+      read: (x = 0, y = 0, wd = w, ht = h) => this.readRenderTarget(g.cur, x, y, wd, ht),
+      target: () => g.cur,
+    };
+  }
+
   /** G15-rem (WGSL): bloom chain — bright-pass (reduced scale) -> separable Gaussian blur (H+V) -> additive
    *  composite. Params { threshold=0.8, intensity=0.6, radius=1.0, scale=0.5, target }. */
   renderBloom(srcRt, opts = {}) {
