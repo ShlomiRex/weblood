@@ -937,6 +937,7 @@ export class WebGLRenderer {
       .replace(/\bvWorldPos\b/g, 'v_wp').replace(/\bvWorldPosS?\b/g, 'v_wp')
       .replace(/\bvUv\b/g, 'v_uv').replace(/\bvNormal\b/g, 'v_wn');
     // strip original `varying` declarations (now `in v_wp` etc.) that duplicate the host's varyings
+    body = body.replace(/\btexture2D\s*\(/g, 'texture(').replace(/\btextureCube\s*\(/g, 'texture(');
     body = body.replace(/^\s*in\s+vec[234]\s+(v_wp|v_uv|v_wn|v_col|v_tint|vShadowCoord)\s*;\s*$/gm, '');
     // drop the user's own uniform declarations (we declare them from material.uniforms above)
     body = body.replace(/\buniform\s+(?:float|vec[234]|mat[234]|int)\s+[^;]+;/g, '');
@@ -945,6 +946,9 @@ export class WebGLRenderer {
       const u = mat.uniforms[k]; const v = u && u.value;
       if (v && v.isColor) { uniforms[k] = [v.r, v.g, v.b]; decls.push('uniform vec3 ' + k + ';'); }
       else if (v && v.isVector3) { uniforms[k] = [v.x, v.y, v.z]; decls.push('uniform vec3 ' + k + ';'); }
+      else if (v && v.isVector2) { uniforms[k] = [v.x, v.y]; decls.push('uniform vec2 ' + k + ';'); }
+      else if (v && v.isVector4) { uniforms[k] = [v.x, v.y, v.z, v.w]; decls.push('uniform vec4 ' + k + ';'); }
+      else if (v && v.isTexture) { this._gap('ShaderMaterial texture uniform ' + k + ' not bound'); }
       else if (typeof v === 'number') { uniforms[k] = v; decls.push('uniform float ' + k + ';'); }
       else this._gap('ShaderMaterial uniform type for ' + k + ' not translated');
     }
