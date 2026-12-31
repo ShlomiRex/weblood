@@ -130,3 +130,8 @@ initGL 36.1), rendering unchanged (16384 probe 2 calls / 41454 tris). Remaining 
 add afterGLMs: load 69.7 = fetch 7.6 + wasm instantiate 0.7 + preGL 0.6 + initGL 37.9 + afterGL 22.6.
 afterGL = listeners + wl_reset; wl_reset zeroes the whole state slice (19,400,480 f32 = 77.6 MB) -> ~20 ms.
 Next: fast reset (host state.fill(0) or host zero of only header/dense/flags + kernel reset without full-state loop) keeping checksum pin.
+
+
+## Optimization pass 10 — fast reset (ABI 24)
+wl_reset_zeroed + host state.fill(0): afterGL 22.6 -> 6.8-7.1 ms; load 69.7 -> 40-42 ms; initGL 25.5-27.9. Checksum unchanged
+16367279243278034440, pins 55/55, goldens unchanged, kernel 63,500 B.

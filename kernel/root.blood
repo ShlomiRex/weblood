@@ -14,13 +14,19 @@ namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 23u32 }
+pub fn version() -> u32 { 24u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).
 @export("wl_reset")
 pub fn wl_reset(mut state: [f32], seed: f32) {
     wl.sim.reset(mut state, seed)
+}
+
+/// Fast reset: host has already zero-filled the state slice (Float32Array.fill(0)).
+@export("wl_reset_zeroed")
+pub fn wl_reset_zeroed(mut state: [f32], seed: f32) {
+    wl.sim.reset_after_zero(mut state, seed)
 }
 
 /// One host frame: input edges + fixed 60 Hz sub-steps. Returns the sub-step count.

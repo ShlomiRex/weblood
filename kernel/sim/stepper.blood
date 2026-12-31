@@ -25,6 +25,11 @@ pub fn reset(mut state: [f32], seed: f32) {
         state[i] = 0.0
         i += 1
     }
+    reset_after_zero(mut state, seed)
+}
+
+/// Same as reset() but assumes the whole state slice is already zeroed (host did a fast fill(0)).
+pub fn reset_after_zero(mut state: [f32], seed: f32) {
     state[wl.scene.H_ALIVE] = 1.0
     state[wl.scene.H_SPEED] = 7.0
     state[wl.scene.H_TARGET_LANE] = 1.0

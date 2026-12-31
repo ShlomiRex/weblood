@@ -13,7 +13,7 @@ import { AnimationMixer, createTween } from './wl_anim.js';
 import { Raycaster } from './wl_pick.js?v=2';
 import { OrbitControls, TrackballControls, PointerLockControls } from './wl_controls.js?v=1';
 export const ABI = {
-  VERSION: 23,
+  VERSION: 24,
   STATE_FLOATS: 19400480, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 2129936,
   GEO_FLOATS: 8388608, MAX_GEO_FLOATS: 8388608, DEFAULT_GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)
@@ -261,7 +261,7 @@ export class Weblood {
   }
 
   /** Fresh world (also reachable with the restart key bit). */
-  reset(seed = 1) { this.e.wl_reset(this.sp, ABI.STATE_FLOATS, seed); }
+  reset(seed = 1) { this.state.fill(0); if (this.e.wl_reset_zeroed) this.e.wl_reset_zeroed(this.sp, ABI.STATE_FLOATS, seed); else this.e.wl_reset(this.sp, ABI.STATE_FLOATS, seed); }
 
   /** Demo hook: player entity uses `mesh` at uniform `scale` (white tint). */
   hero(mesh, scale) { return this.e.wl_hero(this.sp, ABI.STATE_FLOATS, mesh, scale) >>> 0; }

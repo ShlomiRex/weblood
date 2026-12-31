@@ -573,3 +573,12 @@ Capacity: weblood cannot exceed 4096 entities per scene (kernel ENT_CAP), so its
   BEFORE: resident 0.75 -> 2.25 MB, WebGL total grew +0.5 MB.
   AFTER:  resident **0.25 MB flat**, memBytes.total **83.06 MB flat**, WebGL proxy **42.55 MB flat** across all samples.
   (memBytes.total ~83 MB now dominated by the 77.6 MB wasm state region for ENT_CAP 524288; resident is the meaningful live figure.)
+
+
+### Optimization pass 10 — fast reset (wl_reset_zeroed) + load timeline
+- New kernel export `wl_reset_zeroed(state, seed)` = header + hero setup, assuming the state slice is already zero (host does
+  `state.fill(0)` natively); `wl_reset` still zeroes in-kernel for native host. wl_version 24, kernel 63,500 B; checksum unchanged
+  (reset state identical: 16367279243278034440), pins 55/55, goldens unchanged.
+- Load timeline (fresh tabs, headless ANGLE Metal M1): load 69.7 -> 40-42 ms; afterGL (reset) 22.6 -> 6.8-7.1 ms;
+  initGL 25.5-27.9 ms (varies 25-62 across tabs); fetch 6.3-6.6 ms (cache:'no-store'); instantiate 0.6 ms; preGL 0.1-0.6 ms.
+  Target load <= 23 ms (three 23.1) not yet: remaining is initGL (shader compile) + fetch.
