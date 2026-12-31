@@ -271,3 +271,9 @@ Geometry with `material.flatShading` is expanded to non-indexed triangles with p
 shim before upload; game runs clean (406 frames, 1863 calls, 293,956 tris, 0 JS errors). Gap message
 removed. Remaining gaps: vertexColors note (now actually wired), linear fog (now wired), hemisphere
 light, shadow ortho extent, Points size/additive/opacity/vcol, sky visuals.
+
+
+### HemisphereLight wired to host hemisphere env (2026-12-31)
+Shim now maps HemisphereLight to host `setEnv(sky*intensity, ground*intensity)` (M8 hemisphere env)
+instead of the average-ambient approximation. Gap removed (down to 6): remaining = shadow ortho extent,
+stale vertexColors note, PointsMaterial size/additive/opacity/vertexColours.

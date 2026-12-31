@@ -474,8 +474,8 @@ export class WebGLRenderer {
       this._shOn = sun.castShadow && this.shadowMap && this.shadowMap.enabled;
     }
     if (hemi) { const k = hemi.color.r + ',' + hemi.color.g + ',' + hemi.color.b + ',' + hemi.groundColor.r + ',' + hemi.intensity; if (k !== this._hemiKey) { this._hemiKey = k;
-      const r = (hemi.color.r + hemi.groundColor.r) * 0.5 * hemi.intensity, g = (hemi.color.g + hemi.groundColor.g) * 0.5 * hemi.intensity, b = (hemi.color.b + hemi.groundColor.b) * 0.5 * hemi.intensity;
-      w.setAmbient(r, g, b); this._gap('HemisphereLight mapped to average ambient colour'); } }
+      const i = hemi.intensity;
+      w.setEnv([hemi.color.r * i, hemi.color.g * i, hemi.color.b * i], [hemi.groundColor.r * i, hemi.groundColor.g * i, hemi.groundColor.b * i]); } }
     else if (amb) { w.setAmbient(amb.color.r * amb.intensity, amb.color.g * amb.intensity, amb.color.b * amb.intensity); }
     if (pts.length) {
       const pl = pts.slice(0, 4).map((p) => { p._syncWorld(); return { pos: [p._wp.x, p._wp.y, p._wp.z], color: [p.color.r, p.color.g, p.color.b], intensity: p.intensity, range: p.distance || 15 }; });
