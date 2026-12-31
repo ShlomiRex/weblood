@@ -1,0 +1,65 @@
+/// Deterministic RNG: 64-bit LCG (the PCG multiplier). Wrapping math is the design.
+namespace wl.math
+
+@derive(Copy)
+pub struct Lcg { pub state: u64 = 88172645463325252 }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Lcg.new(seed: u64) -> Lcg { Lcg { state: seed } }
+
+/// Next 64-bit value. Overflow is deliberate: the LCG depends on u64 wrap.
+@budget(max_heap_allocs: 0)
+@overflow(wrap)
+pub fn Lcg.next(mut r: Lcg) -> u64 {
+    r.state = r.state * 6364136223846793005 + 1442695040888963407
+    r.state
+}
+
+/// Uniform-ish value in [0, n). Returns 0 for n == 0.
+@budget(max_heap_allocs: 0)
+pub fn Lcg.range(mut r: Lcg, n: u64) -> u64 {
+    if n == 0u64 { 0u64 } else { (r.next() >> 33) % n }
+}
+
+/// FNV-1a fold used for pinned sequence checksums (wrapping is the design).
+@budget(max_heap_allocs: 0)
+@overflow(wrap)
+pub fn rng_fold(h: u64, v: u64) -> u64 { (h ^ v) * 0x100000001b3 }
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "rng pinned first three draws" {
+    let r = Lcg.new(88172645463325252)
+    assert r.next() == 13679095844690443075
+    assert r.next() == 2577413894076934422
+    assert r.next() == 6947113883557504045
+}
+
+test "rng fnv checksum over 64 draws is pinned" {
+    let r = Lcg.new(88172645463325252)
+    let h: u64 = 0xcbf29ce484222325
+    let i: u64 = 0
+    while i < 64u64 {
+        h = rng_fold(h, r.next())
+        i += 1
+    }
+    assert h == 18012454802679549093
+}
+
+test "rng range stays in bounds and is deterministic" {
+    let r = Lcg.new(7)
+    let a = Lcg.new(7)
+    let i: u64 = 0
+    while i < 100u64 {
+        let v = r.range(3)
+        assert v < 3
+        assert v == a.range(3)
+        i += 1
+    }
+}
+
+test "rng range of zero is zero" {
+    let r = Lcg.new(1)
+    assert r.range(0) == 0
+}
