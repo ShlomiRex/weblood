@@ -912,6 +912,41 @@ export class Weblood {
     }
     s[ABI.H_DIRTY_MIN] = mn; s[ABI.H_DIRTY_MAX] = mx; s[ABI.H_SCENE_GEN] += 1;
   }
+  // Like setBatchEuler but with per-batch constant uniform scale/tint: those are written once
+  // (or when they change), per-frame stores shrink to pos3 + quat4.
+  setBatchEulerConst(bi, x, y, z, rx, ry, rz, sx, sy, sz, r, g, b, n) {
+    const ids = this._batches[bi], s = this.state;
+    const ED = ABI.ENT_DATA, ES = ABI.ENT_STRIDE, SB = ABI.STATIC_BASE, SS = ABI.STATIC_STRIDE, CAP = ABI.ENT_CAP;
+    if (n > this._batchN[bi]) n = this._batchN[bi];
+    if (!this._batchOff) this._batchOff = [];
+    let off = this._batchOff[bi];
+    let mn, mx;
+    if (!off || off.length !== n * 2 + 2) {
+      off = new Int32Array(n * 2 + 2); mn = CAP; mx = 0;
+      for (let i = 0; i < n; i++) { const sl = ids[i] - 1; off[i * 2] = ED + sl * ES; off[i * 2 + 1] = SB + sl * SS; if (sl < mn) mn = sl; if (sl + 1 > mx) mx = sl + 1; }
+      off[n * 2] = mn; off[n * 2 + 1] = mx; this._batchOff[bi] = off;
+      if (!this._batchSig) this._batchSig = [];
+      this._batchSig[bi] = null;
+    } else { mn = off[n * 2]; mx = off[n * 2 + 1]; }
+    const sig = sx + ',' + sy + ',' + sz + ',' + r + ',' + g + ',' + b;
+    if (!this._batchSig) this._batchSig = [];
+    if (this._batchSig[bi] !== sig) {
+      for (let i = 0; i < n; i++) {
+        const e = off[i * 2], o = off[i * 2 + 1];
+        s[e + 7] = sx; s[e + 8] = sy; s[e + 9] = sz;
+        s[o + 4] = sx; s[o + 5] = sy; s[o + 6] = sz; s[o + 7] = 0; s[o + 8] = r; s[o + 9] = g; s[o + 10] = b; s[o + 11] = 1;
+      }
+      this._batchSig[bi] = sig;
+    }
+    for (let i = 0; i < n; i++) {
+      const e = off[i * 2], o = off[i * 2 + 1];
+      s[e] = x[i]; s[e + 1] = y[i]; s[e + 2] = z[i];
+      const hx = rx[i] * 0.5, hy = ry[i] * 0.5, hz = rz[i] * 0.5;
+      const cx = Math.cos(hx), snx = Math.sin(hx), cy = Math.cos(hy), sny = Math.sin(hy), cz = Math.cos(hz), snz = Math.sin(hz);
+      s[o] = cy * snx * cz + cx * sny * snz; s[o + 1] = cx * sny * cz - cy * snx * snz; s[o + 2] = cy * cx * snz - sny * snx * cz; s[o + 3] = cy * cx * cz + sny * snx * snz;
+    }
+    s[ABI.H_DIRTY_MIN] = mn; s[ABI.H_DIRTY_MAX] = mx; s[ABI.H_SCENE_GEN] += 1;
+  }
   setPos(id, x, y, z) {
     // position lives in the drawlist instance record (uploaded every fresh frame)
     // -> no static-texture band upload needed

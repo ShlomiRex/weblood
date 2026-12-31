@@ -163,3 +163,9 @@ consecutive fresh tabs (headless GL compile timing is noisy); fetch ~5 ms, insta
 ABI constants hoisted to locals + per-batch Int32 offset tables (entity/static bases, cached min/max slot). Probe be10: 1.5 -> 1.8 ms med
 (within headless noise, p95 7.1 this run) — no measurable gain; remaining cost is 6 trig/entity in JS + 22 state stores per entity.
 Next real lever for <0.3 ms @10k: kernel-side wl_batch_euler (wasm f32 trig writing state directly) or pack static store differently.
+
+
+## Optimization pass 15 — setBatchEulerConst (2027-01-01)
+Variant for per-batch constant scale/tint (written once, invalidated on change): per-frame stores pos3 + quat4 only.
+Probe be10 (Euler path, 10k): 1.5-1.8 -> 1.4-1.6 ms med (p95 2.1-2.5). Still ~5x three's 0.3 ms: remaining cost is 6 trig/entity in JS;
+kernel-side batch Euler export is the next lever. Campaign be10 probe now uses Const path.

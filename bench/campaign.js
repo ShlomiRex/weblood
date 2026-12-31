@@ -244,7 +244,7 @@ function testBatchEulerN(N) {
     const t0 = performance.now(); const a = (i || 0) * 0.02;
     for (let k = 0; k < N; k++) ry[k] = a + k * 0.001;
     simMs = performance.now() - t0;
-    eng.setBatchEuler(bi, x, y, z, rx, ry, rz, 0.6, 0.6, 0.6, cr, cg, cb, N);
+    eng.setBatchEulerConst(bi, x, y, z, rx, ry, rz, 0.6, 0.6, 0.6, 1, 1, 1, N);
     eng.render();
   });
   return { ...r, simMs: +simMs.toFixed(3), uploadMiBPerFrame: +(N * 48 / 1048576).toFixed(3) };
