@@ -576,10 +576,10 @@ Goldens held: GL 0xd6939835f4fba2af; WGPU/Metal 0x92cd3d0bb5ac71bd (native match
 ## G17 — benchmark suite expansion + K2 deterministic RAM proxy (2026-12-31)
 
 - K2 RESOLVED via proxy: `w.memBytes()` (deterministic bytes: mesh/tex/kernel/textures/geometries).
-- New paired+drained three.js r160 bench scenarios (shadows, post/bloom, morph/Flamingo, picking,
-  animation mixer): ⏳ DEFERRED 2026-12-31 (G17-rem) — suite remains the official 20/20 paired+drained
-  scenarios (18/20 RAM WIN; table in bench/BENCHMARKS.md); porting three.js counterparts for these five
-  areas is tracked (they need new three-side pages + paired protocol wiring).
+- New paired+drained three.js r160 bench scenarios: ✅ DONE 2026-12-31 (G17) — `shadow_directional_pcf`,
+  `picking_raycast_16` (hit/miss parity 60/60), `post_bloom`, `morph_flamingo`, `animation_mixer_crossfade`
+  added; suite is 25 scenarios; full table in bench/BENCHMARKS.md (24/25 ≥1.0×, 23/25 ≥1.25×; post_bloom
+  0.10× honest loss tracked; three-side GPU drain fixed to `activeThreeCanvas`).
 
 ## G20 — interactive tooling & effects (2026-12-31)
 

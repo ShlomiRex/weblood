@@ -297,7 +297,7 @@ sun, orbit controls and live info() HUD; corpus now 60 pages. Verified by probes
 | G14 WGSL/MSL material uber-FS | COMPLETE (core); remainder dated DEFERRED |
 | G15 WGSL/MSL lighting/shadows/RT/post/morph | COMPLETE (scope accounting); all heavy features dated DEFERRED (G15-rem) |
 | G16 examples corpus 24 → 60 | COMPLETE — 60 pages shipped |
-| G17 bench expansion + K2 RAM proxy | COMPLETE (K2 proxy shipped); new scenarios dated DEFERRED (G17-rem) |
+| G17 bench expansion + K2 RAM proxy | COMPLETE — K2 proxy + 5 new paired scenarios shipped (25 total); post_bloom 0.10× loss tracked |
 | G18 WebXR / audio playback / physics / workers | COMPLETE (scope); dated DEFERRED (G18-rem) |
 | G19 Draco/meshopt/TTF/sparse/quantization/gpu-instancing | COMPLETE (scope); dated DEFERRED (G19-rem) |
 | G20 Reflector, built-in SSAO/TAA, gizmos, scene graph, cap lifts | COMPLETE (scope); instanced raycast ✅; rest dated DEFERRED (G20-rem) |

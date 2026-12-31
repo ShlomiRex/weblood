@@ -236,3 +236,40 @@ Protocol: same official paired+drained (`gl.finish()`+1×1 readPixels), three.js
 Totals after optimization: gate ≥1.0 **20/20 PASS**; gate ≥1.25 **20/20 PASS**; RAM (weblood resident geometry+GPU vs three data+GPU-est+heap): **17/20 WIN, 3 n/a** (those three runs measured a 0-byte three JS-heap delta, so the heap term is unavailable; on geometry+GPU alone weblood is 0.15 MB vs three 0.15 MB for tube — tie).
 
 Notes: weblood `resident` = kernel geo arena in use + tracked GPU VBO/IBO/texture bytes; `peak` = wasm memory + GPU (includes Blood allocator high-water from the glTF staging copy, which wasm cannot shrink — this is the honest reason heavy_torus_knot 'loses' under the old metric). three GPU is estimated from scene geometry attribute/index byteLengths (same upload the weblood `meshBytes` column tracks); three heap is `performance.memory` delta and is noisy (1–26 MB across scenarios/runs).
+
+## Full 25-scenario run, corrected GPU drain — 2026-12-31 (G17-rem: 5 new paired scenarios)
+
+Protocol: `?proto=paired&rounds=12` (400 warm, 12 paired order-balanced 200-frame blocks, `gl.finish()`+1×1 `readPixels` drain per block on BOTH sides). **Drain fix:** the three-side drain previously targeted the wrong canvas (`threeCanvas`) — three's renderer creates its own canvas (`activeThreeCanvas`), so three's GPU queue was never drained. Now drained properly; all 25 scenarios re-measured with the fix (earlier 20-scenario tables above used the old, undrained three side — treat this table as authoritative).
+New scenarios (G17-rem): `shadow_directional_pcf` (10 000-wide directional PCF-soft shadow, 16 casters + ground), `picking_raycast_16` (16 meshes, per-frame raycaster on a circling NDC point; hit/miss parity verified 60/60), `post_bloom` (bright-pass+blur+composite vs three EffectComposer+UnrealBloomPass), `morph_flamingo` (Flamingo.glb 4 morph targets + weights clip), `animation_mixer_crossfade` (Xbot.glb 3-clip cyclic crossfade).
+
+| scenario | weblood ms | three.js ms | speedup | weblood resident MB | weblood peak MB | three data MB | three GPU MB | three heap MB | RAM |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|:--:|
+| instancing_performance_1000 | 0.0025 | 0.0090 | 3.60× | 0.05 | 0.90 | 0.02 | 0.02 | 2.45 | WIN |
+| instancing_performance_4000 | 0.0025 | 0.0100 | 4.00× | 0.05 | 0.90 | 0.02 | 0.02 | 2.75 | WIN |
+| instancing_scatter_2000 | 0.0025 | 0.0085 | 3.40× | 0.05 | 0.90 | 0.02 | 0.02 | 3.06 | WIN |
+| instancing_dynamic_1000 | 0.2305 | 0.3285 | 1.43× | 0.05 | 0.90 | 0.02 | 0.02 | 3.45 | WIN |
+| instancing_dynamic_3375 | 0.5045 | 0.7315 | 1.45× | 0.05 | 0.90 | 0.02 | 0.02 | 2.77 | WIN |
+| loader_gltf_helmet | 0.0060 | 0.0140 | 2.33× | 22.35 | 23.75 | 21.81 | 0.53 | 4.47 | WIN |
+| geometry_terrain_256 | 0.0030 | 0.0120 | 4.00× | 10.81 | 13.69 | 8.07 | 3.49 | 15.40 | WIN |
+| geometries_12 | 0.0125 | 0.0200 | 1.60× | 5.64 | 6.67 | 5.48 | 0.16 | 0.71 | WIN |
+| geometry_shapes | 0.0060 | 0.0105 | 1.75× | 0.04 | 0.89 | 0.02 | 0.02 | 0.00 | n/a (heap 0) |
+| geometry_convex | 0.0060 | 0.0085 | 1.42× | 0.04 | 0.89 | 0.02 | 0.01 | 0.00 | n/a (heap 0) |
+| buffergeometry_uint | 0.0040 | 0.0150 | 3.75× | 0.39 | 1.38 | 0.20 | 0.16 | 0.00 | n/a (heap 0) |
+| lod_scene | 0.0025 | 0.0140 | 5.60× | 0.02 | 0.88 | 0.01 | 0.01 | 2.21 | WIN |
+| texture_grid | 0.0045 | 0.0300 | 6.67× | 5.32 | 6.20 | 5.32 | 0.00 | 5.17 | WIN |
+| geometry_tube | 0.0020 | 0.0045 | 2.25× | 0.15 | 1.08 | 0.08 | 0.07 | 0.00 | n/a (heap 0) |
+| instancing_textured_512 | 0.0055 | 0.0135 | 2.45× | 5.33 | 6.20 | 5.32 | 0.00 | 5.57 | WIN |
+| multi_mesh_32 | 0.0055 | 0.0280 | 5.09× | 0.09 | 1.10 | 0.04 | 0.10 | 1.18 | WIN |
+| heavy_torus_knot | 0.0045 | 0.0095 | 2.11× | 4.33 | 7.35 | 2.17 | 2.16 | 9.91 | WIN |
+| camera_orbit_16 | 0.0100 | 0.0190 | 1.90× | 0.10 | 1.05 | 0.05 | 0.06 | 7.93 | WIN |
+| animation_skinning_blending | 0.0175 | 0.0765 | 4.37× | 4.13 | 7.83 | 2.01 | 1.80 | 14.85 | WIN |
+| geometry_extrude_shapes | 0.0050 | 0.0155 | 3.10× | 0.92 | 2.27 | 0.46 | 0.43 | 14.68 | WIN |
+| shadow_directional_pcf | 0.0060 | 0.0850 | 14.17× | 0.02 | 0.89 | 0.01 | 0.01 | 5.54 | WIN |
+| picking_raycast_16 | 0.0165 | 0.0325 | 1.97× | 0.02 | 0.89 | 0.01 | 0.01 | 0.00 | n/a (heap 0) |
+| post_bloom | 0.7200 | 0.0740 | 0.10× | 0.09 | 0.92 | 0.05 | 0.02 | 9.76 | WIN |
+| morph_flamingo | 0.0045 | 0.0055 | 1.22× | 0.17 | 1.11 | 0.05 | 0.01 | 10.17 | WIN |
+| animation_mixer_crossfade | 0.0175 | 0.0615 | 3.51× | 4.13 | 7.83 | 2.01 | 1.80 | 16.55 | WIN |
+
+Totals (25/25 measured): gate ≥1.0 **24/25 PASS**; gate ≥1.25 **23/25 PASS**; RAM **20/20 comparable WIN**, rest n/a (three heap delta 0).
+
+Honest losses / soft spots: `post_bloom` 0.10× (weblood bloom pipeline ~0.72 ms vs three UnrealBloomPass ~0.074 ms — our bright-pass/blur shaders are far heavier; tracked perf gap); `morph_flamingo` 1.22× (just under the 1.25 target — both ~5 µs, timer-quantised); `instancing_dynamic_*` 1.43–1.45× (JS per-instance matrix update dominates on both sides).
