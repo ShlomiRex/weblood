@@ -18,6 +18,7 @@ struct Globals {
   fogE: vec4<f32>,         // G14.5: x = FogExp2 density (0 = off)
   shadowVP: mat4x4<f32>,   // G15-rem: sun shadow view-projection
   shadowP: vec4<f32>,      // G15-rem: x = on, y = 1/size, z = bias, w = 0
+  logD: vec4<f32>,         // G15-rem: x = log-depth FC (0 = off)
 };
 @group(0) @binding(0) var<uniform> G: Globals;
 // static per-slot data: 3 vec4 per slot — quat(xyzw) | scale(xyz,0) | tint(rgb,0)
@@ -44,6 +45,7 @@ struct VOut {
   @location(2) uv: vec2<f32>,
   @location(3) tint: vec3<f32>,
   @location(4) fog: f32,
+  @location(5) lz: f32,
 };
 
 fn perturbN(N0: vec3<f32>, wp: vec3<f32>, uvc: vec2<f32>, nm: vec3<f32>) -> vec3<f32> {
@@ -78,6 +80,8 @@ fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
   let wn = normalize(qrot(q, nrm));
   var o: VOut;
   o.pos = G.vp * vec4<f32>(wp, 1.0);
+  o.lz = 1.0 + o.pos.w;
+  if (G.logD.x > 0.0) { let ww = o.pos.w; o.pos.z = (log2(1.0 + ww) * G.logD.x - 1.0) * ww; }
   o.wpos = wp;
   o.wn = wn;
   o.uv = uv;
@@ -129,7 +133,7 @@ fn tmNeutral(c: vec3<f32>) -> vec3<f32> {
 }
 
 // M12 P3: per-pixel lighting in the fragment shader (same formula the GLSL host used in its VS)
-@fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
+fn shade(i: VOut) -> vec4<f32> {
   var uv = i.uv;
   if (M.matD.x != 0.0 || M.matD.y != 0.0 || M.matD.z != 1.0 || M.matD.w != 1.0 || M.matE.y != 0.0) {
     let c = uv - vec2<f32>(0.5, 0.5);              // G14.3: offset / repeat / rotation about 0.5
@@ -277,6 +281,14 @@ fn tmNeutral(c: vec3<f32>) -> vec3<f32> {
     col = pow(max(col, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
   }
   return vec4<f32>(col, clamp(M.mapF.w, 0.0, 1.0));
+}
+@fragment fn fs(i: VOut) -> @location(0) vec4<f32> { return shade(i); }
+struct FOut { @location(0) col: vec4<f32>, @builtin(frag_depth) depth: f32 };
+@fragment fn fsLog(i: VOut) -> FOut {
+  var o: FOut;
+  o.col = shade(i);
+  o.depth = log2(max(i.lz, 1e-6)) * G.logD.x * 0.5;
+  return o;
 }
 `;
 
@@ -622,8 +634,8 @@ export class WeBloodWgpu {
     this.matBias = this.matBias || [];
 
     // globals: vp (16) + lights (44) + ambient (4) + tone (4) = 272 bytes
-    this.globalsBuf = device.createBuffer({ size: 432, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.gf = new Float32Array(108);
+    this.globalsBuf = device.createBuffer({ size: 448, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.gf = new Float32Array(112);
     // static per-slot storage: ENT_CAP * 12 f32
     this.staticBuf = device.createBuffer({ size: ABI.ENT_CAP * 12 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.staticBuf, 0,
@@ -865,6 +877,7 @@ export class WeBloodWgpu {
       this.gf.set(svp, 88);
       this.gf[104] = 1; this.gf[105] = 1 / this.shadowSize; this.gf[106] = this.shadowBias; this.gf[107] = 0;
     } else { this.gf[104] = 0; this.gf[105] = 0; this.gf[106] = 0; this.gf[107] = 0; }
+    this.gf[108] = this.logDepthFc || 0; this.gf[109] = 0; this.gf[110] = 0; this.gf[111] = 0;
     q.writeBuffer(this.globalsBuf, 0, this.gf);
     q.writeBuffer(this.paletteBuf, 0, this.state.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
     const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;
@@ -949,7 +962,7 @@ export class WeBloodWgpu {
         {
           const cull = (this.matSide && this.matSide[matIx]) || 'none';
           const po = (this.matBias && this.matBias[matIx]) || null;
-          const pl = (cull === 'none' && !po) ? this.pipeline : this.getPipeline(cull, po ? po[1] | 0 : 0, po ? po[0] : 0);
+          const pl = this.logDepthFc > 0 ? ((cull === 'none' && !po) ? this._logPipeline() : this.getPipeline(cull, po ? po[1] | 0 : 0, po ? po[0] : 0)) : ((cull === 'none' && !po) ? this.pipeline : this.getPipeline(cull, po ? po[1] | 0 : 0, po ? po[0] : 0));
           if (pl !== this._curPipe) { pass.setPipeline(pl); this._curPipe = pl; }
         }
         pass.setBindGroup(1, this.matGroups[matIx] || this.matGroups[0]);
@@ -1160,6 +1173,21 @@ struct SkyU { invVP: mat4x4<f32>, top: vec4<f32>, hor: vec4<f32>, gnd: vec4<f32>
     return this;
   }
 
+  /** G15-rem: logarithmic depth (separate FS entrypoint writing gl_FragDepth + VS z remap). far = 0 disables. */
+  setLogarithmicDepth(far) {
+    this.logDepthFar = far || 0;
+    this.logDepthFc = far ? 2 / Math.log2(far + 1) : 0;
+    this._curPipe = null;
+    return this;
+  }
+  _logPipeline() {
+    if (this._logPipe) return this._logPipe;
+    const base = this._pipeBase;
+    this._logPipe = this.device.createRenderPipeline(Object.assign({}, base, {
+      fragment: Object.assign({}, base.fragment, { entryPoint: 'fsLog' }),
+    }));
+    return this._logPipe;
+  }
   /** G15-rem: sun shadow map (depth-only pass + 3x3 PCF in the FS). opts { size, bias }. */
   setShadows(on, opts = {}) {
     this.shadows = !!on;
