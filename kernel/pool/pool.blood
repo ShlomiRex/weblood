@@ -1,0 +1,119 @@
+/// Pool — fixed-capacity SOA slot pool over flat f32 regions.
+///
+/// `data` holds `cap * stride` f32 (the per-slot payload), `flags` holds one f32
+/// per slot (1.0 = alive). Handles are 1-based; handle 0 means "none" (alloc
+/// failure or invalid handle). Allocating scans from a cyclic cursor so freed
+/// slots are reused round-robin, and zeroes the slot payload. Zero allocation.
+namespace wl.pool
+
+@derive(Copy)
+pub struct Pool { pub cap: u64 = 0, pub stride: u64 = 0, pub cursor: u64 = 0 }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Pool.new(cap: u64, stride: u64) -> Pool { Pool { cap, stride, cursor: 0 } }
+
+/// Allocates a slot, zeroing its payload. Returns handle >= 1, or 0 when full.
+@budget(max_heap_allocs: 0)
+pub fn Pool.alloc(mut p: Pool, mut data: [f32], mut flags: [f32]) -> u64 {
+    if p.cap == 0u64 { return 0u64 }
+    let s: u64 = 0
+    while s < p.cap {
+        let slot: u64 = (p.cursor + s) % p.cap
+        if flags[slot] < 0.5 {
+            flags[slot] = 1.0
+            let j: u64 = 0
+            while j < p.stride {
+                data[slot * p.stride + j] = 0.0
+                j += 1
+            }
+            p.cursor = (slot + 1) % p.cap
+            return slot + 1
+        }
+        s += 1
+    }
+    0u64
+}
+
+/// Frees the slot behind `h`. Returns false for invalid or already-free handles.
+@budget(max_heap_allocs: 0)
+pub fn Pool.free(p: Pool, mut flags: [f32], h: u64) -> bool {
+    if h == 0u64 || h > p.cap { return false }
+    if flags[h - 1] < 0.5 { return false }
+    flags[h - 1] = 0.0
+    true
+}
+
+@budget(max_heap_allocs: 0)
+pub fn Pool.is_alive(p: Pool, flags: [f32], h: u64) -> bool {
+    if h == 0u64 || h > p.cap { return false }
+    flags[h - 1] > 0.5
+}
+
+/// Slot index for handle `h` (0 for handle 0).
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Pool.slot(h: u64) -> u64 { if h == 0u64 { 0u64 } else { h - 1 } }
+
+/// Number of live slots.
+@budget(max_heap_allocs: 0)
+pub fn Pool.len(p: Pool, flags: [f32]) -> u64 {
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < p.cap {
+        if flags[i] > 0.5 { n += 1 }
+        i += 1
+    }
+    n
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "alloc fills in order and fails cleanly when full" {
+    let p = Pool.new(3, 4)
+    let data: [f32; 12] = [0.0; 12]
+    let flags: [f32; 3] = [0.0; 3]
+    assert p.alloc(mut data, mut flags) == 1
+    assert p.alloc(mut data, mut flags) == 2
+    assert p.alloc(mut data, mut flags) == 3
+    assert p.alloc(mut data, mut flags) == 0
+    assert p.len(flags) == 3
+}
+
+test "free then alloc reuses the freed slot" {
+    let p = Pool.new(3, 4)
+    let data: [f32; 12] = [0.0; 12]
+    let flags: [f32; 3] = [0.0; 3]
+    assert p.alloc(mut data, mut flags) == 1
+    assert p.alloc(mut data, mut flags) == 2
+    assert p.alloc(mut data, mut flags) == 3
+    assert p.free(mut flags, 2)
+    assert !p.free(mut flags, 2)
+    assert !p.is_alive(flags, 2)
+    assert p.alloc(mut data, mut flags) == 2
+    assert p.is_alive(flags, 2)
+}
+
+test "alloc zeroes the slot payload" {
+    let p = Pool.new(2, 4)
+    let data: [f32; 8] = [9.0; 8]
+    let flags: [f32; 2] = [0.0; 2]
+    let h = p.alloc(mut data, mut flags)
+    assert h == 1
+    let i: u64 = 0
+    while i < 4u64 {
+        assert data[i] == 0.0
+        i += 1
+    }
+    assert data[4] == 9.0
+}
+
+test "invalid handles are rejected" {
+    let p = Pool.new(2, 2)
+    let flags: [f32; 2] = [0.0; 2]
+    assert !p.free(mut flags, 0)
+    assert !p.free(mut flags, 3)
+    assert !p.is_alive(flags, 0)
+    assert !p.is_alive(flags, 99)
+    assert Pool.slot(5) == 4
+}
