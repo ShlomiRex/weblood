@@ -308,3 +308,23 @@ Two findings:
 
 Suite after scenario 10: 9/10 PASS; animation_skinning_blending FAIL 0.43×.
 Coverage: 10 / 20 scenarios.
+
+
+## Xbot tracks=0 — root cause + v15 caps attempt (reverted)
+
+Xbot.glb JSON: **70 nodes, 67 joints (skin), 7 clips, 201 channels, 56 keys/track**.
+Our v14 caps (64 nodes, 64 bones, 48 tracks, 512 keys) drop every channel whose
+target node is ≥ 64 and overflow the key budget (48 × 56 = 2688 > 512) —
+unlike Flamingo, this is a caps problem.
+
+ABI v15 attempt (MAX_BONES 96, ANIM_MAX_NODES 96, TRACKS 96, KEYS 2048,
+ANIM_FLOATS 13320, STATE_FLOATS 149280, u_bones[96], parent/chain tables 96):
+kernel built, 55/55 after re-pin (checksum 334276854849676808, native == wasm),
+replay OK, native golden match=YES — but the suite then trapped
+(`unreachable`) in `geometry_extrude_shapes` render (wasm-function[50] ← [38] ←
+[10]) after the Xbot scenario ran. Root cause not yet isolated (suspect: shader
+uniform-array size u_bones[96] = 384 vec4 near the GL vertex-uniform limit, or
+anim block size interacting with the geo region / estimate slack 32768).
+Reverted to v14 (green: checksum 14048567845041923592, 55/55, goldens match,
+replay OK). Next attempt: raise caps but keep u_bones at 64 or bound it to the
+doc's joint count, and check the extrude trap with the profiler before committing.
