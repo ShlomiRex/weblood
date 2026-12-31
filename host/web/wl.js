@@ -2456,6 +2456,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
    *     emit, no uniform / attribute / instance-buffer work.
    *   - the 512-float bone palette is uploaded only for skinned documents. */
   render() {
+    this._lastMat = -1;   // rebind per frame: material uniform uploads must not be skipped across frames
     if (this.contextLost) return 0;
     this._info = { calls: 0, triangles: 0, lines: 0 };
     this._frame = (this._frame || 0) + 1;

@@ -433,3 +433,12 @@ in this only-terrain scene: with a single command per frame, `_lastMat` equals t
 explains earlier failed red probes in single-mesh scenes; in the full game binds cycle).
 Next: reset `_lastMat = -1` at frame start (or invalidate on setMaterial) and re-probe terrain colour
 with vcol in the only-terrain scene; then full game screenshot.
+
+
+### Host fix: per-frame material bind reset (2026-12-31)
+render() now sets _lastMat = -1 at frame start (material uniform uploads were skipped across frames when
+the same material index stayed last; runtime material edits never uploaded in single-mesh frames).
+Pins 55/55, native match=YES. Only-terrain run now 8 calls / 161,932 tris, 0 errors; the sky gradient
+renders cleanly and the remaining pale strip (terrain silhouette) still needs verification at gameplay
+camera; next: check terrain colour in gameplay view without the only-terrain filter, then screenshots
+vs three and benchmark.
