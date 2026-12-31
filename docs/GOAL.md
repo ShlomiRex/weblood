@@ -54,7 +54,7 @@ benchmark suite (`bench/EXAMPLES.md`, `bench/examples.html`) and the pins
 | M1 | Render targets + post-processing | DONE (4.1) |
 | M2 | Shadow maps | DONE (4.2) |
 | M3 | PBR-ish materials + ACES tone mapping | DONE (4.3a) |
-| M4 | Normal maps (FS lighting + TBN) | OPEN (4.3b) |
+| M4 | Normal maps (FS lighting + TBN) | DONE (4.3b) |
 | M5 | GLB container | DONE (4.4a) |
 | M6 | >32 joints + animation blending + loader-reject error path | OPEN (4.4b) |
 | M7 | Lines / points / sprites; raycast picking | OPEN (4.5) |

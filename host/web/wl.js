@@ -222,11 +222,13 @@ export class Weblood {
         const pbr = m && m.pbrMetallicRoughness;
         let bc = 0;
         if (pbr && pbr.baseColorTexture && pbr.baseColorTexture.index != null) { bc = srcOf(pbr.baseColorTexture); used.add(bc); }
-        const e = { base: bc, ao: 0, emis: 0, metal: (pbr && pbr.metallicFactor != null) ? pbr.metallicFactor : 1, rough: (pbr && pbr.roughnessFactor != null) ? pbr.roughnessFactor : 1 };
+        const e = { base: bc, ao: 0, emis: 0, nrm: 0, metal: (pbr && pbr.metallicFactor != null) ? pbr.metallicFactor : 1, rough: (pbr && pbr.roughnessFactor != null) ? pbr.roughnessFactor : 1 };
         if (this.mapsEnabled) {
           const occ = m.occlusionTexture, em = m.emissiveTexture;
           if (occ && occ.index != null) { e.ao = srcOf(occ) + 1; used.add(e.ao - 1); }
           if (em && em.index != null) { e.emis = srcOf(em) + 1; used.add(e.emis - 1); }
+          const nrm = m.normalTexture;
+          if (nrm && nrm.index != null) { e.nrm = srcOf(nrm) + 1; used.add(e.nrm - 1); }
         }
         extra.push(e);
       }
@@ -273,8 +275,8 @@ export class Weblood {
       for (let k = 0; k < newCount; k++) {
         const matIx = 2 + firstNew + k;
         const texSlot = this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + ABI.MAT_TEX] | 0;
-        const md = extra.find(e => e.base + 1 === texSlot) || extra[Math.min(k, extra.length - 1)] || { ao: 0, emis: 0, metal: 0, rough: 1 };
-        this.matExtra[matIx] = { aoSlot: md.ao, emisSlot: md.emis, metal: md.metal, rough: md.rough };
+        const md = extra.find(e => e.base + 1 === texSlot) || extra[Math.min(k, extra.length - 1)] || { ao: 0, emis: 0, nrm: 0, metal: 0, rough: 1 };
+        this.matExtra[matIx] = { aoSlot: md.ao, emisSlot: md.emis, nrmSlot: md.nrm || 0, metal: md.metal, rough: md.rough };
       }
       this._matLoaded = firstNew + newCount;
     }
@@ -769,9 +771,14 @@ export class Weblood {
       gl.uniform1i(this.uEmisMap, 5);
       gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.textures[ex.aoSlot || 0] || this.textures[0]);
       gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, (ex.emisSlot && this.textures[ex.emisSlot]) || this.textures[0]);
+      if (ex.nrmSlot) {
+        gl.uniform1f(this.uNrmOn, 1.0);
+        gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.textures[ex.nrmSlot] || this.textures[0]);
+      } else { gl.uniform1f(this.uNrmOn, 0.0); }
       gl.activeTexture(gl.TEXTURE1);
     } else {
       gl.uniform4f(this.uMapB, 0, 0, 1, 0);
+      gl.uniform1f(this.uNrmOn, 0.0);
     }
   }
 
@@ -850,6 +857,9 @@ export class Weblood {
       out float v_fog;
       out vec4 v_shadow;
       out vec2 v_uv;
+      out vec3 v_wp;
+      out vec3 v_wn;
+      out vec3 v_tint;
       vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
       void main() {
         int slot = int(a_slot + 0.5);
@@ -875,6 +885,7 @@ export class Weblood {
         vec3 wp = qrot(q, lp * sc) + a_ipos;
         v_shadow = u_shadowVp * vec4(wp, 1.0);
         vec3 wn = normalize(qrot(q, ln));
+        v_wp = wp; v_wn = wn; v_tint = tn;
         gl_Position = u_vp * vec4(wp, 1.0);
         vec3 lit = u_ambient + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
         int cnt = int(u_ld[2].x);
@@ -905,6 +916,28 @@ export class Weblood {
       uniform float u_shadowOn;
       uniform vec2 u_shadowTexel;
       uniform sampler2D u_aoMap; uniform sampler2D u_emisMap;
+      uniform sampler2D u_nrmMap;
+      uniform float u_nrmOn;    // 4.3b: normal-map path (FS lighting + derivative TBN)
+      uniform highp vec4 u_ld[11]; uniform highp vec3 u_ambient; uniform highp vec4 u_matA; uniform highp vec4 u_matB;
+      in highp vec3 v_wp; in highp vec3 v_wn; in highp vec3 v_tint;
+      vec3 litFS(vec3 wp, vec3 wn) {
+        vec3 lit = u_ambient + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
+        int cnt = int(u_ld[2].x);
+        for (int i = 0; i < 4; i++) {
+          if (i >= cnt) break;
+          vec4 lp = u_ld[3 + 2 * i];
+          vec4 lc = u_ld[4 + 2 * i];
+          vec3 d = lp.xyz - wp;
+          float dist = max(length(d), 0.0001);
+          float att = clamp(1.0 - dist / lp.w, 0.0, 1.0);
+          att *= att;
+          lit += lc.rgb * lc.w * att * max(dot(wn, d / dist), 0.0);
+        }
+        vec3 L = normalize(u_ld[0].xyz);
+        vec3 H = normalize(L + vec3(0.0, 0.0, -1.0));
+        float spec = pow(max(dot(wn, H), 0.0), u_matA.w) * u_matB.x;
+        return v_tint * u_matA.rgb * lit + u_ld[1].rgb * vec3(spec);
+      }
       uniform vec4 u_mapB;      // x aoOn | y metallic | z roughness | w emisOn
       uniform vec3 u_emis;      // emissive colour
       uniform float u_tone; uniform float u_exposure;
@@ -912,7 +945,18 @@ export class Weblood {
       uniform sampler2D u_tex;      // material baseColor texture (unit 1); 1x1 white default
       out vec4 o;
       void main() {
-        vec3 c = v_col * texture(u_tex, v_uv).rgb;
+        vec3 c = v_col;
+        if (u_nrmOn > 0.5) {
+          vec3 N = normalize(v_wn);
+          vec3 dpdx = dFdx(v_wp), dpdy = dFdy(v_wp);
+          vec2 duvx = dFdx(v_uv), duvy = dFdy(v_uv);
+          vec3 T = normalize(dpdx * duvy.y - dpdy * duvx.y);
+          vec3 B = normalize(cross(N, T));
+          vec3 nm = texture(u_nrmMap, v_uv).xyz * 2.0 - 1.0;
+          N = normalize(T * nm.x + B * nm.y + N * nm.z);
+          c = litFS(v_wp, N);
+        }
+        c *= texture(u_tex, v_uv).rgb;
         if (u_mapB.x > 0.5) { float ao = texture(u_aoMap, v_uv).r; c *= mix(1.0, ao, 0.8); }
         if (u_mapB.w > 0.5) { c += texture(u_emisMap, v_uv).rgb * u_emis; }
         c *= mix(1.0, 0.8, u_mapB.y);                 // metallic: diffuse fade (approx)
@@ -966,6 +1010,9 @@ export class Weblood {
     this.uEmisMap = gl.getUniformLocation(prog, 'u_emisMap');
     this.uMapB = gl.getUniformLocation(prog, 'u_mapB');
     this.uEmis = gl.getUniformLocation(prog, 'u_emis');
+    this.uNrmMap = gl.getUniformLocation(prog, 'u_nrmMap');
+    gl.uniform1i(this.uNrmMap, 6);
+    this.uNrmOn = gl.getUniformLocation(prog, 'u_nrmOn');
     this.uTone = gl.getUniformLocation(prog, 'u_tone');
     this.uExposure = gl.getUniformLocation(prog, 'u_exposure');
     this.mapsEnabled = false;
