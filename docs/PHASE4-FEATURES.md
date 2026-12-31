@@ -109,3 +109,15 @@ earlier 'tracks 0' was a bench probe reading a missing host ABI constant).
 Open: skinned/anim fresh-path perf (CPU 0.27x vs three on Xbot) — cache the
 emit when only bones change, upload only used bones, and prune the animator's
 per-frame work (70 nodes x 36 tracks x 2 clips).
+
+
+### 4.4b-6 — animator rewrite (single-pass sampling)
+`wl.anim.evaluate` rewritten: base TRS -> `sample_clip` samples each track ONCE
+per clip into local TRS arrays -> TRS blend (nlerp quats, lerp T/S) -> world
+matrices by parent chain -> IBM -> palette. Removes the O(nodes x tracks) linear
+scan and per-chain-node track lookups. Xbot: weblood 0.1475 -> 0.0955 ms/frame
+(-35%), still FAIL 0.46x vs three 0.0438 ms. Skinned example 05 verified;
+55/55; checksum 334276854849676808; replay OK; native golden match=YES; kernel
+62.2 KB. Remaining animator cost: per-joint chain matrix building
+(T*R*S mat4 muls per ancestor per joint, ~50 joints x 3-4 ancestors) — next:
+cache local matrices per node once, and reuse culled joints only.

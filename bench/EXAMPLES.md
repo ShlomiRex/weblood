@@ -406,3 +406,11 @@ palette, not sim state):
 Expected: animation_skinning_blending from 0.27x to >1.25x without touching
 render/GL. Note the bench's three-side number also varies (0.04 in suite,
 0.176 in probe).
+
+
+## Animator rewrite run (ABI v15 + single-pass sampling)
+
+Xbot: weblood 0.0955 ms vs three 0.0438 ms -> **0.46x FAIL** (was 0.27x / 0.1475 ms).
+Suite this run: 8/10 PASS >=1.25x; animation_skinning_blending 0.46x FAIL;
+geometries_12 0.99x (noise, spread-flagged — kernel is 1.7 us/frame per the
+phase probe). RAM unchanged (0.90 / 23.75 / 13.69 / 6.67 / 0.89 / 7.83 / 2.27 MB).

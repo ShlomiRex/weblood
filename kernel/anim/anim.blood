@@ -21,89 +21,58 @@ fn clamp01(x: f32) -> f32 {
     if x < 0.0 { 0.0 } else { if x > 1.0 { 1.0 } else { x } }
 }
 
-/// Local TRS matrix of `node` at time `t`: base transforms overridden by any
-/// track targeting the node (LINEAR for T/S, nlerp for rotation).
+/// Sample one clip's tracks at time `t` into per-node local TRS arrays.
+/// Each track is evaluated exactly once (O(tracks)); callers pre-fill the
+/// arrays with the node table's base TRS.
 @overflow(wrap)
-fn node_local(geo: [f32], ab: u64, node: u64, t: f32) -> wl.math.Mat4 {
-    let nb: u64 = ab + wl.scene.ANIM_NODES + node * 12u64
-    let tx: f32 = geo[nb + 1u64]
-    let ty: f32 = geo[nb + 2u64]
-    let tz: f32 = geo[nb + 3u64]
-    let qx: f32 = geo[nb + 4u64]
-    let qy: f32 = geo[nb + 5u64]
-    let qz: f32 = geo[nb + 6u64]
-    let qw: f32 = geo[nb + 7u64]
-    let sx: f32 = geo[nb + 8u64]
-    let sy: f32 = geo[nb + 9u64]
-    let sz: f32 = geo[nb + 10u64]
+fn sample_clip(geo: [f32], ab: u64, t: f32, mut t3: [f32], mut q4: [f32], mut s3: [f32]) {
     let ntr: u64 = geo[ab + wl.scene.ANIM_HDR].to_u64()
     let k: u64 = 0
     while k < ntr && k < wl.scene.ANIM_MAX_TRACKS {
         let tb: u64 = ab + wl.scene.ANIM_TRACKS + k * 4u64
-        if geo[tb].to_u64() == node {
-            let path: u64 = geo[tb + 1u64].to_u64()
-            let off: u64 = geo[tb + 2u64].to_u64()
-            let cnt: u64 = geo[tb + 3u64].to_u64()
-            if cnt > 0u64 {
-                let tbase: u64 = ab + wl.scene.ANIM_TIMES + off
-                // segment [i0, i1] around t
-                let i0: u64 = 0
-                while i0 + 1u64 < cnt && geo[tbase + i0 + 1u64] <= t { i0 += 1u64 }
-                let i1: u64 = if i0 + 1u64 < cnt { i0 + 1u64 } else { i0 }
-                let f: f32 = if i1 == i0 {
-                    0.0
-                } else {
-                    let ta: f32 = geo[tbase + i0]
-                    let tb2: f32 = geo[tbase + i1]
-                    if tb2 > ta { clamp01((t - ta) / (tb2 - ta)) } else { 0.0 }
-                }
-                let v0: u64 = ab + wl.scene.ANIM_VALS + (off + i0) * 4u64
-                let v1: u64 = ab + wl.scene.ANIM_VALS + (off + i1) * 4u64
-                if path == 1u64 {
-                    let q0 = wl.math.Quat { x: geo[v0], y: geo[v0 + 1u64], z: geo[v0 + 2u64], w: geo[v0 + 3u64] }
-                    let q1 = wl.math.Quat { x: geo[v1], y: geo[v1 + 1u64], z: geo[v1 + 2u64], w: geo[v1 + 3u64] }
-                    let q = q0.nlerp(q1, f)
-                    qx = q.x; qy = q.y; qz = q.z; qw = q.w
-                } else if path == 0u64 {
-                    tx = geo[v0] + (geo[v1] - geo[v0]) * f
-                    ty = geo[v0 + 1u64] + (geo[v1 + 1u64] - geo[v0 + 1u64]) * f
-                    tz = geo[v0 + 2u64] + (geo[v1 + 2u64] - geo[v0 + 2u64]) * f
-                } else {
-                    sx = geo[v0] + (geo[v1] - geo[v0]) * f
-                    sy = geo[v0 + 1u64] + (geo[v1 + 1u64] - geo[v0 + 1u64]) * f
-                    sz = geo[v0 + 2u64] + (geo[v1 + 2u64] - geo[v0 + 2u64]) * f
-                }
+        let node: u64 = geo[tb].to_u64()
+        let path: u64 = geo[tb + 1u64].to_u64()
+        let off: u64 = geo[tb + 2u64].to_u64()
+        let cnt: u64 = geo[tb + 3u64].to_u64()
+        if node < wl.scene.ANIM_MAX_NODES && cnt > 0u64 {
+            let tbase: u64 = ab + wl.scene.ANIM_TIMES + off
+            let i0: u64 = 0
+            while i0 + 1u64 < cnt && geo[tbase + i0 + 1u64] <= t { i0 += 1u64 }
+            let i1: u64 = if i0 + 1u64 < cnt { i0 + 1u64 } else { i0 }
+            let f: f32 = if i1 == i0 {
+                0.0
+            } else {
+                let ta: f32 = geo[tbase + i0]
+                let tb2: f32 = geo[tbase + i1]
+                if tb2 > ta { clamp01((t - ta) / (tb2 - ta)) } else { 0.0 }
+            }
+            let v0: u64 = ab + wl.scene.ANIM_VALS + (off + i0) * 4u64
+            let v1: u64 = ab + wl.scene.ANIM_VALS + (off + i1) * 4u64
+            if path == 1u64 {
+                let q0 = wl.math.Quat { x: geo[v0], y: geo[v0 + 1u64], z: geo[v0 + 2u64], w: geo[v0 + 3u64] }
+                let q1 = wl.math.Quat { x: geo[v1], y: geo[v1 + 1u64], z: geo[v1 + 2u64], w: geo[v1 + 3u64] }
+                let q = q0.nlerp(q1, f)
+                q4[node * 4u64] = q.x; q4[node * 4u64 + 1u64] = q.y
+                q4[node * 4u64 + 2u64] = q.z; q4[node * 4u64 + 3u64] = q.w
+            } else if path == 0u64 {
+                t3[node * 3u64] = geo[v0] + (geo[v1] - geo[v0]) * f
+                t3[node * 3u64 + 1u64] = geo[v0 + 1u64] + (geo[v1 + 1u64] - geo[v0 + 1u64]) * f
+                t3[node * 3u64 + 2u64] = geo[v0 + 2u64] + (geo[v1 + 2u64] - geo[v0 + 2u64]) * f
+            } else {
+                s3[node * 3u64] = geo[v0] + (geo[v1] - geo[v0]) * f
+                s3[node * 3u64 + 1u64] = geo[v0 + 1u64] + (geo[v1 + 1u64] - geo[v0 + 1u64]) * f
+                s3[node * 3u64 + 2u64] = geo[v0 + 2u64] + (geo[v1 + 2u64] - geo[v0 + 2u64]) * f
             }
         }
         k += 1u64
     }
-    wl.math.Mat4.from_translation(wl.math.Vec3.new(tx, ty, tz))
-        .mul(wl.math.Mat4.from_quat(wl.math.Quat { x: qx, y: qy, z: qz, w: qw }))
-        .mul(wl.math.Mat4.from_scale(wl.math.Vec3.new(sx, sy, sz)))
-}
-
-/// World matrix of `node`: parent chain multiplied root-down.
-@overflow(wrap)
-fn node_world(geo: [f32], ab: u64, node: u64, t: f32) -> wl.math.Mat4 {
-    let chain: [u64; 96] = [999u64; 96]
-    let depth: u64 = 0
-    let cur: u64 = node
-    while cur != 999u64 && depth < 96u64 {
-        chain[depth] = cur
-        depth += 1u64
-        cur = geo[ab + wl.scene.ANIM_NODES + cur * 12u64].to_u64()
-    }
-    let w = wl.math.Mat4.identity()
-    let dk: u64 = depth
-    while dk > 0u64 {
-        dk -= 1u64
-        w = w.mul(node_local(geo, ab, chain[dk], t))
-    }
-    w
 }
 
 /// Advance the animation clock by `dt` (looping) and refill the bone palette.
 /// No-op when the loaded document has no skin.
+/// 2-clip crossfade: clip A at `ab`, clip B at `ab + ANIM_FLOATS`;
+/// weight = clamp01(state[H_ANIM_W]). Rewritten as: base TRS -> sample each
+/// clip's tracks once -> TRS blend -> local/world matrices by parent chain.
 @overflow(wrap)
 pub fn evaluate(mut state: [f32], geo: [f32], dt: f32) {
     let joints: u64 = geo[wl.scene.G_SKIN_JOINTS].to_u64()
@@ -115,27 +84,79 @@ pub fn evaluate(mut state: [f32], geo: [f32], dt: f32) {
     state[wl.scene.H_ANIM_T] = t
     let nn: u64 = geo[wl.scene.G_NODE_COUNT].to_u64()
     let nj: u64 = if joints > wl.scene.MAX_BONES { wl.scene.MAX_BONES } else { joints }
-    // 2-clip crossfade: clip B lives at ab + ANIM_FLOATS; weight = state[H_ANIM_W]
     let ab2: u64 = ab + wl.scene.ANIM_FLOATS
     let has_b: bool = geo[ab2 + wl.scene.ANIM_HDR] >= 0.0
     let wb: f32 = clamp01(state[wl.scene.H_ANIM_W])
+
+    // local TRS of clip A (and B when blending)
+    let ta: [f32; 288] = [0.0; 288]
+    let qa: [f32; 384] = [0.0; 384]
+    let sa: [f32; 288] = [0.0; 288]
     let i: u64 = 0
-    while i < nn && i < wl.scene.ANIM_MAX_NODES {
-        let jix: f32 = geo[ab + wl.scene.ANIM_NODES + i * 12u64 + 11u64]
+    while i < nn {
+        let nb: u64 = ab + wl.scene.ANIM_NODES + i * 12u64
+        ta[i * 3u64] = geo[nb + 1u64]; ta[i * 3u64 + 1u64] = geo[nb + 2u64]; ta[i * 3u64 + 2u64] = geo[nb + 3u64]
+        qa[i * 4u64] = geo[nb + 4u64]; qa[i * 4u64 + 1u64] = geo[nb + 5u64]
+        qa[i * 4u64 + 2u64] = geo[nb + 6u64]; qa[i * 4u64 + 3u64] = geo[nb + 7u64]
+        sa[i * 3u64] = geo[nb + 8u64]; sa[i * 3u64 + 1u64] = geo[nb + 9u64]; sa[i * 3u64 + 2u64] = geo[nb + 10u64]
+        i += 1u64
+    }
+    sample_clip(geo, ab, t, mut ta, mut qa, mut sa)
+    if has_b && wb > 0.001 {
+        let tb: [f32; 288] = [0.0; 288]
+        let qb: [f32; 384] = [0.0; 384]
+        let sb: [f32; 288] = [0.0; 288]
+        let j: u64 = 0
+        while j < nn {
+            let nb: u64 = ab + wl.scene.ANIM_NODES + j * 12u64
+            tb[j * 3u64] = geo[nb + 1u64]; tb[j * 3u64 + 1u64] = geo[nb + 2u64]; tb[j * 3u64 + 2u64] = geo[nb + 3u64]
+            qb[j * 4u64] = geo[nb + 4u64]; qb[j * 4u64 + 1u64] = geo[nb + 5u64]
+            qb[j * 4u64 + 2u64] = geo[nb + 6u64]; qb[j * 4u64 + 3u64] = geo[nb + 7u64]
+            sb[j * 3u64] = geo[nb + 8u64]; sb[j * 3u64 + 1u64] = geo[nb + 9u64]; sb[j * 3u64 + 2u64] = geo[nb + 10u64]
+            j += 1u64
+        }
+        sample_clip(geo, ab2, t, mut tb, mut qb, mut sb)
+        let m: u64 = 0
+        while m < nn {
+            ta[m * 3u64] = ta[m * 3u64] + (tb[m * 3u64] - ta[m * 3u64]) * wb
+            ta[m * 3u64 + 1u64] = ta[m * 3u64 + 1u64] + (tb[m * 3u64 + 1u64] - ta[m * 3u64 + 1u64]) * wb
+            ta[m * 3u64 + 2u64] = ta[m * 3u64 + 2u64] + (tb[m * 3u64 + 2u64] - ta[m * 3u64 + 2u64]) * wb
+            sa[m * 3u64] = sa[m * 3u64] + (sb[m * 3u64] - sa[m * 3u64]) * wb
+            sa[m * 3u64 + 1u64] = sa[m * 3u64 + 1u64] + (sb[m * 3u64 + 1u64] - sa[m * 3u64 + 1u64]) * wb
+            sa[m * 3u64 + 2u64] = sa[m * 3u64 + 2u64] + (sb[m * 3u64 + 2u64] - sa[m * 3u64 + 2u64]) * wb
+            let q0 = wl.math.Quat { x: qa[m * 4u64], y: qa[m * 4u64 + 1u64], z: qa[m * 4u64 + 2u64], w: qa[m * 4u64 + 3u64] }
+            let q1 = wl.math.Quat { x: qb[m * 4u64], y: qb[m * 4u64 + 1u64], z: qb[m * 4u64 + 2u64], w: qb[m * 4u64 + 3u64] }
+            let q = q0.nlerp(q1, wb)
+            qa[m * 4u64] = q.x; qa[m * 4u64 + 1u64] = q.y; qa[m * 4u64 + 2u64] = q.z; qa[m * 4u64 + 3u64] = q.w
+            m += 1u64
+        }
+    }
+
+    // world matrices by parent chain -> palette
+    let chain: [u64; 96] = [999u64; 96]
+    let n: u64 = 0
+    while n < nn {
+        let jix: f32 = geo[ab + wl.scene.ANIM_NODES + n * 12u64 + 11u64]
         if jix >= 0.0 {
             let j: u64 = jix.to_u64()
             if j < nj {
-                let wa = node_world(geo, ab, i, t)
-                let w = if has_b && wb > 0.001 {
-                    let wbb = node_world(geo, ab2, i, t)
-                    let mm: [f32; 16] = [0.0; 16]
-                    let q: u64 = 0
-                    while q < 16u64 {
-                        mm[q] = wa.m[q] + (wbb.m[q] - wa.m[q]) * wb
-                        q += 1u64
-                    }
-                    wl.math.Mat4 { m: mm }
-                } else { wa }
+                let depth: u64 = 0
+                let cur: u64 = n
+                while cur != 999u64 && depth < 96u64 {
+                    chain[depth] = cur
+                    depth += 1u64
+                    cur = geo[ab + wl.scene.ANIM_NODES + cur * 12u64].to_u64()
+                }
+                let w = wl.math.Mat4.identity()
+                let dk: u64 = depth
+                while dk > 0u64 {
+                    dk -= 1u64
+                    let q: u64 = chain[dk]
+                    let lm = wl.math.Mat4.from_translation(wl.math.Vec3.new(ta[q * 3u64], ta[q * 3u64 + 1u64], ta[q * 3u64 + 2u64]))
+                        .mul(wl.math.Mat4.from_quat(wl.math.Quat { x: qa[q * 4u64], y: qa[q * 4u64 + 1u64], z: qa[q * 4u64 + 2u64], w: qa[q * 4u64 + 3u64] }))
+                        .mul(wl.math.Mat4.from_scale(wl.math.Vec3.new(sa[q * 3u64], sa[q * 3u64 + 1u64], sa[q * 3u64 + 2u64])))
+                    w = w.mul(lm)
+                }
                 let ibm = read_mat4(geo, ab + wl.scene.ANIM_IBM + j * 16u64)
                 let m = w.mul(ibm)
                 let po: u64 = wl.scene.PALETTE_BASE + j * 16u64
@@ -146,7 +167,7 @@ pub fn evaluate(mut state: [f32], geo: [f32], dt: f32) {
                 }
             }
         }
-        i += 1u64
+        n += 1u64
     }
 }
 
