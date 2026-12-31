@@ -18,7 +18,7 @@
 #define STATE_FLOATS 149280
 #define INPUT_FLOATS 16
 #define VIEW_FLOATS 96
-#define DRAWLIST_FLOATS 16912
+#define DRAWLIST_FLOATS 49168
 #define GEO_FLOATS 8388608
 #define H_DIST 0
 #define H_SPEED 1
@@ -40,7 +40,7 @@
 #define D_CMD_COUNT 0
 #define D_CMDS 16
 #define CMD_STRIDE 8
-#define D_INST 528
+#define D_INST 32784
 #define INST_STRIDE 4
 #define V_EYE 0
 #define V_TARGET 3

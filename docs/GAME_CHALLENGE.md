@@ -134,3 +134,15 @@ calls initGL only if GL is not up and otherwise appends just the new mesh's VBO/
 Result (t=6 s): addMs 2965 -> 19 ms for 400 meshes (150x). Full uncapped scene: 3088 objects,
 3074 addGeometry = 60 ms total, 0 JS errors, ~189 frames / 9 s (~21 fps), sync 6.8 ms/frame,
 engine render <1 ms. Pins green 55/55, native match=YES, GL golden unchanged.
+
+
+### G-GAME-3: drawlist MAX_CMD lift (ABI v17, 2026-12-31)
+
+Symptoms: full scene registered (3088 objects) but engine `info().render.calls = 0` -> black canvas.
+Cause: kernel `MAX_CMD = 64` emits one draw command per mesh; 3077 meshes overflowed it.
+Fix: MAX_CMD 64->4096, D_INST 32784, DRAWLIST_FLOATS 49168 (host wl.js/wl_wgpu + native/main.m synced).
+Result: calls 6152, triangles 623036, lines 280, 0 errors, ~287 frames; shim sync 2.2 ms, engine render
+10.8 ms/frame for 3088 objects (2 passes: shadow + main).
+Visual (screenshot): terrain + pond + player rendered, but the world is washed out by fog/pink and
+terrain is teal -> remaining gaps: linear Fog depth model, vertex-colour stream, sky ShaderMaterial,
+flatShading, Points.

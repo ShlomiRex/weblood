@@ -147,6 +147,14 @@ verts/18i, shiny), 2 quad (4v/6i, matte).
   `bench/BENCHMARKS.md`.
 
 
+## v17 — drawlist command cap lift (2026-12-31)
+
+`MAX_CMD` 64 -> 4096 (one command per mesh bucket; a real game has 3000+ meshes — with MAX_CMD 64 the
+kernel emitted 0 commands and the canvas was black). `D_INST = 16 + 4096*8 = 32784`,
+`DRAWLIST_FLOATS = 32784 + 4096*4 = 49168`. Host ABI mirrors + native/main.m constants updated.
+Pins: 55/55, checksum unchanged, native golden = web pin match=YES. Result on sunny-meadow:
+info().render calls 0 -> 6152, triangles 0 -> 623036, ~287 frames rendered, 0 JS errors.
+
 ## v16 — game-challenge cap lift (2026-12-31)
 
 Raised flat-table caps so a real three.js game (hundreds/thousands of per-object materials) fits:

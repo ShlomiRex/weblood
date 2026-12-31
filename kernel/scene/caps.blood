@@ -77,13 +77,13 @@ pub const D_CMD_COUNT: u64 = 0
 pub const D_INST_COUNT: u64 = 1
 pub const D_CMDS: u64 = 16
 pub const CMD_STRIDE: u64 = 8
-pub const MAX_CMD: u64 = 64
-pub const D_INST: u64 = D_CMDS + MAX_CMD * CMD_STRIDE        // 528
+pub const MAX_CMD: u64 = 4096
+pub const D_INST: u64 = D_CMDS + MAX_CMD * CMD_STRIDE        // 32784 (v17)
 /// Compact instance record: x, y, z, slot (static pose/scale/tint live in the
 /// static region, fetched on the GPU by slot).
 pub const INST_STRIDE: u64 = 4
 pub const MAX_INST: u64 = 4096
-pub const DRAWLIST_FLOATS: u64 = D_INST + MAX_INST * INST_STRIDE   // 131600
+pub const DRAWLIST_FLOATS: u64 = D_INST + MAX_INST * INST_STRIDE   // 49168 (v17)
 
 // ── view region (16 in + 16 vp + 44 lights out = 76, padded to 96) ──────────
 pub const VIEW_FLOATS: u64 = 96
