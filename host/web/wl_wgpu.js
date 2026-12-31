@@ -798,7 +798,10 @@ export class WeBloodWgpu {
     }
     if (n > 0) q.writeBuffer(this.instanceBuf, 0, this.dl.subarray(ABI.D_INST, ABI.D_INST + n * ABI.INST_STRIDE));
 
-    const target = this._target || this.ctx.getCurrentTexture();
+    const rt = this._rt || null;
+    const target = rt ? rt.tex : (this._target || this.ctx.getCurrentTexture());
+    const depthV = rt ? rt.depthView : this._depthView;
+    const tw = rt ? rt.w : (this._targetW || this.canvas.width), th = rt ? rt.h : (this._targetH || this.canvas.height);
     const enc = device.createCommandEncoder();
     const pass = enc.beginRenderPass({
       colorAttachments: [{
@@ -807,10 +810,12 @@ export class WeBloodWgpu {
         loadOp: 'clear', storeOp: 'store',
       }],
       depthStencilAttachment: {
-        view: this._depthView,
+        view: depthV,
         depthClearValue: 1.0, depthLoadOp: 'clear', depthStoreOp: 'store',
       },
     });
+    if (this._scissor) { const sc = this._scissor; pass.setScissorRect(sc.x, Math.max(0, th - (sc.y + sc.h)), Math.max(1, sc.w), Math.max(1, sc.h)); }
+    if (this._viewport) { const v = this._viewport; pass.setViewport(v.x, Math.max(0, th - (v.y + v.h)), Math.max(1, v.w), Math.max(1, v.h), 0, 1); }
     if (n > 0) {
       pass.setPipeline(this.pipeline);
       this._curPipe = this.pipeline;
@@ -843,6 +848,50 @@ export class WeBloodWgpu {
 
   /** Golden-image hash — async (WebGPU readback needs mapAsync). Same scene as
    *  the WebGL2 host: seed 1, 60 steps, 256x256, FNV-1a over RGBA (bottom-up). */
+  /** G15-rem (WGSL): offscreen colour+depth render target. */
+  addRenderTarget(w, h) {
+    const device = this.device;
+    const tex = device.createTexture({ size: [w, h], format: this.format,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING });
+    const depth = device.createTexture({ size: [w, h], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+    const rt = { w, h, tex, view: tex.createView(), depth, depthView: depth.createView() };
+    return rt;
+  }
+  /** Bind (or clear with null) an offscreen render target for subsequent render() calls. */
+  renderTo(rt) {
+    this._rt = rt || null;
+    if (rt) this.view[ABI.V_ASPECT] = rt.w / rt.h;
+    return this;
+  }
+  /** G15-rem (WGSL): scissor / viewport in GL bottom-up pixel coords (null clears). */
+  setScissor(x, y, w, h) { this._scissor = (x === null || x === undefined) ? null : { x: x | 0, y: y | 0, w: w | 0, h: h | 0 }; return this; }
+  setViewport(x, y, w, h) { this._viewport = (x === null || x === undefined) ? null : { x: x | 0, y: y | 0, w: w | 0, h: h | 0 }; return this; }
+  /** G15-rem (WGSL): read RGBA8 pixels back from a render target (GL row order: bottom-up). */
+  async readRenderTarget(rt, x = 0, y = 0, w = rt.w, h = rt.h) {
+    const device = this.device;
+    w = Math.max(1, Math.min(w | 0, rt.w)); h = Math.max(1, Math.min(h | 0, rt.h));
+    x = Math.max(0, Math.min(x | 0, rt.w - w)); y = Math.max(0, Math.min(y | 0, rt.h - h));
+    const bpr = Math.ceil(rt.w * 4 / 256) * 256;
+    const buf = device.createBuffer({ size: bpr * rt.h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = device.createCommandEncoder();
+    enc.copyTextureToBuffer({ texture: rt.tex }, { buffer: buf, bytesPerRow: bpr }, [rt.w, rt.h]);
+    device.queue.submit([enc.finish()]);
+    await buf.mapAsync(GPUMapMode.READ);
+    const raw = new Uint8Array(buf.getMappedRange());
+    const out = new Uint8Array(w * h * 4);
+    const bgra = this.format === 'bgra8unorm';
+    for (let ry = 0; ry < h; ry++) {
+      const srcRow = (rt.h - 1 - (y + ry)) * bpr;      // GL bottom-up order: first returned row = lowest y
+      const dstRow = ry * w * 4;
+      for (let rx = 0; rx < w; rx++) {
+        const o = srcRow + (x + rx) * 4, d = dstRow + rx * 4;
+        if (bgra) { out[d] = raw[o + 2]; out[d + 1] = raw[o + 1]; out[d + 2] = raw[o]; out[d + 3] = raw[o + 3]; }
+        else { out[d] = raw[o]; out[d + 1] = raw[o + 1]; out[d + 2] = raw[o + 2]; out[d + 3] = raw[o + 3]; }
+      }
+    }
+    buf.unmap(); buf.destroy();
+    return { width: w, height: h, data: out };
+  }
   async golden(wpx = 256, hpx = 256) {
     const device = this.device;
     const saveW = this.canvas.width, saveH = this.canvas.height;
@@ -853,11 +902,11 @@ export class WeBloodWgpu {
     const depth = device.createTexture({ size: [wpx, hpx], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
     const savedDepth = this._depthView;
     this._depthView = depth.createView();
-    this._target = tex;
+    this._target = tex; this._targetW = wpx; this._targetH = hpx;
     this.view[ABI.V_ASPECT] = wpx / hpx;
     this.reset(1);
     for (let i = 0; i < 60; i++) { this.step(0.0167); this.render(); }
-    this._target = null;
+    this._target = null; this._targetW = 0; this._targetH = 0;
     this._depthView = savedDepth;
     depth.destroy();
     const bpr = Math.ceil(wpx * 4 / 256) * 256;

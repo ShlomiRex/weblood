@@ -563,7 +563,7 @@ already exists on WGSL+MSL; the following remain **DEFERRED (not done)** with re
   globals carry only sun + 4 legacy point lights.
 - shadow modes basic/pcf/pcfsoft/vsm + size/bias/normalBias/radius/autoUpdate: ⏳ deferred 2026-12-31
   (G15-rem) — shadow pass/VP slots not implemented in WGPU/Metal hosts.
-- MSAA/depth/MRT render targets + readback + scissor/viewport: ⏳ deferred 2026-12-31 (G15-rem).
+- MSAA/depth/MRT render targets + readback + scissor/viewport: ✅ PARTIAL 2026-12-31 (WGSL): `addRenderTarget(w,h)` (colour + depth24plus), `renderTo(rt)`, `readRenderTarget(rt,x,y,w,h)` (RGBA8, GL bottom-up order), `setScissor`, `setViewport` (bottom-up coords); probe 128×128 RT nonClear 58 px, scissor left 28/right 0, viewport quadrant 13/outside 0, golden pin 0x92cd3d0bb5ac71bd held. Still ⏳: MSAA targets, MRT attachments, Metal equivalents (G15-rem).
 - log depth, post pass + pass chain/bloom, sky, GPGPU: ⏳ deferred 2026-12-31 (G15-rem).
 - overlays (lines/points), sprites/billboards: ⏳ deferred 2026-12-31 (G15-rem) — GL-only pipelines.
 - HDR RGBE / compressed textures / cube maps / DDS: ⏳ deferred 2026-12-31 (G14-rem).

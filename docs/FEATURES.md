@@ -476,6 +476,8 @@ three-adapter}.js, index.html (playable ?engine=), bench.html (comparison).
 
 ## G15 — Backend parity II (lighting, shadows, RT breadth, post, morph) — scope-accounted 2026-12-31
 
+- **G15-rem slice (WGSL RT breadth) 2026-12-31**: `addRenderTarget(w,h)` colour+depth target, `renderTo(rt)`, `readRenderTarget(rt,x,y,w,h)` (copyTextureToBuffer, GL bottom-up rows), `setScissor`/`setViewport` (GL bottom-up coords converted for WebGPU pass). Probes: 128² RT draws (58 non-clear px), scissor isolates left half (28/0), viewport isolates bottom-left quadrant (13/0), WebGPU pin 0x92cd3d0bb5ac71bd unchanged.
+
 Existing on WGSL+MSL: ambient/sun/point lighting (P1–P3), hemisphere env (P6a), tone mapping + FogExp2
 (G14.5). All remaining G15 features (spot/point physical decay, SH probe, helpers, shadow modes + bias
 controls, MSAA/depth/MRT/readback/scissor, log depth, post/bloom/sky/GPGPU, overlays/sprites, alpha
