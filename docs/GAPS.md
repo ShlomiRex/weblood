@@ -85,9 +85,9 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | KTX2 / Basis Universal (compressed, GPU-transcoded) | ⚠ | uncompressed RGBA8/SRGB8 only; no UASTC/ETC1S transcode |
 | DDS / TGA / PVR loaders | ❌ | — |
 | CubeTexture / cube render targets | ❌ | — |
-| Texture wrap modes beyond CLAMP_TO_EDGE | ❌ | glTF sampler wrap ignored (repeat/clamp) — CLAMP fixed |
-| Mipmaps | ✅ | generateMipmap (no per-texture filter/LOD control) |
-| Anisotropy | ❌ | — |
+| Texture wrap modes beyond CLAMP_TO_EDGE | ✅ GL | `addTexture(url,{wrap:'clamp'|'repeat'|'mirror'|[s,t]})`, `setTextureParams(slot,opts)`; glTF `samplers[]` parsed (wrapS/wrapT/minFilter; glTF default REPEAT) |
+| Mipmaps | ✅ GL | generateMipmap + per-texture filter choice (nearest/linear/nearestMipmap/linearMipmap/trilinear) |
+| Anisotropy | ✅ GL | EXT_texture_filter_anisotropic via `{aniso:N}` on addTexture/setTextureParams (clamped to MAX_TEXTURE_MAX_ANISOTROPY_EXT) |
 | Compressed texture formats (S3TC/ETC/ASTC) | ❌ | — |
 | Multiple texture units per material (normal/emissive/ao maps) | ⚠ | GL FS has slots for nrm/emis/ao; material API exposes baseColor + maps flag |
 
@@ -202,6 +202,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | per-material env/IBL (prefilter-lite) | ✅ GL | ❌ debt | ❌ debt |
 | main-pass custom shader hook (fragment + hook + user uniforms) | ✅ GL | ❌ debt | ❌ debt |
 | vertex colours (COLOR_0, host-extracted stream) | ✅ GL | ❌ debt | ❌ debt |
+| sampler controls (wrap/filter/anisotropy) | ✅ GL | ❌ debt | ❌ debt |
 | material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ❌ debt | ❌ debt |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ❌ | ❌ |

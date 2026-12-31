@@ -311,6 +311,17 @@ export class Weblood {
       this.gltfBitmaps = bitmaps;   // released after the texture upload below
       this.initGL(this.canvas);     // rebuild VAOs + textures
       const gl = this.gl;
+      // G2: glTF samplers[] -> wrap modes + filters per image texture (glTF default wrap REPEAT, min LINEAR_MIPMAP_LINEAR)
+      const samplersDoc = doc.samplers || [];
+      const glTFWrap = { 33071: 'clamp', 33648: 'mirror', 10497: 'repeat' };
+      const glTFFilter = { 9728: 'nearest', 9729: 'linear', 9984: 'nearestMipmap', 9985: 'linearMipmap', 9986: 'nearestMipmap', 9987: 'trilinear' };
+      const samplerFor = (imgIdx) => {
+        const tx = texs.find(t => t.source === imgIdx);
+        const sm = tx && tx.sampler != null ? samplersDoc[tx.sampler] : null;
+        if (!sm) return { wrap: 'repeat', filter: 'trilinear' };
+        return { wrap: [glTFWrap[sm.wrapS] !== undefined ? glTFWrap[sm.wrapS] : 'repeat', glTFWrap[sm.wrapT] !== undefined ? glTFWrap[sm.wrapT] : 'repeat'], filter: glTFFilter[sm.minFilter] || 'trilinear' };
+      };
+      this.texInfo = this.texInfo || [];
       for (let i = 0; i < bitmaps.length; i++) {
         if (!bitmaps[i]) continue;
         const t = gl.createTexture();
@@ -318,11 +329,10 @@ export class Weblood {
         gl.bindTexture(gl.TEXTURE_2D, t);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmaps[i]);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         gl.generateMipmap(gl.TEXTURE_2D);
+        const sinfo = samplerFor(i);
+        this._texParams(t, sinfo);
+        this.texInfo[i + 1] = this._normTexInfo(sinfo);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         this.textures[i + 1] = t;
         this.glMem.tex += Math.round(bitmaps[i].width * bitmaps[i].height * 4 * 1.33);
@@ -507,7 +517,52 @@ export class Weblood {
     return slot;
   }
 
-  async addTexture(url) {
+  /** G2 texture sampler controls: opts { wrap: 'clamp'|'repeat'|'mirror'|[s,t], filter: 'nearest'|'linear'|'nearestMipmap'|'linearMipmap'|'trilinear', aniso: number } */
+  _normTexInfo(o = {}) {
+    return { wrap: o.wrap !== undefined ? o.wrap : 'clamp', filter: o.filter || 'trilinear', aniso: o.aniso || 1 };
+  }
+  _texParams(t, o = {}) {
+    const gl = this.gl;
+    const W = { clamp: gl.CLAMP_TO_EDGE, repeat: gl.REPEAT, mirror: gl.MIRRORED_REPEAT };
+    const F = {
+      nearest: [gl.NEAREST, gl.NEAREST], linear: [gl.LINEAR, gl.LINEAR],
+      nearestMipmap: [gl.NEAREST_MIPMAP_NEAREST, gl.NEAREST],
+      linearMipmap: [gl.LINEAR_MIPMAP_NEAREST, gl.LINEAR],
+      trilinear: [gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR],
+    };
+    const wrap = o.wrap !== undefined ? o.wrap : 'clamp';
+    const ws = Array.isArray(wrap) ? wrap[0] : wrap, wt = Array.isArray(wrap) ? wrap[1] : wrap;
+    const f = F[o.filter || 'trilinear'] || F.trilinear;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, W[ws] !== undefined ? W[ws] : gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, W[wt] !== undefined ? W[wt] : gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f[0]);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f[1]);
+    if (o.aniso > 1) {
+      if (!this._aniso) this._aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+      if (this._aniso) {
+        const mx = gl.getParameter(this._aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1;
+        gl.texParameterf(gl.TEXTURE_2D, this._aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(o.aniso, mx));
+      }
+    }
+  }
+  /** G2: change sampler state of an existing texture slot (wrap/filter/anisotropy). */
+  setTextureParams(slot, opts = {}) {
+    this.texInfo = this.texInfo || [];
+    const info = Object.assign(this._normTexInfo({}), this.texInfo[slot] || {}, opts);
+    this.texInfo[slot] = info;
+    const t = this.textures[slot];
+    if (t) {
+      const gl = this.gl;
+      const prev = gl.getParameter(gl.ACTIVE_TEXTURE);
+      gl.activeTexture(gl.TEXTURE1);
+      this._texParams(t, info);
+      gl.activeTexture(prev);
+    }
+    return this;
+  }
+
+  async addTexture(url, opts = {}) {
     const img = await createImageBitmap(await (await fetch(url, { cache: 'no-store' })).blob());
     const gl = this.gl;
     const t = gl.createTexture();
@@ -515,14 +570,13 @@ export class Weblood {
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.generateMipmap(gl.TEXTURE_2D);
+    this._texParams(t, opts);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     const slot = this.textures.length;
     this.textures[slot] = t;
+    this.texInfo = this.texInfo || [];
+    this.texInfo[slot] = this._normTexInfo(opts);
     this.glMem.tex += Math.round((img.width || 1) * (img.height || 1) * 4 * 1.33);
     this._lastMat = -1;
     this._invalidateDlist();
