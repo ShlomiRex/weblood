@@ -2858,7 +2858,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     if (cprev !== undefined && cprev === sig) {
       // still apply cheap GL state guards (cull / polygon offset) only when needed
     }
-    if (cprev !== sig) {
+    if (true) {   // per-bind upload: GL uniform state is shared, other materials overwrite it between binds
       mc[matIx] = sig;
     if (cp) {
       const L = cp.L;
