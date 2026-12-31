@@ -721,13 +721,14 @@ export class WeBloodWgpu {
   }
 
   /** G14.6: pipeline variant cache — cull mode ('none'|'back'|'front') + depth bias (polygonOffset). */
-  getPipeline(cull = 'none', bias = 0, slope = 0, blend = false) {
-    const key = cull + ':' + bias + ':' + slope + (blend ? ':b' : '');
+  getPipeline(cull = 'none', bias = 0, slope = 0, blend = false, samples = 1) {
+    const key = cull + ':' + bias + ':' + slope + (blend ? ':b' : '') + ':m' + samples;
     let pl = this._pipeCache.get(key);
     if (pl) return pl;
     const device = this.device;
     const base = this._pipeBase;
     pl = device.createRenderPipeline(Object.assign({}, base, {
+      ...(samples > 1 ? { multisample: { count: samples } } : {}),
       primitive: { topology: 'triangle-list', cullMode: cull },
       depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal', depthBias: bias, depthBiasSlopeScale: slope },
       ...(blend ? { fragment: Object.assign({}, base.fragment, { targets: [{ format: this.format, blend: {
@@ -892,6 +893,7 @@ export class WeBloodWgpu {
     const rt = this._rt || null;
     const target = rt ? rt.tex : (this._target || this.ctx.getCurrentTexture());
     const depthV = rt ? rt.depthView : this._depthView;
+    const MS = (rt && rt.samples > 1) ? rt.samples : 1;
     const tw = rt ? rt.w : (this._targetW || this.canvas.width), th = rt ? rt.h : (this._targetH || this.canvas.height);
     const enc = device.createCommandEncoder();
     if (this.shadows && this._shadowView && n > 0) {
@@ -917,7 +919,8 @@ export class WeBloodWgpu {
     }
     const pass = enc.beginRenderPass({
       colorAttachments: [{
-        view: target.createView(),
+        view: (rt && rt.samples > 1) ? rt.msaaView : target.createView(),
+        ...((rt && rt.samples > 1) ? { resolveTarget: rt.view } : {}),
         clearValue: { r: 0.043, g: 0.047, b: 0.063, a: 1 },
         loadOp: 'clear', storeOp: 'store',
       }],
@@ -947,8 +950,9 @@ export class WeBloodWgpu {
       this._curPipe = null;
     }
     if (n > 0) {
-      pass.setPipeline(this.pipeline);
-      this._curPipe = this.pipeline;
+      const basePl = MS > 1 ? this._msaaBase(MS) : this.pipeline;
+      pass.setPipeline(basePl);
+      this._curPipe = basePl;
       pass.setBindGroup(0, this.group0);
       const cmds = this.dl[ABI.D_CMD_COUNT] | 0;
       const tr = [];
@@ -962,7 +966,8 @@ export class WeBloodWgpu {
         {
           const cull = (this.matSide && this.matSide[matIx]) || 'none';
           const po = (this.matBias && this.matBias[matIx]) || null;
-          const pl = this.logDepthFc > 0 ? ((cull === 'none' && !po) ? this._logPipeline() : this.getPipeline(cull, po ? po[1] | 0 : 0, po ? po[0] : 0)) : ((cull === 'none' && !po) ? this.pipeline : this.getPipeline(cull, po ? po[1] | 0 : 0, po ? po[0] : 0));
+          const def = (cull === 'none' && !po);
+          const pl = def ? (this.logDepthFc > 0 ? this._logPipeline() : basePl) : this.getPipeline(cull, po ? po[1] | 0 : 0, po ? po[0] : 0, false, MS);
           if (pl !== this._curPipe) { pass.setPipeline(pl); this._curPipe = pl; }
         }
         pass.setBindGroup(1, this.matGroups[matIx] || this.matGroups[0]);
@@ -984,7 +989,7 @@ export class WeBloodWgpu {
         for (const t of tr) {
           const mesh = this.meshes[t.meshIx];
           const cull = (this.matSide && this.matSide[t.matIx]) || 'none';
-          const pl = this.getPipeline(cull, 0, 0, true);
+          const pl = this.getPipeline(cull, 0, 0, true, MS);
           if (pl !== this._curPipe) { pass.setPipeline(pl); this._curPipe = pl; }
           pass.setBindGroup(1, this.matGroups[t.matIx] || this.matGroups[0]);
           pass.setVertexBuffer(0, mesh.vbo);
@@ -1180,6 +1185,14 @@ struct SkyU { invVP: mat4x4<f32>, top: vec4<f32>, hor: vec4<f32>, gnd: vec4<f32>
     this._curPipe = null;
     return this;
   }
+  _msaaBase(samples) {
+    const base = this._pipeBase;
+    const key = 'base:m' + samples;
+    const c = this._pipeCache || (this._pipeCache = new Map());
+    let pl = c.get(key);
+    if (!pl) { pl = this.device.createRenderPipeline(Object.assign({}, base, { multisample: { count: samples } })); c.set(key, pl); }
+    return pl;
+  }
   _logPipeline() {
     if (this._logPipe) return this._logPipe;
     const base = this._pipeBase;
@@ -1224,12 +1237,20 @@ struct SkyU { invVP: mat4x4<f32>, top: vec4<f32>, hor: vec4<f32>, gnd: vec4<f32>
     return out;
   }
   /** G15-rem (WGSL): offscreen colour+depth render target. */
-  addRenderTarget(w, h) {
+  addRenderTarget(w, h, opts = {}) {
     const device = this.device;
+    const samples = Math.max(1, opts.samples | 0 || 1);
     const tex = device.createTexture({ size: [w, h], format: this.format,
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING });
     const depth = device.createTexture({ size: [w, h], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
-    const rt = { w, h, tex, view: tex.createView(), depth, depthView: depth.createView() };
+    const rt = { w, h, samples, tex, view: tex.createView(), depth, depthView: depth.createView() };
+    if (samples > 1) {
+      // G15-rem: MSAA colour + depth, resolved into `tex` at pass end
+      rt.msaaTex = device.createTexture({ size: [w, h], format: this.format, sampleCount: samples, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      rt.msaaView = rt.msaaTex.createView();
+      rt.msaaDepth = device.createTexture({ size: [w, h], format: 'depth24plus', sampleCount: samples, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      rt.depthView = rt.msaaDepth.createView();
+    }
     return rt;
   }
   /** Bind (or clear with null) an offscreen render target for subsequent render() calls. */
