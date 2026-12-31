@@ -546,3 +546,10 @@ crates, boulders, sky), 226 frames, 542 calls, 35,464 tris, 0 JS errors.
 | JS heap MB | 58.2 / 63.7 (med 61.0) | 54.2 / 51.4 (med 52.8) |
 Visual parity reached (same wave-1 frame: knight from behind, textured ground+red line, banners, crates,
 boulders, sky); game runs 226 frames / 542 calls / 35,464 tris / 0 JS errors on weblood.
+
+
+### Fix: contact with enemies froze rendering — Color.setHSL missing (2026-12-31)
+On enemy contact/hit-flash the game calls material.color.setHSL(...); the shim Color had no setHSL,
+the TypeError aborted the rAF loop (frames stuck at 463; audio kept playing). Added setHSL/getHSL/
+offsetHSL/lerp/copy/clone to the shim Color. Verified: 1757+ frames over ~55 s, 0 JS errors (only the
+headless pointer-lock rejection).
