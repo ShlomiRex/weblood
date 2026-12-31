@@ -23,7 +23,7 @@ benchmark suite (`bench/EXAMPLES.md`, `bench/examples.html`) and the pins
 3. **CPU** — weblood wins every suite scenario: gate **≥ 1.25×** (target ≥ 2×)
    on the official example's own frame/animate loop, fresh engine per scenario,
    identical data, render-info probes proving both sides actually drew.
-   Today: PASS, 2.0×–10.3× on 8/8.
+   Today: 7/8 PASS; geometries_12 FAIL 0.16× after the initGL/glMem correction (was hidden by a bench upload bug).
 4. **RAM** — weblood holds less memory than three.js in every suite scenario
    under BOTH definitions, both always reported side by side:
    - (a) **scene-data only** (GPU buffers + textures on both sides)

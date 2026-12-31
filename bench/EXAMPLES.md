@@ -155,3 +155,30 @@ and the instancing/extrude closures report 0 (their engine binding lacks glMem).
 M11 work item: make `glMem.mesh` count every VBO/EBO/ibo allocation (initGL,
 incremental mesh builds, instance buffer) so criterion 4 is measurable; then
 the remaining gap is the kernel geo transient (wasm) and textures.
+
+
+## CORRECTION — geometry scenarios re-measured (glMem/initGL fix)
+
+Bug found while measuring criterion 4: `loadGltfData(jb, bb, jsonUrl=null)` only
+called `initGL` inside `if (total > 0 && jsonUrl)`. The benchmark's
+`bloodLoadGeometry()` passes `jsonUrl = null`, so the geometry scenarios
+(terrain, geometries_12, extrude) **never uploaded their glTF meshes to GL**
+(rendering stale/builtin geometry; `H_VISIBLE` is kernel-side so the probe did
+not catch it). Fixed: `if (total > 0 && !jsonUrl) this.initGL(this.canvas)`.
+Every earlier geometry-scenario row in this file is superseded.
+
+Corrected run (scene-data now measured = glMem.mesh + glMem.tex):
+
+| scenario | CPU | weblood scene-data | three data | weblood total | note |
+|---|---|---|---|---|---|
+| instancing_performance 1 000 | 2.00× | 0.02 MB | 0.08 MB | 0.90 MB | scene-data WIN |
+| instancing_performance 4 000 | 3.67× | 0.02 MB | 0.26 MB | 0.90 MB | WIN |
+| instancing_dynamic 1 000 | 2.09× | 0.02 MB | 0.08 MB | 0.88 MB | WIN |
+| instancing_dynamic 3 375 | 2.16× | 0.02 MB | 0.22 MB | 0.88 MB | WIN |
+| loader_gltf DamagedHelmet | 3.00× | 21.81 MB | 106.93 MB | 23.75 MB | WIN |
+| geometry_terrain 256 | 4.33× | 8.07 MB | 8.81 MB | 13.69 MB | WIN (scene-data) |
+| geometries 12 | **0.16× FAIL** | 5.48 MB | 5.48 MB | 6.67 MB | CPU regression — 12-primitive doc slow on weblood (fix next) |
+| geometry_extrude_shapes | 3.00× | 0.46 MB | 0.43 MB | 2.21 MB | +0.03 MB scene-data |
+
+Criterion 4 (scene-data): PASS 7/8 (tie geometries, +0.03 extrude). Criterion 3
+CPU gate: now 7/8 with geometries_12 FAIL 0.16× (was hidden by the bug).

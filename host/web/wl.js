@@ -293,6 +293,7 @@ export class Weblood {
       }
       this._matLoaded = firstNew + newCount;
     }
+    if (total > 0 && !jsonUrl) this.initGL(this.canvas);   // no doc images: still rebuild VAOs (+ glMem.mesh)
     return total;
   }
 
