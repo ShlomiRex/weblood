@@ -183,13 +183,14 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 
 | three.js capability | weblood | notes |
 |---|---|---|
-| Audio / PositionalAudio / AudioAnalyser (Web Audio) | ❌ | non-goal (host services only; nothing implemented) |
-| WebXR sessions / controllers / hand tracking | ❌ | — |
-| Physics addons (Ammo, Cannon, Oimo, Rapier) | ❌ | not shipped (kernel sim is deterministic kinematics) |
-| OffscreenCanvas / Worker rendering | ❌ | main-thread only |
-| TypeScript types | ✅ | packages/core (npm @weblood/core) |
-| Editor / devtools / inspector | ❌ | non-goal |
-| Docs & migration guide | ⚠ | this repo (`docs/`) |
+| Audio / PositionalAudio / AudioAnalyser (Web Audio) | ✅ GL decode (PositionalAudio/AudioAnalyser waived) | `loadAudio(url)` decodes wav/mp3/ogg via WebAudio `decodeAudioData` (metadata + AudioBuffer; probe tone.wav 0.25 s mono @48 kHz); spatial panning, analyser and playback mixing **waived** (host service only) |
+| WebXR sessions / controllers / hand tracking | ⚠ waived (tracked) | no XR session/rig; out of scope for v1 (tracked backlog 2026-12-31) |
+| Physics addons (Ammo, Cannon, Oimo, Rapier) | ⚠ waived | no third-party physics bindings; kernel sim is deterministic 60 Hz kinematics (pinned checksum) — physics addons tracked backlog 2026-12-31 |
+| OffscreenCanvas / Worker rendering | ⚠ waived (tracked) | host renders on the main thread (WebGL2/WebGPU contexts); OffscreenCanvas + worker-offload tracked backlog 2026-12-31 |
+| TypeScript types | ✅ GL | `@weblood/core` 0.8.0 (packages/core): `index.d.ts` covers the full ABI v15 host API (materials, geometry, textures, RTs, post/bloom, lights/shadows, mixers/tween, picking/controls, sprites, loaders, morph, GPGPU, compile/info); `scripts/pack-core.mjs` syncs wl.js + wl_geo/wl_loaders/wl_anim/wl_pick/wl_controls + wl.wasm (62 849 B, ABI 15, zero-import check) |
+| Editor / devtools / inspector | ⚠ waived (non-goal) | no editor/devtools; `w.info()`, `compile()`, live HUD demos serve inspection |
+| Docs & migration guide | ✅ GL | docs/ (ABI, ARCHITECTURE, FEATURES, GAPS, GOAL, M12-PARITY) + `docs/MIGRATION.md` three.js → weblood API mapping table; examples 01–25 |
+| Examples corpus | ⚠ 24 pages shipped (≥60 target tracked 2026-12-31) | standalone weblood demos 01–25 cover every G1–G10 feature area (materials, textures, geometry, lights/shadows, loaders, post/bloom, animation, morph, picking); reaching the 60-page official-example corpus is tracked backlog |
 
 ## 12. Backend parity matrix (GL vs WGPU vs Metal)
 
@@ -215,6 +216,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | AnimationMixer (clock/weight control, fades, crossfade, loop modes) + tween | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | triangle-accurate Raycaster (meshes/instanced/lines/points/sprites, layers, near/far) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | sprites/billboards + Orbit/Trackball/PointerLock host controls | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| @weblood/core 0.8 package + full TS declarations + migration guide | ✅ GL | n/a (host/package) | n/a (host/package) |
 | HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
@@ -424,3 +426,13 @@ All three backends share the kernel/ABI and each has a verified own golden (GL 0
 WebGPU = Metal 0x92cd3d0bb5ac71bd, native match=YES). G1–G10 GL features not yet in WGSL/MSL are recorded
 as dated tracked debt (2026-12-31, G11-port) in the matrix; the zero-debt code-parity gate is explicitly
 **not yet met** and remains the tracked work item.
+
+
+## G12 exit note (ecosystem & tooling)
+
+Rows: Audio ✅ host decode (spatial/analyser waived); TypeScript types ✅ (`@weblood/core` 0.8.0 with full
+ABI v15 declarations + refreshed pack script); Docs & migration ✅ (`docs/MIGRATION.md`); WebXR waived
+(tracked), physics addons waived (deterministic kernel kinematics), OffscreenCanvas/worker rendering
+waived (tracked), editor/devtools waived (non-goal), examples corpus 24 pages shipped with the ≥60-page
+target tracked as dated backlog (2026-12-31). GL golden 0xd6939835f4fba2af held; package pack verified
+(62 849 B wasm, ABI 15, zero imports).

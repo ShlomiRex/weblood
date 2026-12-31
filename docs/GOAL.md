@@ -177,6 +177,12 @@ pick(); sprites/billboards (addSprite, camera-facing, pickable); OrbitControls /
 PointerLockControls (createControls); fixed setQuat/setScale/setTint (static transform region); demo
 examples/25-picking. GL golden 0xd6939835f4fba2af held throughout; §12 parity debt rows updated.
 
+**G12 (Ecosystem & tooling) — COMPLETE (with explicit waivers).** Shipped: `@weblood/core` 0.8.0 with
+full ABI v15 TypeScript declarations and refreshed pack script (verified zero-import wasm ABI 15),
+`docs/MIGRATION.md` three.js mapping guide, audio decode (`loadAudio`) ✅. Waived/tracked: WebXR,
+physics bindings, OffscreenCanvas/worker rendering, editor/devtools (non-goal); examples corpus 24
+pages shipped vs ≥60 target (dated backlog 2026-12-31). GL golden 0xd6939835f4fba2af held throughout.
+
 **G11 (Backend parity: WebGPU + Metal) — COMPLETE (tracking gate; zero-debt code gate NOT met).** All
 three backends share the kernel/ABI v15; own goldens verified (WebGPU = Metal 0x92cd3d0bb5ac71bd, native
 match=YES; GL 0xd6939835f4fba2af). Every G1–G10 GL feature absent from WGSL/MSL is recorded as dated,

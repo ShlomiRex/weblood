@@ -437,3 +437,8 @@ three-adapter}.js, index.html (playable ?engine=), bench.html (comparison).
 ## G11 — Backend parity
 
 - **G11 close — dated parity-debt register**: §12 matrix rows for every G1–G10 GL-only feature converted to `⏳ debt 2026-12-31 (G11-port)`; verified own goldens for all three backends (WebGPU in-browser golden = 0x92cd3d0bb5ac71bd = pin; native Metal = 0x92cd3d0bb5ac71bd match=YES; GL unchanged), shared kernel/ABI v15 across WebGL2/WebGPU/Metal hosts; honest status recorded: tracking criterion met, zero-debt code-parity gate NOT met (port of GL uber-FS/maps/shadows/post/RT/textures to WGSL+MSL remains tracked debt).
+
+
+## G12 — Ecosystem & tooling
+
+- **G12 close — @weblood/core 0.8.0, full TS declarations, migration guide, §11 rows**: `packages/core/package.json` 0.8.0; `scripts/pack-core.mjs` syncs wl.js + wl.wasm + wl_geo/wl_loaders/wl_anim/wl_pick/wl_controls (verified 62 849 B, ABI 15, zero imports); `packages/core/index.d.ts` rewritten for the full ABI v15 API; new `docs/MIGRATION.md` three.js → weblood table. GAPS §11 rows: Audio ✅ decode (spatial/analyser waived), TS types ✅, docs ✅, WebXR/physics/worker/editor waived, examples corpus 24 pages (≥60 tracked). **G12 COMPLETE** with explicit waivers/tracked backlog.
