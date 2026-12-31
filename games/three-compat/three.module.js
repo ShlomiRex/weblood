@@ -28,6 +28,16 @@ export class Vector3 {
   add(v) { this.x += v.x; this.y += v.y; this.z += v.z; return this; }
   addScalar(s) { this.x += s; this.y += s; this.z += s; return this; }
   addVectors(a, b) { this.x = a.x + b.x; this.y = a.y + b.y; this.z = a.z + b.z; return this; }
+  addScaledVector(v, s) { this.x += v.x * s; this.y += v.y * s; this.z += v.z * s; return this; }
+  subScaledVector(v, s) { this.x -= v.x * s; this.y -= v.y * s; this.z -= v.z * s; return this; }
+  setFromSpherical(s) { const r = Math.sin(s.phi) * s.radius; this.x = r * Math.sin(s.theta); this.y = Math.cos(s.phi) * s.radius; this.z = r * Math.cos(s.theta); return this; }
+  applyAxisAngle(axis, a) { const q = { x: axis.x * Math.sin(a/2), y: axis.y * Math.sin(a/2), z: axis.z * Math.sin(a/2), w: Math.cos(a/2) }; return this.applyQuaternion(q); }
+  clampLength(mn, mx) { const l = this.length() || 1; return this.multiplyScalar(Math.max(mn, Math.min(mx, l)) / l); }
+  setFromMatrixColumn(m, i) { const o = i * 4; this.x = m[o]; this.y = m[o+1]; this.z = m[o+2]; return this; }
+  project(cam) { return this; }
+  unproject(cam) { return this; }
+  min(v) { this.x = Math.min(this.x, v.x); this.y = Math.min(this.y, v.y); this.z = Math.min(this.z, v.z); return this; }
+  max(v) { this.x = Math.max(this.x, v.x); this.y = Math.max(this.y, v.y); this.z = Math.max(this.z, v.z); return this; }
   sub(v) { this.x -= v.x; this.y -= v.y; this.z -= v.z; return this; }
   subVectors(a, b) { this.x = a.x - b.x; this.y = a.y - b.y; this.z = a.z - b.z; return this; }
   multiplyScalar(s) { this.x *= s; this.y *= s; this.z *= s; return this; }
@@ -136,6 +146,24 @@ export class Object3D {
   }
   rotateX(a) { this.rotation.x += a; return this; } rotateY(a) { this.rotation.y += a; return this; } rotateZ(a) { this.rotation.z += a; return this; }
   translateY(d) { this.position.y += d; return this; } translateZ(d) { this.position.z += d; return this; } translateX(d) { this.position.x += d; return this; }
+  clone(recursive = true) {
+    const C = this.constructor;
+    let o;
+    if (C === Mesh) o = new Mesh(this.geometry, this.material);
+    else if (C === Points) o = new Points(this.geometry, this.material);
+    else if (C === Line) o = new Line(this.geometry, this.material);
+    else if (C === Group) o = new Group();
+    else if (C === Scene) o = new Scene();
+    else o = new Object3D();
+    o.name = this.name;
+    o.position.copy(this.position);
+    o.rotation.x = this.rotation.x; o.rotation.y = this.rotation.y; o.rotation.z = this.rotation.z;
+    o.scale.copy(this.scale);
+    o.visible = this.visible; o.castShadow = this.castShadow; o.receiveShadow = this.receiveShadow;
+    o.userData = Object.assign({}, this.userData);
+    if (recursive) for (const c of this.children) o.add(c.clone(true));
+    return o;
+  }
   updateMatrixWorld() { this._syncWorld(); return this; }
   updateMatrix() { return this; }
   getWorldPosition(t = new Vector3()) { this._syncWorld(); return t.copy(this._wp); }
@@ -218,6 +246,7 @@ export class CylinderGeometry extends BufferGeometry { constructor(rt = 1, rb = 
 export class ConeGeometry extends BufferGeometry { constructor(r = 1, h = 1, rs = 32, hs = 1, open = false) { super(); return geoOf(G.cone(r, h, rs, hs, open)); } }
 export class TorusGeometry extends BufferGeometry { constructor(R = 1, r = 0.4, rs = 16, ts = 48) { super(); return geoOf(G.torus(R, r, rs, ts)); } }
 export class CircleGeometry extends BufferGeometry { constructor(r = 1, seg = 32) { super(); return geoOf(G.circle(r, seg)); } }
+export class CapsuleGeometry extends BufferGeometry { constructor(r = 1, len = 1, capSeg = 4, radial = 8) { super(); return geoOf(G.capsule(r, len, capSeg, radial)); } }
 export class RingGeometry extends BufferGeometry { constructor(inner = 0.5, outer = 1, ts = 32) { super(); return geoOf(G.ring(inner, outer, ts)); } }
 export class OctahedronGeometry extends BufferGeometry { constructor(r = 1) { super(); return geoOf(G.polyhedron('octa', r)); } }
 export class DodecahedronGeometry extends BufferGeometry { constructor(r = 1) { super(); return geoOf(G.polyhedron('dodeca', r)); } }
@@ -283,9 +312,36 @@ export class Fog {
 export class FogExp2 {
   constructor(color = 0xffffff, density = 0.00025) { this.isFogExp2 = true; this.color = new Color(color); this.density = density; }
 }
-export class Texture { constructor(image) { this.image = image; this.needsUpdate = false; this.colorSpace = ''; } dispose() {} }
+export class Texture {
+  constructor(image) { this.image = image; this.needsUpdate = false; this.colorSpace = ''; this.wrapS = ClampToEdgeWrapping; this.wrapT = ClampToEdgeWrapping; this.anisotropy = 1; this.flipY = true; this.repeat = new Vector2(1, 1); this.offset = new Vector2(0, 0); this.__slot = undefined; }
+  dispose() {}
+}
+export class TextureLoader {
+  load(src, onLoad, onProgress, onError) {
+    const tex = new Texture(null);
+    const img = new Image();
+    img.onload = () => {
+      tex.image = img;
+      const r = window.__threeCompat && window.__threeCompat.renderer;
+      const w = r && r._engine;
+      if (w && (w.addTextureCanvas || w.addTextureData)) {
+        try { tex.__slot = (w.addTextureCanvas ? w.addTextureCanvas(img) : 0) | 0; } catch (e) { r._gap('TextureLoader addTexture: ' + (e && e.message)); }
+        try { if (w.setTextureParams && tex.__slot !== undefined && (tex.wrapS === RepeatWrapping || tex.repeat.x !== 1 || tex.repeat.y !== 1)) { w.setTextureParams(tex.__slot, { repeat: [tex.repeat.x, tex.repeat.y], wrap: tex.wrapS === RepeatWrapping }); } } catch (e) {}
+        if (tex.__slot !== undefined && r) r._bindTextureToMats(tex);
+      }
+      if (onLoad) try { onLoad(tex); } catch (e) {}
+    };
+    img.onerror = (e) => { if (onError) try { onError(e); } catch (x) {} else console.warn('[three-compat] texture load failed', src && src.slice(0, 40)); };
+    img.src = src;
+    return tex;
+  }
+  loadAsync(src) { return new Promise((res, rej) => this.load(src, res, undefined, rej)); }
+}
 export class ColorManagement { static enabled = false; }
 export const SRGBColorSpace = 'srgb', LinearSRGBColorSpace = 'srgb-linear';
+export const RepeatWrapping = 1000, ClampToEdgeWrapping = 1001, MirroredRepeatWrapping = 1002;
+export const NearestFilter = 1003, LinearFilter = 1006, LinearMipmapLinearFilter = 1008;
+export const RGBAFormat = 1023, RGBFormat = 1022, UnsignedByteType = 1009, FloatType = 1015;
 export class WebGLRenderer {
   constructor(opts = {}) {
     this.domElement = opts.canvas || document.createElement('canvas');
@@ -348,7 +404,8 @@ export class WebGLRenderer {
     if (mat.transparent || o.transparent) o.mat = Object.assign({}, o.mat, { transparent: true, opacity: mat.opacity !== undefined ? mat.opacity : 1 });
     if (mat.blending === AdditiveBlending) o.mat = Object.assign({}, o.mat, { blending: 'additive' });
     if (mat.alphaTest) o.alphaTest = mat.alphaTest;
-    if (mat.map) this._gap('Material.map texture loading not wired in shim yet');
+    if (mat.map && mat.map.__slot !== undefined) o.texSlot = mat.map.__slot;
+    else if (mat.map) { this._pendingTex = this._pendingTex || new Map(); if (!this._pendingTex.has(mat.map)) this._pendingTex.set(mat.map, []); this._pendingTex.get(mat.map).push(mat); }
     return o;
   }
   _meshIdFor(geo, mat) {
@@ -407,6 +464,7 @@ export class WebGLRenderer {
       this._gap('addGeometry failed: ' + (e && e.message));
       return -1;
     }
+    if (id >= 0) mat.__wlId = id;
     if (id >= 0 && rgba) {
       w.meshColors = w.meshColors || {};
       w.meshColors[id] = rgba;
@@ -416,6 +474,14 @@ export class WebGLRenderer {
     if (!geo._wl) geo._wl = new Map();
     geo._wl.set(key, id);
     return id;
+  }
+  _bindTextureToMats(tex) {
+    const w = this._engine; if (!w) return;
+    for (const mat of ((this._pendingTex && this._pendingTex.get(tex)) || [])) {
+      const id = mat.__wlId;
+      const matId = (id !== undefined && w.meshes[id]) ? w.meshes[id].matId : w.geo[ABI.G_MESH_TBL + (id | 0) * ABI.MESH_HDR + ABI.MESH_MAT] | 0;
+      try { if (w.setMaterialTex) w.setMaterialTex(matId, tex.__slot); w.setMaterial(matId, {}); } catch (e) {}
+    }
   }
   _applyShaderMat(id, mat) {
     const w = this._engine;
@@ -458,7 +524,10 @@ export class WebGLRenderer {
     const tm = this.toneMapping, exp = this.toneMappingExposure;
     if (this._tm !== tm || this._tmExp !== exp) {
       this._tm = tm; this._tmExp = exp;
-      if (tm === ACESFilmicToneMapping) w.setToneMapping(true, exp, 'aces'); else w.setToneMapping(false);
+      const TMM = { 1: 'linear', 2: 'reinhard', 3: 'cineon', 4: 'aces', 6: 'agx', 7: 'neutral' };
+      if (tm === ACESFilmicToneMapping) w.setToneMapping(true, exp, 'aces');
+      else if (TMM[tm]) w.setToneMapping(true, exp, TMM[tm]);
+      else w.setToneMapping(false);
     }
     // lights + shadow config
     let sun = null, hemi = null, amb = null;
