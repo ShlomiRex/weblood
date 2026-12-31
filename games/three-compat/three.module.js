@@ -146,7 +146,7 @@ export class Object3D {
     this.scale = new Vector3(1, 1, 1); this.up = new Vector3(0, 1, 0);
     this.children = []; this.parent = null; this.visible = true; this.userData = {};
     this.castShadow = false; this.receiveShadow = false; this.frustumCulled = true; this.renderOrder = 0;
-    this.matrix = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); this.matrixWorld = this.matrix;
+    this.matrix = new Matrix4(); this.matrixWorld = new Matrix4(); this.quaternion = { x: 0, y: 0, z: 0, w: 1 };
     this._target = null; this._wp = new Vector3(); this._wq = [0, 0, 0, 1]; this._ws = new Vector3(1, 1, 1);
   }
   add(...objs) { for (const o of objs.flat()) { if (!o) continue; if (o.parent) o.parent.remove(o); o.parent = this; this.children.push(o); } return this; }
@@ -185,7 +185,17 @@ export class Object3D {
   }
   clear() { while (this.children.length) this.remove(this.children[this.children.length - 1]); return this; }
   removeFromParent() { if (this.parent) this.parent.remove(this); return this; }
-  updateMatrixWorld() { this._syncWorld(); return this; }
+  updateMatrixWorld(force) {
+    this._syncWorld();
+    const q = eulerToQuat(this.rotation.x, this.rotation.y, this.rotation.z, false) || null;
+    const qq = q ? { x: q[0], y: q[1], z: q[2], w: q[3] } : this.quaternion;
+    this.quaternion.x = qq.x; this.quaternion.y = qq.y; this.quaternion.z = qq.z; this.quaternion.w = qq.w;
+    this.matrix.compose(this.position, this.quaternion, this.scale);
+    if (this.parent && this.parent.matrixWorld) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+    else this.matrixWorld.copy(this.matrix);
+    if (force !== false) for (const c of this.children) c.updateMatrixWorld(force);
+    return this;
+  }
   updateMatrix() { return this; }
   getWorldPosition(t = new Vector3()) { this._syncWorld(); return t.copy(this._wp); }
   getWorldDirection(t = new Vector3()) { return t.set(0, 0, -1); }
@@ -238,6 +248,97 @@ export class BufferAttribute {
   getX(i) { return this.array[i * this.itemSize]; } getY(i) { return this.array[i * this.itemSize + 1]; } getZ(i) { return this.array[i * this.itemSize + 2]; }
 }
 export class Float32BufferAttribute extends BufferAttribute { constructor(a, s) { super(a instanceof Float32Array ? a : new Float32Array(a), s); } }
+
+export class Matrix3 extends Float32Array {
+  constructor() { super(9); this[0]=this[4]=this[8]=1; }
+  identity() { const e=this; e[0]=1;e[1]=0;e[2]=0;e[3]=0;e[4]=1;e[5]=0;e[6]=0;e[7]=0;e[8]=1; return this; }
+  copy(m) { for (let i=0;i<9;i++) this[i]=m[i]; return this; }
+  clone() { return new Matrix3().copy(this); }
+  getNormalMatrix(m4) {
+    const n = this, m = m4;
+    const a00=m[0],a01=m[1],a02=m[2],a03=m[3], a10=m[4],a11=m[5],a12=m[6],a13=m[7], a20=m[8],a21=m[9],a22=m[10],a23=m[11], a30=m[12],a31=m[13],a32=m[14],a33=m[15];
+    const b00=a00*a11-a01*a10, b01=a00*a12-a02*a10, b02=a00*a13-a03*a10, b03=a01*a12-a02*a11,
+          b04=a01*a13-a03*a11, b05=a02*a13-a03*a12, b06=a20*a31-a21*a30, b07=a20*a32-a22*a30,
+          b08=a20*a33-a23*a30, b09=a21*a32-a22*a31, b10=a21*a33-a23*a31, b11=a22*a33-a23*a32;
+    let det = b00*b11-b01*b10+b02*b09+b03*b08-b04*b07+b05*b06;
+    if (!det) return this.identity();
+    det = 1/det;
+    n[0]=(a11*b11-a12*b10+a13*b09)*det; n[1]=(a12*b08-a10*b11-a13*b07)*det; n[2]=(a10*b10-a11*b08+a13*b06)*det;
+    n[3]=(a02*b10-a01*b11-a03*b09)*det; n[4]=(a00*b11-a02*b08+a03*b07)*det; n[5]=(a01*b08-a00*b10-a03*b06)*det;
+    n[6]=(a31*b05-a32*b04+a33*b03)*det; n[7]=(a32*b02-a30*b05-a33*b01)*det; n[8]=(a30*b04-a31*b02+a33*b00)*det;
+    return this;
+  }
+}
+export class Matrix4 extends Float32Array {
+  constructor() { super(16); this[0]=this[5]=this[10]=this[15]=1; }
+  get elements() { return this; }
+  set(n11,n12,n13,n14,n21,n22,n23,n24,n31,n32,n33,n34,n41,n42,n43,n44) {
+    const e = this;
+    e[0]=n11;e[4]=n12;e[8]=n13;e[12]=n14; e[1]=n21;e[5]=n22;e[9]=n23;e[13]=n24;
+    e[2]=n31;e[6]=n32;e[10]=n33;e[14]=n34; e[3]=n41;e[7]=n42;e[11]=n43;e[15]=n44; return this;
+  }
+  identity() { return this.set(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1); }
+  copy(m) { for (let i=0;i<16;i++) this[i]=m[i]; return this; }
+  clone() { return new Matrix4().copy(this); }
+  multiplyMatrices(a, b) {
+    const ae=a, be=b, te=this;
+    const a11=ae[0],a12=ae[4],a13=ae[8],a14=ae[12], a21=ae[1],a22=ae[5],a23=ae[9],a24=ae[13], a31=ae[2],a32=ae[6],a33=ae[10],a34=ae[14], a41=ae[3],a42=ae[7],a43=ae[11],a44=ae[15];
+    const b11=be[0],b12=be[4],b13=be[8],b14=be[12], b21=be[1],b22=be[5],b23=be[9],b24=be[13], b31=be[2],b32=be[6],b33=be[10],b34=be[14], b41=be[3],b42=be[7],b43=be[11],b44=be[15];
+    te[0]=a11*b11+a12*b21+a13*b31+a14*b41; te[4]=a11*b12+a12*b22+a13*b32+a14*b42; te[8]=a11*b13+a12*b23+a13*b33+a14*b43; te[12]=a11*b14+a12*b24+a13*b34+a14*b44;
+    te[1]=a21*b11+a22*b21+a23*b31+a24*b41; te[5]=a21*b12+a22*b22+a23*b32+a24*b42; te[9]=a21*b13+a22*b23+a23*b33+a24*b43; te[13]=a21*b14+a22*b24+a23*b34+a24*b44;
+    te[2]=a31*b11+a32*b21+a33*b31+a34*b41; te[6]=a31*b12+a32*b22+a33*b32+a34*b42; te[10]=a31*b13+a32*b23+a33*b33+a34*b43; te[14]=a31*b14+a32*b24+a33*b34+a34*b44;
+    te[3]=a41*b11+a42*b21+a43*b31+a44*b41; te[7]=a41*b12+a42*b22+a43*b32+a44*b42; te[11]=a41*b13+a42*b23+a43*b33+a44*b43; te[15]=a41*b14+a42*b24+a43*b34+a44*b44;
+    return this;
+  }
+  multiply(m) { return this.multiplyMatrices(this, m); }
+  premultiply(m) { return this.multiplyMatrices(m, this); }
+  determinant() {
+    const e=this, a00=e[0],a01=e[1],a02=e[2],a03=e[3], a10=e[4],a11=e[5],a12=e[6],a13=e[7], a20=e[8],a21=e[9],a22=e[10],a23=e[11], a30=e[12],a31=e[13],a32=e[14],a33=e[15];
+    const b00=a00*a11-a01*a10, b01=a00*a12-a02*a10, b02=a00*a13-a03*a10, b03=a01*a12-a02*a11,
+          b04=a01*a13-a03*a11, b05=a02*a13-a03*a12, b06=a20*a31-a21*a30, b07=a20*a32-a22*a30,
+          b08=a20*a33-a23*a30, b09=a21*a32-a22*a31, b10=a21*a33-a23*a31, b11=a22*a33-a23*a32;
+    return b00*b11-b01*b10+b02*b09+b03*b08-b04*b07+b05*b06;
+  }
+  invert() {
+    const te=this, e=te;
+    const n11=e[0],n21=e[1],n31=e[2],n41=e[3], n12=e[4],n22=e[5],n32=e[6],n42=e[7], n13=e[8],n23=e[9],n33=e[10],n43=e[11], n14=e[12],n24=e[13],n34=e[14],n44=e[15];
+    const t11=n23*n34*n42-n24*n33*n42+n24*n32*n43-n22*n34*n43-n23*n32*n44+n22*n33*n44,
+          t12=n14*n33*n42-n13*n34*n42-n14*n32*n43+n12*n34*n43+n13*n32*n44-n12*n33*n44,
+          t13=n13*n24*n42-n14*n23*n42+n14*n22*n43-n12*n24*n43-n13*n22*n44+n12*n23*n44,
+          t14=n14*n23*n32-n13*n24*n32-n14*n22*n33+n12*n24*n33+n13*n22*n34-n12*n23*n34;
+    let det = n11*t11+n21*t12+n31*t13+n41*t14;
+    if (!det) return this.identity();
+    det = 1/det;
+    te[0]=t11*det; te[1]=(n24*n33*n41-n23*n34*n41-n24*n31*n43+n21*n34*n43+n23*n31*n44-n21*n33*n44)*det;
+    te[2]=(n22*n34*n41-n24*n32*n41+n24*n31*n42-n21*n34*n42-n22*n31*n44+n21*n32*n44)*det;
+    te[3]=(n23*n32*n41-n22*n33*n41-n23*n31*n42+n21*n33*n42+n22*n31*n43-n21*n32*n43)*det;
+    te[4]=t12*det; te[5]=(n13*n34*n41-n14*n33*n41+n14*n31*n43-n11*n34*n43-n13*n31*n44+n11*n33*n44)*det;
+    te[6]=(n14*n32*n41-n12*n34*n41-n14*n31*n42+n11*n34*n42+n12*n31*n44-n11*n32*n44)*det;
+    te[7]=(n12*n33*n41-n13*n32*n41+n13*n31*n42-n11*n33*n42-n12*n31*n43+n11*n32*n43)*det;
+    te[8]=t13*det; te[9]=(n14*n23*n41-n13*n24*n41-n14*n21*n43+n11*n24*n43+n13*n21*n44-n11*n23*n44)*det;
+    te[10]=(n12*n24*n41-n14*n22*n41+n14*n21*n42-n11*n24*n42-n12*n21*n44+n11*n22*n44)*det;
+    te[11]=(n13*n22*n41-n12*n23*n41-n13*n21*n42+n11*n23*n42+n12*n21*n43-n11*n22*n43)*det;
+    te[12]=t14*det; te[13]=(n13*n24*n31-n14*n23*n31+n14*n21*n33-n11*n24*n33-n13*n21*n34+n11*n23*n34)*det;
+    te[14]=(n14*n22*n31-n12*n24*n31-n14*n21*n32+n11*n24*n32+n12*n21*n34-n11*n22*n34)*det;
+    te[15]=(n12*n23*n31-n13*n22*n31+n13*n21*n32-n11*n23*n32-n12*n21*n33+n11*n22*n33)*det;
+    return this;
+  }
+  makeRotationFromQuaternion(q) {
+    const te=this, x=q.x,y=q.y,z=q.z,w=q.w, x2=x+x,y2=y+y,z2=z+z, xx=x*x2,xy=x*y2,xz=x*z2, yy=y*y2,yz=y*z2,zz=z*z2, wx=w*x2,wy=w*y2,wz=w*z2;
+    te[0]=1-(yy+zz); te[4]=xy-wz; te[8]=xz+wy; te[12]=0;
+    te[1]=xy+wz; te[5]=1-(xx+zz); te[9]=yz-wx; te[13]=0;
+    te[2]=xz-wy; te[6]=yz+wx; te[10]=1-(xx+yy); te[14]=0;
+    te[3]=0; te[7]=0; te[11]=0; te[15]=1;
+    return this;
+  }
+  compose(position, quaternion, scale) {
+    this.makeRotationFromQuaternion(quaternion);
+    const te=this, sx=scale.x, sy=scale.y, sz=scale.z;
+    te[0]*=sx; te[1]*=sx; te[2]*=sx; te[4]*=sy; te[5]*=sy; te[6]*=sy; te[8]*=sz; te[9]*=sz; te[10]*=sz;
+    te[12]=position.x; te[13]=position.y; te[14]=position.z; te[15]=1;
+    return this;
+  }
+}
 export class BufferGeometry {
   constructor() { this.attributes = {}; this.index = null; this.groups = []; this.userData = {}; this._wl = null; }
   setAttribute(name, attr) { this.attributes[name] = attr; this._wl = null; this._version = (this._version || 0) + 1; return this; }
