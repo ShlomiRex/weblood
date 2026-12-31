@@ -11,7 +11,7 @@ G13 known issues K1–K7 (closed/documented). See GOAL.md snapshots + GAPS exit 
 ## Next milestones (Phase 2)
 | milestone | status |
 |---|---|
-| G14 WGSL/MSL material uber-FS & maps | IN PROGRESS — G14.1+2 DONE (kinds phong/basic/lambert/depth/emissive/toon/normal/matcap/GGX standard+physical, alphaTest on WGSL+MSL; goldens hold); remaining: side/wireframe/polygonOffset, vertex colours, map set + samplers/transform/sRGB, compressed/cube/HDR textures |
+| G14 WGSL/MSL material uber-FS & maps | IN PROGRESS — G14.1+2+3 DONE (kinds incl. GGX standard/physical/toon/normal/matcap, emissive, alphaTest, texture transform, sampler controls on WGSL+MSL; goldens hold); remaining: side/wireframe/polygonOffset, vertex colours, map set (normal/mr/ao/emis/env/bump/disp), sRGB decode/encode, compressed/cube/HDR textures, clearcoat/sheen |
 | G15 WGSL/MSL lighting/shadows/RT/post/morph | NOT DONE |
 | G16 examples corpus 24 → 60 | NOT DONE |
 | G17 benchmark suite expansion + deterministic RAM metric (K2) | NOT DONE |

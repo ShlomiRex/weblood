@@ -21,7 +21,7 @@ struct Globals {
 // bone palette: 32 mat4 as 128 columns (vec4) written per frame by wl.anim
 @group(0) @binding(2) var<storage, read> BP: array<vec4<f32>>;
 
-struct MatU { matA: vec4<f32>, matB: vec4<f32>, matC: vec4<f32>, emis: vec4<f32> };  // G14: matC.x = material kind, emis.w = emissive intensity
+struct MatU { matA: vec4<f32>, matB: vec4<f32>, matC: vec4<f32>, emis: vec4<f32>, matD: vec4<f32>, matE: vec4<f32> };  // G14: matC.x kind, emis.w emissive int; matD = uv offset.xy/repeat.xy, matE = cos,sin
 @group(1) @binding(0) var<uniform> M: MatU;
 @group(1) @binding(1) var tex: texture_2d<f32>;
 @group(1) @binding(2) var samp: sampler;
@@ -68,6 +68,11 @@ fn aces(c: vec3<f32>) -> vec3<f32> {
 
 // M12 P3: per-pixel lighting in the fragment shader (same formula the GLSL host used in its VS)
 @fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
+  var uv = i.uv;
+  if (M.matD.x != 0.0 || M.matD.y != 0.0 || M.matD.z != 1.0 || M.matD.w != 1.0 || M.matE.y != 0.0) {
+    let c = uv - vec2<f32>(0.5, 0.5);              // G14.3: offset / repeat / rotation about 0.5
+    uv = vec2<f32>(c.x * M.matE.x - c.y * M.matE.y, c.x * M.matE.y + c.y * M.matE.x) * vec2<f32>(M.matD.z, M.matD.w) + vec2<f32>(0.5, 0.5) + vec2<f32>(M.matD.x, M.matD.y);
+  }
   var lit = G.amb.rgb + G.env.w * mix(G.envBot.rgb, G.env.rgb, i.wn.y * 0.5 + 0.5) + G.ld[1].rgb * max(dot(i.wn, G.ld[0].xyz), 0.0);
   let cnt = i32(G.ld[2].x);
   for (var k = 0; k < 4; k++) {
@@ -81,9 +86,9 @@ fn aces(c: vec3<f32>) -> vec3<f32> {
     lit += lc.rgb * lc.w * att * max(dot(i.wn, d / dist), 0.0);
   }
   if (M.matC.y > 0.0) {
-    if (textureSample(tex, samp, i.uv).a < M.matC.y) { discard; }
+    if (textureSample(tex, samp, uv).a < M.matC.y) { discard; }
   }
-  let texc = textureSample(tex, samp, i.uv).rgb;
+  let texc = textureSample(tex, samp, uv).rgb;
   let kind = i32(M.matC.x + 0.5);
   var col: vec3<f32>;
   if (kind == 0) {                             // phong (default path kept bit-identical for the golden pin)
@@ -496,12 +501,13 @@ export class WeBloodWgpu {
     const matCount = this.geo[ABI.G_MAT_COUNT] | 0;
     for (let m = 0; m < matCount; m++) {
       const o = ABI.G_MAT_TBL + m * ABI.MAT_HDR;
-      const u = new Float32Array(16);
+      const u = new Float32Array(24);
       u[0] = this.geo[o + ABI.MAT_R]; u[1] = this.geo[o + ABI.MAT_G]; u[2] = this.geo[o + ABI.MAT_B];
       u[3] = this.geo[o + ABI.MAT_SPEC_POW];
       u[4] = this.geo[o + ABI.MAT_SPEC_INT];
+      u[18] = 1; u[19] = 1; u[20] = 1;   // matD repeat = (1,1), matE = (cos 1, sin 0) -> identity
       this.matU[m] = u;
-      const buf = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const buf = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(buf, 0, u);
       this.matBufs[m] = buf;
       const texIx = this.geo[o + ABI.MAT_TEX] | 0;
@@ -520,6 +526,20 @@ export class WeBloodWgpu {
   setToneMapping(on, exposure = 1.0) { this.toneOn = !!on; this.toneExposure = exposure; return this; }
   /** M12 P6a: hemisphere env light (top/bottom colours blended by world normal.y). */
   setEnv(top, bottom) { this.envTop = top; this.envBot = bottom; this.envOn = true; return this; }
+  /** G14.3: sampler controls (wrap modes, filter, anisotropy) — recreates the sampler + material bind groups. */
+  setSampler(opts = {}) {
+    const gpu = navigator.gpu, device = this.device;
+    const wrap = (w) => (w === 'clamp' ? 'clamp-to-edge' : w === 'mirror' ? 'mirror-repeat' : 'repeat');
+    this.sampler = device.createSampler({
+      addressModeU: wrap(opts.wrapS || opts.wrap || 'repeat'), addressModeV: wrap(opts.wrapT || opts.wrap || 'repeat'),
+      magFilter: opts.filter === 'nearest' ? 'nearest' : 'linear',
+      minFilter: opts.filter === 'nearest' ? 'nearest' : (opts.filter === 'linear' ? 'linear' : 'linear'),
+      mipmapFilter: opts.filter === 'nearest' ? 'nearest' : 'linear',
+      maxAnisotropy: opts.aniso !== undefined ? opts.aniso : 1,
+    });
+    this.createMaterialGroups();
+    return this;
+  }
   /** G14: material controls on the WebGPU host — kind ('phong'|'basic'|'lambert'|'depth'), emissive rgb, emissiveIntensity. */
   setMaterial(m, opts = {}) {
     const KIND = { phong: 0, basic: 1, lambert: 2, toon: 3, matcap: 4, normal: 5, depth: 6, standard: 7, physical: 8, distance: 6 };
@@ -532,6 +552,12 @@ export class WeBloodWgpu {
     if (opts.metalness !== undefined) u[5] = opts.metalness;
     if (opts.roughness !== undefined) u[6] = opts.roughness;
     if (opts.alphaTest !== undefined) u[9] = opts.alphaTest;
+    if (opts.uvTransform !== undefined) {
+      const t = opts.uvTransform || {};
+      const off = t.offset || [0, 0], rep = t.repeat || [1, 1], rot = t.rotation || 0;
+      u[16] = off[0]; u[17] = off[1]; u[18] = rep[0]; u[19] = rep[1];
+      u[20] = Math.cos(rot); u[21] = Math.sin(rot);
+    }
     this.device.queue.writeBuffer(this.matBufs[m], 0, u);
     return this;
   }
@@ -539,7 +565,7 @@ export class WeBloodWgpu {
     const u = this.matU && this.matU[m];
     if (!u) return null;
     const kind = ['phong', 'basic', 'lambert', 'toon', 'matcap', 'normal', 'depth', 'standard', 'physical'][u[8] | 0] || 'phong';
-    return { kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15], metalness: u[5], roughness: u[6], alphaTest: u[9] };
+    return { kind: kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15], metalness: u[5], roughness: u[6], alphaTest: u[9], uvTransform: { offset: [u[16], u[17]], repeat: [u[18], u[19]], rotation: Math.atan2(u[21], u[20]) } };
   }
 
   /** Cull + emit in the kernel, then record one instanced drawIndexed per command. */

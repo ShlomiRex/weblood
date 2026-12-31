@@ -208,7 +208,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | vertex colours (COLOR_0, host-extracted stream) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | sampler controls (wrap/filter/anisotropy) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | data/canvas/video textures + updateTexture | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
-| texture transform (offset/repeat/rotation; KHR_texture_transform any map) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| texture transform (offset/repeat/rotation; KHR_texture_transform any map) | ✅ GL | ✅ G14.3 offset/repeat/rotation uniform path (`MatU.matD/matE`, FS uv branch; raw [0.25,0.5,2,3,0.955,0.296] + getter round-trip; visual probe pending a textured asset — default WGPU texture is solid white) | ✅ G14.3 MSL uv branch (`matD/matE`, identity defaults keep golden unchanged) |
 | glTF KHR_materials_* subset (clearcoat/sheen/specular/ior/transmission approx) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | OBJ/MTL + STL + PLY loaders; audio decode; text textures | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | composer pass chain + bloom (ping-pong RTs, feedback-loop safe) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
@@ -228,7 +228,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | colour space (sRGB decode / output encode, gated) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | cube maps (static env samplerCube; cube RTs waived) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
-| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ✅ G14.1+2 phong/basic/lambert/depth/emissive/toon/normal/matcap/standard(GGX metal-rough)/physical(GGX) + alphaTest (WGSL `setMaterial(m,{kind,emissive,emissiveIntensity,metalness,roughness,alphaTest,color})`; probes basic a367f4.., lambert f99d10.., depth 13443e.., emis f0e639.., std-dielectric ea2f84.., std-metal 491219.., physical bb1870.., toon e13a1c.., normal 2ff75d.., pin restored; alphaTest discards when texture alpha < cutoff — default texture opaque so hash unchanged) · ⏳ side/wireframe/polygonOffset, bump/disp, full physical clearcoat/sheen (2026-12-31, G14.3+) | ✅ G14.1+2 MSL: kind/emissive/toon/normal/matcap/GGX/alphaTest branches + camera globals (native sets kind 0 → golden unchanged) · ⏳ same remainder (G14.3+) |
+| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ✅ G14.1+2 phong/basic/lambert/depth/emissive/toon/normal/matcap/standard(GGX metal-rough)/physical(GGX) + alphaTest (WGSL `setMaterial(m,{kind,emissive,emissiveIntensity,metalness,roughness,alphaTest,color})`; probes basic a367f4.., lambert f99d10.., depth 13443e.., emis f0e639.., std-dielectric ea2f84.., std-metal 491219.., physical bb1870.., toon e13a1c.., normal 2ff75d.., pin restored; alphaTest discards when texture alpha < cutoff — default texture opaque so hash unchanged) · ⏳ side/wireframe/polygonOffset, vertex colours, map set (normal/mr/ao/emis/env/bump/disp), compressed/cube/HDR, clearcoat/sheen (2026-12-31, G14.4+); sampler controls API added (setSampler wrap/filter/aniso rebuilds sampler + groups) | ✅ G14.1+2 MSL: kind/emissive/toon/normal/matcap/GGX/alphaTest branches + camera globals (native sets kind 0 → golden unchanged) · ⏳ same remainder (G14.3+) |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | normal map (derivative TBN) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
@@ -477,3 +477,12 @@ lookup), alphaTest discard (matC.y). WebGPU host `setMaterial` accepts metalness
 Probes: stdDielectric ea2f842082247f02, stdMetal 491219871829d998, physical bb1870d497848a31, toon
 e13a1cc5d34809aa, normal 2ff75d48531d0698, matcap a367f43db6e867c8 (=unlit on the default white tex),
 alphaTest unchanged (opaque default texture), restore pin 0x92cd3d0bb5ac71bd; native match=YES.
+
+
+### G14.3 DONE (partial scope) 2026-12-31
+Texture transform on WGSL+MSL (MatU.matD = offset.xy/repeat.xy, matE = cos/sin; FS rotates about 0.5 then
+scales + offsets when non-identity; identity default keeps both goldens identical), WebGPU host
+`setMaterial(m,{uvTransform})` + getter; `setSampler({wrap,filter,aniso})` recreates the sampler and
+material bind groups. Probes: raw uniform [0.25,0.5,2,3,0.955,0.296] + rotation round-trip, pin unchanged
+(default WGPU texture is uniform white so transform/sampler have no visible effect on the golden scene —
+visual verification of transform exists on the GL backend from G2).

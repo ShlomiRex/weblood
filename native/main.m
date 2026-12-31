@@ -80,7 +80,7 @@ static const char *kMSL =
 "struct Inst { packed_float3 ipos; float slot; };\n"
 "struct StaticSlot { float4 q; float4 sc; float4 tn; };\n"
 "struct Globals { float4x4 vp; float4 ld[11]; float4 amb; float4 tone; float4 env; float4 envBot; float4 cam; };\n"
-"struct MatU { float4 matA; float4 matB; float4 matC; float4 emis; };\n"
+"struct MatU { float4 matA; float4 matB; float4 matC; float4 emis; float4 matD; float4 matE; };\n"
 "struct VOut { float4 pos [[position]]; float3 wpos; float3 wn; float2 uv; float3 tint; float fog; };\n"
 "static float3 qrot(float4 q, float3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }\n"
 "static float3 aces(float3 c) { return (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); }\n"
@@ -120,8 +120,13 @@ static const char *kMSL =
 "    att *= att;\n"
 "    lit += lc.rgb * lc.w * att * max(dot(in.wn, d / dist), 0.0);\n"
 "  }\n"
-"  if (M.matC.y > 0.0) { if (tex.sample(smp, in.uv).a < M.matC.y) { discard_fragment(); } }\n"
-"  float3 texc = tex.sample(smp, in.uv).rgb;\n"
+"  float2 uv = in.uv;\n"
+"  if (M.matD.x != 0.0 || M.matD.y != 0.0 || M.matD.z != 1.0 || M.matD.w != 1.0 || M.matE.y != 0.0) {\n"
+"    float2 c = uv - float2(0.5, 0.5);\n"
+"    uv = float2(c.x * M.matE.x - c.y * M.matE.y, c.x * M.matE.y + c.y * M.matE.x) * float2(M.matD.z, M.matD.w) + float2(0.5, 0.5) + float2(M.matD.x, M.matD.y);\n"
+"  }\n"
+"  if (M.matC.y > 0.0) { if (tex.sample(smp, uv).a < M.matC.y) { discard_fragment(); } }\n"
+"  float3 texc = tex.sample(smp, uv).rgb;\n"
 "  int kind = int(M.matC.x + 0.5);\n"
 "  float3 col;\n"
 "  if (kind == 0) {\n"
@@ -295,15 +300,16 @@ static float *g_state, *g_input, *g_view, *g_dl, *g_geo;
       if (meshIx < 0 || meshIx >= meshCount || count <= 0) continue;
       int matIx = (int)g_geo[G_MESH_TBL + meshIx * MESH_HDR + MESH_MAT];
       int mo = G_MAT_TBL + matIx * MAT_HDR;
-      float matU[16] = { g_geo[mo + MAT_R], g_geo[mo + MAT_G], g_geo[mo + MAT_B],
-                        g_geo[mo + MAT_SPEC_POW], g_geo[mo + MAT_SPEC_INT], 0, 0, 0 };
+      float matU[24] = { g_geo[mo + MAT_R], g_geo[mo + MAT_G], g_geo[mo + MAT_B],
+                        g_geo[mo + MAT_SPEC_POW], g_geo[mo + MAT_SPEC_INT], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                        0, 0, 1, 1, 1, 0, 0, 0 };
       [enc setVertexBuffer:meshVerts[meshIx] offset:0 atIndex:0];
       [enc setVertexBuffer:instBuf offset:(NSUInteger)(first * 16) atIndex:1];
       [enc setVertexBytes:globalsBuf.contents length:320 atIndex:2];
-      [enc setVertexBytes:matU length:64 atIndex:3];
+      [enc setVertexBytes:matU length:96 atIndex:3];
       [enc setVertexBuffer:staticBuf offset:0 atIndex:4];
       [enc setFragmentBytes:globalsBuf.contents length:320 atIndex:0];
-      [enc setFragmentBytes:matU length:64 atIndex:1];
+      [enc setFragmentBytes:matU length:96 atIndex:1];
       [enc setFragmentTexture:whiteTex atIndex:0];
       [enc setFragmentSamplerState:smp atIndex:0];
       [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:meshIcount[meshIx]
