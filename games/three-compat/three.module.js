@@ -644,7 +644,7 @@ class Light extends Object3D {
   dispose() {}
 }
 export class DirectionalLight extends Light {
-  constructor(color, intensity) { super(color, intensity); this.type = 'DirectionalLight'; this.isDirectionalLight = true; this.shadow = { mapSize: new Vector2(512, 512), camera: { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 500 }, bias: 0, normalBias: 0, radius: 1 }; }
+  constructor(color, intensity) { super(color, intensity); this.type = 'DirectionalLight'; this.isDirectionalLight = true; this.shadow = { mapSize: new Vector2(512, 512), camera: { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 500, updateProjectionMatrix() {}, updateMatrixWorld() {} }, bias: 0, normalBias: 0, radius: 1 }; }
 }
 export class HemisphereLight extends Light {
   constructor(sky = 0xffffff, ground = 0x444444, intensity = 1) { super(sky, intensity); this.type = 'HemisphereLight'; this.isHemisphereLight = true; this.groundColor = new Color(ground); }
@@ -656,7 +656,7 @@ export class SpotLight extends Light {
     super(color, intensity); this.type = 'SpotLight'; this.isSpotLight = true;
     this.distance = distance; this.angle = angle; this.penumbra = penumbra; this.decay = decay;
     this.target = new Object3D();
-    this.shadow = { mapSize: new Vector2(512, 512), camera: { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 500 }, bias: 0, normalBias: 0, radius: 1, autoUpdate: true };
+    this.shadow = { mapSize: new Vector2(512, 512), camera: { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 500, updateProjectionMatrix() {}, updateMatrixWorld() {} }, bias: 0, normalBias: 0, radius: 1, autoUpdate: true };
   }
 }
 export class WebGLRenderTarget {
