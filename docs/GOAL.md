@@ -33,7 +33,7 @@ benchmark suite (`bench/EXAMPLES.md`, `bench/examples.html`) and the pins
    tables, while three's arrays are 0.08 MB. So for tiny scenes the goal is
    (b) total < three total, and (a) within 1.5× of three's raw bytes once the
    fixed engine tables are at their minimum.
-   Today: (b) PASS on all measured scenes (2.0×–14.6× less); (a) partially measured (textures only; glMem.mesh untracked) — PASS 3/3 measured, 0 for instancing/extrude
+   Today: (b) PASS 8/8 — weblood total 1.63×–9.31× less than three (data + JS heap) in every scenario (heap is cumulative/quantised = upper bound); (a) measured (glMem.mesh + tex): 7/8 PASS (tie geometries, extrude +0.03 MB), big scenes PASS (helmet 21.81 vs 106.93, terrain 8.07 vs 8.81)
    (helmet, 4.5× less), FAIL 7/8 (1.2×–11× more).
 5. **Determinism** — sim checksum (`14048567845041923592` currently, ABI v13) and
    per-backend framebuffer goldens stay pinned through every feature phase; any

@@ -336,7 +336,7 @@ async function setupInstDyn(amount) {
     }
     engine.render();
   }
-  return { threeFrame, bloodFrame, info: () => ({ threeCalls: t.renderer.info.render.calls, threeTris: t.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }), mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength, three: threeBytes(t.scene) }) };
+  return { threeFrame, bloodFrame, info: () => ({ threeCalls: t.renderer.info.render.calls, threeTris: t.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }), mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t.scene), heap: threeHeap() }) };
 }
 
 // ═══ 3. webgl_loader_gltf ═══════════════════════════════════════════════════

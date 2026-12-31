@@ -247,3 +247,26 @@ rounds on geometry_12 (weblood) and dynamic instancing (three) — min-of-5 is
 stable across both protocol runs, so these are queue stalls, not regressions.
 RAM totals unchanged: 0.90 / 23.75 / 13.69 / 6.67 / 2.21 MB; scene-data: 7/8
 PASS (see the correction section).
+
+
+## Criterion 4 — total RAM (wasm+GL vs three data + JS heap), all 8 scenarios
+
+Dynamic-instancing closures now also capture three's heap and count our GL
+memory (they measured wasm-only before). `threeHeap` is cumulative from page
+start (scenes are cached across scenarios) and Chrome-quantised → upper bound.
+
+| scenario | weblood total | three data | three heap | three total | verdict |
+|---|---|---|---|---|---|
+| instancing_performance 1 000 | 0.90 MB | 0.08 MB | 2.21 MB | 2.29 MB | WIN 2.54× less |
+| instancing_performance 4 000 | 0.90 MB | 0.26 MB | 1.98 MB | 2.24 MB | WIN 2.49× less |
+| instancing_dynamic 1 000 | 0.90 MB | 0.08 MB | 2.13 MB | 2.21 MB | WIN 2.46× less |
+| instancing_dynamic 3 375 | 0.90 MB | 0.22 MB | 2.35 MB | 2.57 MB | WIN 2.86× less |
+| loader_gltf DamagedHelmet | 23.75 MB | 106.93 MB | 5.17 MB | 112.10 MB | WIN 4.72× less |
+| geometry_terrain 256 | 13.69 MB | 8.81 MB | 13.46 MB | 22.27 MB | WIN 1.63× less |
+| geometries 12 | 6.67 MB | 5.48 MB | 15.92 MB | 21.39 MB | WIN 3.21× less |
+| geometry_extrude_shapes | 2.21 MB | 0.43 MB | 20.15 MB | 20.58 MB | WIN 9.31× less |
+
+CPU this run: 2.09×–5.2× (dynamic_1000 shows 30.49× — three-side stall noise,
+spread column flags it). Scene-data-only: 7/8 (tie geometries, extrude +0.03).
+Criterion 4: total RAM WIN 8/8; scene-data PASS on the big scenes (helmet
+21.81 vs 106.93, terrain 8.07 vs 8.81).
