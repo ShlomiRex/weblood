@@ -644,3 +644,15 @@ Verdict: bytes/frame beats three (48 B vs 64 B per instance); CPU at 10k: precom
 (10k slots x 48 B) hit whenever transforms changed. Next fix: move per-instance quaternion into the instance buffer (dl instance stride
 4 -> 8 floats: x,y,z,slot,quat4; GL instance buffer bufferSubData 32 B/instance like three) and keep the static texture for rare
 scale/tint writes, or split quats into a separate RGBA32F band updated only on change.
+
+
+### Headed-Chrome load/TTF measurement (2027-01-01, Playwright Chrome, Apple M1, warm driver cache)
+| engine | run | load ms | TTF ms | breakdown |
+|---|---|---|---|---|
+| three r160 | 0 | 17.2 | 53.9 | (three compiles its shaders on first render, inside TTF) |
+| three r160 | 1 | 9.7 | 41.0 | |
+| weblood | 0 | 54.2 | 74.1 | fetch 3.5, inst 1.1, preGL 1.2, initGL 36.8, afterGL 11.4 |
+| weblood | 1 | 57.7 | 80.9 | fetch 2.4, inst 0.8, preGL 1.1, initGL 31.9, afterGL 21.5 |
+(First cold launch in headed Chrome: weblood initGL 279.8 ms — GPU shader cache cold.)
+Correction vs headless numbers: the true warm load gap is ~40 ms, dominated by base-shader compile (initGL ~32-37 ms) which
+three defers into first render; weblood's TTF (74-81) is still slower than three (41-54). Target 4 (load <=23 ms / TTF faster) remains OPEN.

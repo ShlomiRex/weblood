@@ -198,3 +198,8 @@ setLights cap 256; u_pointPos/u_pointCol [256]; probe 8/8, 64/64, 256/256 applie
 ## Dynamic-10k diagnostic (2027-01-01)
 Split probe: setBatchEulerConst alone 0.3 ms (== three 0.3), render alone 0.0 ms, combined 1.4 -> per-frame static-texture band
 upload (480 KB RGBA32F) is the cost. Next: quat in the instance buffer (stride 4->8) / separate quat band.
+
+
+## Headed-Chrome load measurement (2027-01-01)
+three warm load 9.7-17.2 ms / TTF 41.0-53.9; weblood load 54.2-57.7 (initGL 31.9-36.8, afterGL 11.4-21.5) / TTF 74.1-80.9.
+Cold first launch initGL 279.8 ms. Load target OPEN: base-shader compile dominates; three defers compile to first render.
