@@ -398,6 +398,21 @@ function geoOf(g) {
   bg._wlGeo = g;
   return bg;
 }
+export class Path {
+  constructor(points = []) { this.points = points.map((p) => (p && p.x !== undefined ? p : new Vector2(p[0] || 0, p[1] || 0))); }
+  moveTo(x, y) { this._cur = new Vector2(x, y); return this; }
+  lineTo(x, y) { this.points.push(new Vector2(x, y)); return this; }
+  quadraticCurveTo(cx, cy, x, y) { const a = this.points[this.points.length - 1] || this._cur || new Vector2(0, 0); for (let i = 1; i <= 6; i++) { const t = i / 6, u = 1 - t; this.points.push(new Vector2(u*u*a.x + 2*u*t*cx + t*t*x, u*u*a.y + 2*u*t*cy + t*t*y)); } return this; }
+  bezierCurveTo(c1x, c1y, c2x, c2y, x, y) { const a = this.points[this.points.length - 1] || new Vector2(0, 0); for (let i = 1; i <= 8; i++) { const t = i / 8, u = 1 - t; this.points.push(new Vector2(u*u*u*a.x + 3*u*u*t*c1x + 3*u*t*t*c2x + t*t*t*x, u*u*u*a.y + 3*u*u*t*c1y + 3*u*t*t*c2y + t*t*t*y)); } return this; }
+  absarc(x, y, r, a0, a1, cw) { const n = 12; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; this.points.push(new Vector2(x + Math.cos(a) * r, y + Math.sin(a) * r)); } return this; }
+  getPoints() { return this.points.map((p) => [p.x, p.y]); }
+  getSpacedPoints(n = 5) { return this.getPoints(); }
+}
+export class Shape extends Path { constructor(points) { super(points || []); this.isShape = true; } }
+export class ExtrudeGeometry extends BufferGeometry {
+  constructor(shape, opts = {}) { super(); try { const g = G.extrude(Array.isArray(shape) ? shape.map((p) => [p.x !== undefined ? p.x : p[0], p.y !== undefined ? p.y : p[1]]) : shape, opts || {}); Object.assign(this, geoOf(g)); return this; } catch (e) { const pad = (window.__threeCompat && window.__threeCompat.renderer); if (pad) pad._gap('ExtrudeGeometry: ' + (e && e.message)); return this; } }
+}
+export class ShapeGeometry extends ExtrudeGeometry { constructor(shape, segs = 12) { super(shape, { depth: 0.0001 }); } }
 export class LatheGeometry extends BufferGeometry {
   constructor(points = [], segments = 12, phiStart = 0, phiLength = Math.PI * 2) {
     super();
