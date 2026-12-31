@@ -2098,6 +2098,9 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
   /** Sun shadow map with modes: setShadows(on, size|opts), opts = {size=1024, mode:'basic'|'pcf'|'pcfsoft'|'vsm',
    *  bias=0.004, normalBias=0, radius=1, autoUpdate=true}. Rendered from the kernel's light-space VP (view[76..91]). */
   setShadows(on, optsOrSize = 1024) {
+    const _sho = (optsOrSize && typeof optsOrSize === 'object') ? optsOrSize : {};
+    if (_sho.extent !== undefined) this.shadowExtent = _sho.extent;
+    if (_sho.depth !== undefined) this.shadowDepth = _sho.depth;
     if (!on) { this.shadows = false; this._invalidateDlist(); return this; }
     const gl = this.gl;
     const o = (typeof optsOrSize === 'object' && optsOrSize) ? optsOrSize : { size: optsOrSize };
@@ -2462,6 +2465,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     const _p = this.profOn;
     const _t0 = _p ? performance.now() : 0;
     let _t1 = _t0;
+    this.view[92] = this.shadowExtent || 0; this.view[93] = this.shadowDepth || 0;
     const n = this.e.wl_render(this.sp, ABI.STATE_FLOATS, this.vp, ABI.VIEW_FLOATS, this.dp, ABI.DRAWLIST_FLOATS, this.gp, this.geoCap);
     if (this.ortho) {
       const o = this.ortho, e = o.eye, t = o.target, u = o.up;

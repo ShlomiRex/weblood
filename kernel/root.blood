@@ -14,7 +14,7 @@ namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 17u32 }
+pub fn version() -> u32 { 18u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).
@@ -114,12 +114,14 @@ pub fn wl_render(mut state: [f32], mut view: [f32], mut dl: [f32], geo: [f32]) -
     let ex: f32 = view[0] - cx; let ey: f32 = view[1] - cy; let ez: f32 = view[2] - cz
     let dist: f32 = (ex * ex + ey * ey + ez * ez).sqrt()
     let rs: f32 = if dist * 1.6 < 20.0 { 20.0 } else { if dist * 1.6 > 80.0 { 80.0 } else { dist * 1.6 } }
-    view[76] = rx / rs; view[77] = ux / rs; view[78] = lx / 60.0; view[79] = 0.0
-    view[80] = 0.0; view[81] = uy / rs; view[82] = ly / 60.0; view[83] = 0.0
-    view[84] = rz / rs; view[85] = uz / rs; view[86] = lz / 60.0; view[87] = 0.0
+    if view[92] > 0.0 { rs = view[92] }        // host override: shadow ortho half-extent
+    let dz: f32 = if view[93] > 0.0 { view[93] } else { 60.0 }   // host override: shadow depth half-range
+    view[76] = rx / rs; view[77] = ux / rs; view[78] = lx / dz; view[79] = 0.0
+    view[80] = 0.0; view[81] = uy / rs; view[82] = ly / dz; view[83] = 0.0
+    view[84] = rz / rs; view[85] = uz / rs; view[86] = lz / dz; view[87] = 0.0
     view[88] = -(cx * rx + cz * rz) / rs
     view[89] = -(cx * ux + cy * uy + cz * uz) / rs
-    view[90] = -(cx * lx + cy * ly + cz * lz) / 60.0
+    view[90] = -(cx * lx + cy * ly + cz * lz) / dz
     view[91] = 1.0
 
     // static-scene fast path: if no entity changed since the last emit and the

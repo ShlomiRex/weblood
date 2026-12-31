@@ -467,9 +467,10 @@ export class WebGLRenderer {
         const mode = this.shadowMap.type === PCFSoftShadowMap ? 'pcfsoft' : 'pcf';
         const bias = Math.abs(sun.shadow.bias || 0) || 0.004;
         const sk = sz + ':' + mode + ':' + bias + ':' + (sun.shadow.radius || 1);
-        if (sk !== this._shKey) { this._shKey = sk; w.setShadows(true, { size: sz, mode, bias, radius: sun.shadow.radius || 1 }); }
+        const sc = sun.shadow.camera; const half = Math.max(Math.abs(sc.right || 5), Math.abs(sc.left || 5));
+        const sk2 = sk + ':' + half + ':' + sc.far;
+        if (sk2 !== this._shKey) { this._shKey = sk2; w.setShadows(true, { size: sz, mode, bias, radius: sun.shadow.radius || 1, extent: half > 0 ? half : undefined, depth: sc.far > 0 ? sc.far : undefined }); }
         const ext = sun.shadow.camera.right - sun.shadow.camera.left;
-        if (Math.abs(ext - 120) > 30) this._gap('shadow ortho extent ' + ext + ' mapped to kernel fixed light-frustum extent');
       } else if (this._shOn) { this._shOn = false; w.setShadows(false); }
       this._shOn = sun.castShadow && this.shadowMap && this.shadowMap.enabled;
     }

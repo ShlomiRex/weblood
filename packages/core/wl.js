@@ -126,6 +126,8 @@ export class Weblood {
     gl.uniform1i(this.uTex, 1);
     this.uBones = gl.getUniformLocation(prog, 'u_bones');
     this.uFog = gl.getUniformLocation(prog, 'u_fog');
+    this.uFogNear = gl.getUniformLocation(prog, 'u_fogNear');
+    this.uFogLin = gl.getUniformLocation(prog, 'u_fogLin');
     this.uAmbient = gl.getUniformLocation(prog, 'u_ambient');
     this.uEnvTop = gl.getUniformLocation(prog, 'u_envTop');
     this.uEnvBot = gl.getUniformLocation(prog, 'u_envBot');
@@ -813,6 +815,7 @@ export class Weblood {
     gl.bufferData(gl.ARRAY_BUFFER, positions instanceof Float32Array ? positions : new Float32Array(positions), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+    gl.vertexAttrib3f(1, 1, 1, 1);
     gl.bindVertexArray(null);
     const posArr = positions instanceof Float32Array ? positions.slice() : new Float32Array(positions);
     const o = { vao, vbo, count: posArr.length / 3, mode: gl.LINES, color, pos: posArr };
@@ -831,9 +834,18 @@ export class Weblood {
     return o;
   }
   /** M7b: world-space point list (xyz triplets), 5 px points. */
-  addPoints(positions, color = [1, 1, 1]) {
+  addPoints(positions, color = [1, 1, 1], size = 5.0, opts = {}) {
+    const gl = this.gl;
     const o = this.addLines(positions, color);
     o.mode = this.gl.POINTS;
+    o.size = size;
+    if (opts.alpha !== undefined) o.alpha = opts.alpha;
+    if (opts.additive) o.additive = true;
+    if (opts.colors && opts.colors.length === o.count * 3) {
+      const cbo = gl.createBuffer(); gl.bindVertexArray(o.vao); gl.bindBuffer(gl.ARRAY_BUFFER, cbo);
+      gl.bufferData(gl.ARRAY_BUFFER, opts.colors, gl.STATIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 12, 0);
+      gl.bindVertexArray(null); o.colors = true;
+    }
     return o;
   }
   _evalScalarAnim(times, values, n, t) {
@@ -1112,11 +1124,19 @@ export class Weblood {
     const gl = this.gl;
     gl.useProgram(this.lineProg);
     gl.uniformMatrix4fv(this.uLineVp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
+    let _blOn = gl.isEnabled(gl.BLEND); let _blWas = _blOn;
     for (const o of this.overlays) {
       gl.uniform3f(this.uLineCol, o.color[0], o.color[1], o.color[2]);
+      gl.uniform1f(this.uLinePt, o.size !== undefined ? o.size : 5.0);
+      gl.uniform1f(this.uLineAlpha, o.alpha !== undefined ? o.alpha : 1.0);
+      gl.uniform1f(this.uLineVcol, o.colors ? 1.0 : 0.0);
+      const _wb = !!o.additive || (o.alpha !== undefined && o.alpha < 1);
+      if (_wb && !_blOn) { gl.enable(gl.BLEND); _blOn = true; }
+      gl.blendFunc(gl.SRC_ALPHA, o.additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
       gl.bindVertexArray(o.vao);
       this._countDraw(o.mode, o.count); gl.drawArrays(o.mode, 0, o.count);
     }
+    if (_blOn && !_blWas) gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     gl.useProgram(this.prog);
     this._lastMat = -1;
@@ -2078,6 +2098,9 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
   /** Sun shadow map with modes: setShadows(on, size|opts), opts = {size=1024, mode:'basic'|'pcf'|'pcfsoft'|'vsm',
    *  bias=0.004, normalBias=0, radius=1, autoUpdate=true}. Rendered from the kernel's light-space VP (view[76..91]). */
   setShadows(on, optsOrSize = 1024) {
+    const _sho = (optsOrSize && typeof optsOrSize === 'object') ? optsOrSize : {};
+    if (_sho.extent !== undefined) this.shadowExtent = _sho.extent;
+    if (_sho.depth !== undefined) this.shadowDepth = _sho.depth;
     if (!on) { this.shadows = false; this._invalidateDlist(); return this; }
     const gl = this.gl;
     const o = (typeof optsOrSize === 'object' && optsOrSize) ? optsOrSize : { size: optsOrSize };
@@ -2200,7 +2223,9 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     this._invalidateDlist();
     return this;
   }
-  setFog(far, r, g, b) { this.fogFar = far; if (r !== undefined) this.fogCol = [r, g, b]; return this; }
+  setFog(far, r, g, b) { this.fogFar = far; this.fogLin = 0; if (r !== undefined) this.fogCol = [r, g, b]; return this; }
+  /** THREE.Fog-style linear fog by camera distance: near/far are camera-space distances. */
+  setFogLinear(near, far, r, g, b) { this.fogNear = near; this.fogFar = far; this.fogLin = 1; if (r !== undefined) this.fogCol = [r, g, b]; return this; }
   /** G5: light helper overlay — wireframe cone (spot/directional: needs pos+dir, optional range/angle) or
    *  an axis cross (point). Uses addLines; returns the overlay slot. */
   addLightHelper(l) {
@@ -2440,6 +2465,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     const _p = this.profOn;
     const _t0 = _p ? performance.now() : 0;
     let _t1 = _t0;
+    this.view[92] = this.shadowExtent || 0; this.view[93] = this.shadowDepth || 0;
     const n = this.e.wl_render(this.sp, ABI.STATE_FLOATS, this.vp, ABI.VIEW_FLOATS, this.dp, ABI.DRAWLIST_FLOATS, this.gp, this.geoCap);
     if (this.ortho) {
       const o = this.ortho, e = o.eye, t = o.target, u = o.up;
@@ -2477,6 +2503,8 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       if (_ch) { _uc.ld.set(ldD); gl.uniform4fv(this.uLd, ldD); }
       if (skinned) gl.uniformMatrix4fv(this.uBones, false, st.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
       if (_uc.fog !== this.fogFar) { _uc.fog = this.fogFar; gl.uniform1f(this.uFog, this.fogFar); }
+      if (_uc.fogNear !== this.fogNear) { _uc.fogNear = this.fogNear; if (this.uFogNear) gl.uniform1f(this.uFogNear, this.fogNear || 0); }
+      if (_uc.fogLin !== this.fogLin) { _uc.fogLin = this.fogLin; if (this.uFogLin) gl.uniform1f(this.uFogLin, this.fogLin || 0); }
       const _fc = this.fogCol;
       if (_uc.fogCol === null || _uc.fogCol[0] !== _fc[0] || _uc.fogCol[1] !== _fc[1] || _uc.fogCol[2] !== _fc[2]) {
         _uc.fogCol = [_fc[0], _fc[1], _fc[2]]; gl.uniform3fv(this.uFogCol, _fc);
@@ -3028,7 +3056,10 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       uniform sampler2D u_static;   // 3 RGBA32F texels per slot: quat | scale+pad | tint+pad
       uniform mat4 u_vp;
       uniform vec4 u_ld[11];   // 0 sun dir | 1 sun color | 2.x light count | 3+2i point pos/radius | 4+2i color/intensity
-      uniform float u_fog;     // fog distance (world z where fog reaches full colour)
+      uniform float u_fog;     // fog distance (world z where fog reaches full colour) / far when u_fogLin>0
+      uniform float u_fogNear; // linear camera-distance fog near (u_fogLin>0)
+      uniform float u_fogLin;  // 0 = legacy world-z fog, 1 = linear camera-distance fog
+      uniform highp vec3 u_camPos; // camera world position (used by linear fog mode)
       uniform mat4 u_shadowVp; // sun light-space ortho VP (view[76..91])
       uniform vec3 u_ambient;  // flat ambient term (default black)
       uniform vec3 u_envTop; uniform vec3 u_envBot; uniform float u_envOn;   // M8 hemisphere env (off by default)
@@ -3102,6 +3133,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         float spec = pow(max(dot(wn, H), 0.0), u_matA.w) * u_matB.x;
         vec3 col = tn * u_matA.rgb * lit + u_ld[1].rgb * vec3(spec);
         v_fog = clamp(1.0 - wp.z / u_fog, 0.0, 1.0);
+        if (u_fogLin > 0.0) v_fog = clamp((length(wp - u_camPos) - u_fogNear) / max(u_fog - u_fogNear, 1e-3), 0.0, 1.0);
         v_col = col;
       }`;
     const fs = `#version 300 es
@@ -3500,12 +3532,15 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     {
       const lvs = `#version 300 es
         layout(location=0) in vec3 a_pos;
+        layout(location=1) in vec3 a_col;
+        out vec3 v_oc;
         uniform mat4 u_vp;
-        void main() { gl_Position = u_vp * vec4(a_pos, 1.0); gl_PointSize = 5.0; }`;
+        uniform float u_pt;
+        void main() { gl_Position = u_vp * vec4(a_pos, 1.0); gl_PointSize = u_pt; v_oc = a_col; }`;
       const lfs = `#version 300 es
         precision mediump float;
-        uniform vec3 u_col; out vec4 o;
-        void main() { o = vec4(u_col, 1.0); }`;
+        uniform vec3 u_col; uniform float u_alpha; uniform float u_vcol; in vec3 v_oc; out vec4 o;
+        void main() { o = vec4(mix(u_col, v_oc, u_vcol), u_alpha); }`;
       const sh2 = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh);
         if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
       this.lineProg = gl.createProgram();
@@ -3515,6 +3550,9 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       if (!gl.getProgramParameter(this.lineProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(this.lineProg));
       this.uLineVp = gl.getUniformLocation(this.lineProg, 'u_vp');
       this.uLineCol = gl.getUniformLocation(this.lineProg, 'u_col');
+      this.uLinePt = gl.getUniformLocation(this.lineProg, 'u_pt');
+      this.uLineAlpha = gl.getUniformLocation(this.lineProg, 'u_alpha');
+      this.uLineVcol = gl.getUniformLocation(this.lineProg, 'u_vcol');
     }
     this.overlays = this.overlays || [];
     this.sprites = this.sprites || [];

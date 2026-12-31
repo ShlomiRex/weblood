@@ -314,3 +314,12 @@ attrib1 (1,1,1,1) for overlays without colours. Default path bit-identical: GL g
 matched twice, pins 55/55, native match=YES. Shim passes geometry `color` attribute when PointsMaterial.
 vertexColors. Gaps 5 -> 4 (remaining: shadow ortho extent + 3 documented approximations: points size in
 pixels, opacity as point alpha, AdditiveBlending mapped).
+
+
+### G-GAME-8: shadow ortho extent + depth override (ABI v18, 2026-12-31)
+Kernel shadowVP (kernel/root.blood) now reads host overrides from spare view slots: view[92] = ortho
+half-extent (0 = legacy auto clamp(dist*1.6,20,80)), view[93] = shadow depth half-range (0 = 60; z terms
+use /dz). Host `setShadows(on,{extent, depth})` stores and writes view[92..93] before wl_render.
+`wl_version` 17 -> 18. Shim maps three's sun.shadow.camera.right/left -> extent and .far -> depth.
+Default path bit-identical (0 = auto): pins 55/55, checksum unchanged, native golden match=YES,
+GL golden 0xd6939835f4fba2af matched twice. Game gaps now 3 (only documented Points approximations).
