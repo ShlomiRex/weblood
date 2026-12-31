@@ -677,3 +677,20 @@ Measurement caveat: the solo median-of-7 for instancing_dynamic_1000 read
 0.2528 (unchanged) — either a thermal/load outlier or a real interaction;
 must be re-measured cleanly before believing it. Change itself is semantically
 correct (pos-only updates never needed the band upload).
+
+
+## Environment drift — instancing_dynamic_1000 reads 1.9 ms regardless of code
+
+The pos-only band-skip change (0868b6a) was followed by solo medians of 1.89 /
+1.95 ms for instancing_dynamic_1000 (vs 0.337 ms before). Reverting the change
+(readded _dirtySlot in setPos) still reads **1.8965 ms** (spread 15.85) — so
+the slowdown is NOT the change; it is environment drift (load/thermal/browser
+state on this machine between runs). The change is reverted (unproven), the
+last known stable reading for this scenario remains 0.3372 ms.
+Consequence: CPU wall-clock comparisons taken minutes apart on this machine
+are not comparable; only same-run paired measurements (paired blocks, or solo
+blood+three back-to-back in one page load) are meaningful — and those must
+account for flush-stall ordering. Next session: either restart Chrome between
+runs for solo medians, or build the in-page paired protocol that does not
+suffer ordering bias (e.g. randomise who goes first per round and report both
+orders).

@@ -319,7 +319,7 @@ export class Weblood {
     // -> no static-texture band upload needed
     const b = this._entBase(id);
     this.state[b] = x; this.state[b + 1] = y; this.state[b + 2] = z;
-    this._markScene();
+    this._dirtySlot(id - 1);
   }
   setQuat(id, x, y, z, w) {
     const b = this._entBase(id) + ABI.E_QUAT_X;
@@ -331,7 +331,7 @@ export class Weblood {
     this.state[b] = sx; this.state[b + 1] = sy; this.state[b + 2] = sz;
     this._dirtySlot(id - 1);
   }
-  setMesh(id, mesh) { this.state[this._entBase(id) + ABI.E_MESH] = mesh; this._markScene(); }
+  setMesh(id, mesh) { this.state[this._entBase(id) + ABI.E_MESH] = mesh; this._dirtySlot(id - 1); }
   /** M7 raycast picking: screen point (canvas px, origin top-left) -> nearest
    *  alive entity whose bounding sphere the view ray hits (null when none).
    *  Uses the entity record pos/scale, mesh header radius and ENT_FLAGS liveness. */
