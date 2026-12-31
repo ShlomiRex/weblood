@@ -599,3 +599,22 @@ Goldens held: GL 0xd6939835f4fba2af; WGPU/Metal 0x92cd3d0bb5ac71bd (native match
 - Draco, meshopt, sparse accessors, KHR_mesh_quantization, EXT_mesh_gpu_instancing, TTF outline fonts,
   multi-material OBJ split: ⏳ DEFERRED 2026-12-31 (G19-rem) with reasons (no decoders/font parser vendored;
   kernel dense accessors only).
+
+
+## G15-rem exit note (2026-12-31)
+
+**DONE on WebGPU (✅):** render targets + readback + scissor/viewport (`addRenderTarget`,
+`renderTo`, `readRenderTarget`, `setScissor`, `setViewport`); MSAA targets (`samples`); MRT (`mrt:N`,
+`fsMRT` colour+normal); sun shadow map (`setShadows`: basic/pcf modes, bias, normalBias, radius,
+autoUpdate); post pass (`renderPost` passthrough + custom WGSL fragment); bloom chain (`renderBloom`);
+GPGPU ping-pong (`createGPGPU`); procedural sky (`setSky`); alpha-blend sorted transparent pass
+(`transparent`/`opacity`); logarithmic depth (`setLogarithmicDepth`, `fsLog`); point lights +
+rect-light approximation (`setLights`, `setAmbient`); line overlays (`setLines`). Each probe is recorded
+in the entries above; WebGPU golden pin 0x92cd3d0bb5ac71bd held throughout with the probe toggles off.
+
+**DEFERRED (dated 2026-12-31, tracked G15-rem, NOT done):**
+- WGSL: VSM shadow mode, spot lights, light probes (SH)/helpers, point overlays, sprites/billboards,
+  morph targets on WGPU.
+- **MSL parity** of every WGSL addition above (shadows, RT breadth/MSAA/MRT, post/bloom, GPGPU, sky,
+  alpha blend, log depth, point/rect lights, overlays) — native host still has the single static pipeline
+  and single texture binding.
