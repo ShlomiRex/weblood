@@ -120,7 +120,7 @@ export class Weblood {
     this.refreshViews();
   }
   /** Force the next render to re-emit + re-establish GL state. */
-  _invalidateDlist() { if (this.state) this.state[ABI.H_DLIST_GEN] = -1; }
+  _invalidateDlist() { if (this.state) this.state[ABI.H_DLIST_GEN] = -1; this._lastMat = -1; }
 
   /** Loads glTF 2.0 (json + external .bin) through the kernel loader into the
    *  geo registry, then rebuilds the GL mesh table. Returns total mesh count (0 = failed). */
@@ -243,6 +243,7 @@ export class Weblood {
           emisFactor: m.emissiveFactor || [0, 0, 0],
           emisInt: ((m.emissiveFactor && (m.emissiveFactor[0] + m.emissiveFactor[1] + m.emissiveFactor[2]) > 0)
             ? ((m.extensions && m.extensions.KHR_materials_emissive_strength && m.extensions.KHR_materials_emissive_strength.emissiveStrength) || 1) : 0) };
+        { const kt = pbr && pbr.baseColorTexture && pbr.baseColorTexture.extensions && pbr.baseColorTexture.extensions.KHR_texture_transform; if (kt) e.uv = kt; }
         if (this.mapsEnabled) {
           const occ = m.occlusionTexture, em = m.emissiveTexture;
           if (occ && occ.index != null) { e.ao = srcOf(occ) + 1; used.add(e.ao - 1); }
@@ -353,6 +354,7 @@ export class Weblood {
           d.metal = md.metal; d.rough = md.rough;
           d.alphaTest = md.alphaTest || 0; d.alphaMode = md.alphaMode || 'OPAQUE';
           if (md.emisFactor && (md.emisFactor[0] + md.emisFactor[1] + md.emisFactor[2]) > 0) { d.emis = md.emisFactor.slice(0, 3); d.emisInt = md.emisInt || 1; }
+          if (md.uv) d.uvX = { offset: md.uv.offset || [0, 0], repeat: md.uv.scale || [1, 1], rot: md.uv.rotation || 0 };
           this._invalidateDlist(); }
       }
       this._matLoaded = firstNew + newCount;
@@ -1168,7 +1170,7 @@ export class Weblood {
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, frag));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale'];
+    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB'];
     const L = {};
     for (const n of names) L[n] = gl.getUniformLocation(prog, n);
     const samplers = { u_static: 0, u_tex: 1, u_shadowMap: 3, u_aoMap: 4, u_emisMap: 5, u_nrmMap: 6, u_bumpMap: 8, u_alphaMap: 9, u_matcapMap: 10, u_dispMap: 11, u_matEnvMap: 12 };
@@ -1191,7 +1193,7 @@ export class Weblood {
         kind: 0, r: base.r, g: base.g, b: base.b, specPow: base.specPow, specInt: base.specInt,
         metal: ex.metal || 0, rough: ex.rough !== undefined ? ex.rough : 1,
         emis: [1, 1, 1], emisInt: 0, aoInt: 0.8, alphaTest: 0, side: 2, wire: false, polyOff: [0, 0],
-        envInt: 1, matcapInt: 1, bumpScale: 1, dispScale: 0, custom: null, customSrc: null, vcol: false, coat: 0, coatRough: 0.1, sheen: 0,
+        envInt: 1, matcapInt: 1, bumpScale: 1, dispScale: 0, custom: null, customSrc: null, vcol: false, coat: 0, coatRough: 0.1, sheen: 0, uvX: null,
         maps: { ao: ex.aoSlot || 0, emis: ex.emisSlot || 0, nrm: ex.nrmSlot || 0, bump: 0, alpha: 0, matcap: 0, disp: 0, env: 0, mr: ex.mrSlot || 0 },
       };
     }
@@ -1223,6 +1225,7 @@ export class Weblood {
     if (opts.clearcoat !== undefined) d.coat = opts.clearcoat;
     if (opts.clearcoatRoughness !== undefined) d.coatRough = opts.clearcoatRoughness;
     if (opts.sheen !== undefined) d.sheen = opts.sheen;
+    if (opts.uvTransform !== undefined) { const u = opts.uvTransform || {}; d.uvX = { offset: u.offset || [0, 0], repeat: u.repeat || u.scale || [1, 1], rot: u.rotation || 0 }; }
     if (opts.maps) for (const k of Object.keys(opts.maps)) if (d.maps[k] !== undefined) d.maps[k] = opts.maps[k] | 0;
     this._invalidateDlist();
     return this;
@@ -1262,6 +1265,7 @@ export class Weblood {
       gl.uniform3f(L.uEmis, mat.emis[0], mat.emis[1], mat.emis[2]);
       gl.uniform4f(L.u_mapB, aoOn, mat.metal, mat.rough, emisOn);
       gl.uniform4f(L.u_mapOn, m.bump ? 1 : 0, m.alpha ? 1 : 0, m.mr ? 1 : 0, 0);
+      { const u = mat.uvX; const c = u ? Math.cos(u.rot) : 1, sn = u ? Math.sin(u.rot) : 0; gl.uniform4f(L.u_uvA, c, sn, u ? u.offset[0] : 0, u ? u.offset[1] : 0); gl.uniform4f(L.u_uvB, u ? u.repeat[0] : 1, u ? u.repeat[1] : 1, 0, 0); }
       gl.uniform3fv(L.u_ambient, this.ambient);
       gl.uniform3fv(L.u_envTop, this.envTop); gl.uniform3fv(L.u_envBot, this.envBot);
       if (L.u_envOn) gl.uniform1f(L.u_envOn, this.envOn);
@@ -1298,6 +1302,7 @@ export class Weblood {
       gl.uniform4f(this.uMapB, useMaps ? aoOn : 0, useMaps ? mat.metal : 0, useMaps ? mat.rough : 1, useMaps ? emisOn : 0);
       gl.uniform4f(this.uMapOn, m.bump ? 1 : 0, m.alpha ? 1 : 0, m.mr ? 1 : 0, 0);
       gl.uniform4f(this.uMatE, mat.coat, mat.coatRough, mat.sheen, 0);
+      { const u = mat.uvX; const c = u ? Math.cos(u.rot) : 1, sn = u ? Math.sin(u.rot) : 0; gl.uniform4f(this.uUvA, c, sn, u ? u.offset[0] : 0, u ? u.offset[1] : 0); gl.uniform4f(this.uUvB, u ? u.repeat[0] : 1, u ? u.repeat[1] : 1, 0, 0); }
       gl.uniform1i(this.uAoMap, 4);
       gl.uniform1i(this.uEmisMap, 5);
       gl.uniform1f(this.uNrmOn, nrmOn ? 1.0 : 0.0);
@@ -1491,6 +1496,8 @@ export class Weblood {
       uniform highp vec3 u_camPos; // camera world position (PBR view vector)
       uniform sampler2D u_bumpMap; uniform sampler2D u_alphaMap; uniform sampler2D u_matcapMap;
       uniform sampler2D u_matEnvMap; uniform float u_matEnvOn;   // G1 per-material env (equirect, roughness-LOD prefilter-lite)
+      uniform highp vec4 u_uvA;   // G2 texture transform: xy = (cos, sin) rotation | zw = offset
+      uniform highp vec4 u_uvB;   // G2 texture transform: xy = repeat/scale
       uniform highp vec4 u_matE;   // G1 physical: x clearcoat | y clearcoatRoughness | z sheen | w -
       uniform sampler2D u_matMRMap;   // metallic-roughness map (G=roughness, B=metalness)
       vec3 lightDiffuse(vec3 wn) {
@@ -1525,6 +1532,8 @@ export class Weblood {
       uniform sampler2D u_tex;      // material baseColor texture (unit 1); 1x1 white default
       out vec4 o;
       void main() {
+        vec2 xuv = vec2(u_uvA.x * v_uv.x * u_uvB.x - u_uvA.y * v_uv.y * u_uvB.y + u_uvA.z,
+                        u_uvA.y * v_uv.x * u_uvB.x + u_uvA.x * v_uv.y * u_uvB.y + u_uvA.w);
         vec3 c;
         if (u_kind == 0) {
           c = v_col;
@@ -1535,26 +1544,26 @@ export class Weblood {
               vec2 duvx = dFdx(v_uv), duvy = dFdy(v_uv);
               vec3 T = normalize(dpdx * duvy.y - dpdy * duvx.y);
               vec3 B = normalize(cross(N, T));
-              vec3 nm = texture(u_nrmMap, v_uv).xyz * 2.0 - 1.0;
+              vec3 nm = texture(u_nrmMap, xuv).xyz * 2.0 - 1.0;
               N = normalize(T * nm.x + B * nm.y + N * nm.z);
             }
-            if (u_mapOn.x > 0.5) N = bumpNormal(N, v_uv);
+            if (u_mapOn.x > 0.5) N = bumpNormal(N, xuv);
             c = litFS(v_wp, N);
           }
-          c *= texture(u_tex, v_uv).rgb;
-          if (u_mapB.x > 0.5) { float ao = texture(u_aoMap, v_uv).r; c *= mix(1.0, ao, 0.8); }
-          if (u_mapB.w > 0.5) { c += texture(u_emisMap, v_uv).rgb * u_emis; }
+          c *= texture(u_tex, xuv).rgb;
+          if (u_mapB.x > 0.5) { float ao = texture(u_aoMap, xuv).r; c *= mix(1.0, ao, 0.8); }
+          if (u_mapB.w > 0.5) { c += texture(u_emisMap, xuv).rgb * u_emis; }
           c *= mix(1.0, 0.8, u_mapB.y);
           if (u_matD.x > 0.0) c += u_emis * u_matD.x;
           if (u_matC.w > 0.0) {
-            float alphaV = texture(u_tex, v_uv).a;
-            if (u_mapOn.y > 0.5) alphaV *= texture(u_alphaMap, v_uv).r;
+            float alphaV = texture(u_tex, xuv).a;
+            if (u_mapOn.y > 0.5) alphaV *= texture(u_alphaMap, xuv).r;
             if (alphaV < u_matC.w) discard;
           }
         } else {
-          vec4 texS = texture(u_tex, v_uv);
+          vec4 texS = texture(u_tex, xuv);
           float alphaV = texS.a;
-          if (u_mapOn.y > 0.5) alphaV *= texture(u_alphaMap, v_uv).r;
+          if (u_mapOn.y > 0.5) alphaV *= texture(u_alphaMap, xuv).r;
           if (u_matC.w > 0.0 && alphaV < u_matC.w) discard;
           vec3 N = normalize(v_wn);
           if (u_nrmOn > 0.5) {
@@ -1562,12 +1571,12 @@ export class Weblood {
             vec2 duvx = dFdx(v_uv), duvy = dFdy(v_uv);
             vec3 T = normalize(dpdx * duvy.y - dpdy * duvx.y);
             vec3 B = normalize(cross(N, T));
-            vec3 nm = texture(u_nrmMap, v_uv).xyz * 2.0 - 1.0;
+            vec3 nm = texture(u_nrmMap, xuv).xyz * 2.0 - 1.0;
             N = normalize(T * nm.x + B * nm.y + N * nm.z);
           }
-          if (u_mapOn.x > 0.5) N = bumpNormal(N, v_uv);
+          if (u_mapOn.x > 0.5) N = bumpNormal(N, xuv);
           vec3 emisC = vec3(0.0);
-          if (u_mapB.w > 0.5) emisC = texture(u_emisMap, v_uv).rgb * (u_matD.x > 0.0 ? u_emis * u_matD.x : vec3(1.0));
+          if (u_mapB.w > 0.5) emisC = texture(u_emisMap, xuv).rgb * (u_matD.x > 0.0 ? u_emis * u_matD.x : vec3(1.0));
           else if (u_matD.x > 0.0) emisC = u_emis * u_matD.x;
           vec3 base = v_tint * u_matA.rgb * texS.rgb;
           if (u_kind == 1) {
@@ -1592,7 +1601,7 @@ export class Weblood {
           } else if (u_kind == 7 || u_kind == 8) {
             float metal = clamp(u_matC.x, 0.0, 1.0);
             float rough = clamp(u_matC.y, 0.02, 1.0);
-            if (u_mapOn.z > 0.5) { vec4 mrm = texture(u_matMRMap, v_uv); rough = clamp(rough * mrm.g, 0.02, 1.0); metal = clamp(metal * mrm.b, 0.0, 1.0); }
+            if (u_mapOn.z > 0.5) { vec4 mrm = texture(u_matMRMap, xuv); rough = clamp(rough * mrm.g, 0.02, 1.0); metal = clamp(metal * mrm.b, 0.0, 1.0); }
             vec3 albedo = base;
             vec3 F0 = mix(vec3(0.04), albedo, metal);
             vec3 L = normalize(u_ld[0].xyz);
@@ -1717,6 +1726,8 @@ export class Weblood {
     this.uMatE = gl.getUniformLocation(prog, 'u_matE');
     this.uMatMRMap = gl.getUniformLocation(prog, 'u_matMRMap');
     gl.uniform1i(this.uMatMRMap, 13);
+    this.uUvA = gl.getUniformLocation(prog, 'u_uvA');
+    this.uUvB = gl.getUniformLocation(prog, 'u_uvB');
     this.uNrmMap = gl.getUniformLocation(prog, 'u_nrmMap');
     gl.uniform1i(this.uNrmMap, 6);
     this.uNrmOn = gl.getUniformLocation(prog, 'u_nrmOn');
