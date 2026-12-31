@@ -195,3 +195,12 @@ unpkg stack URLs are just the fulfilled module URL — the loaded module is our 
 Still observed: pale faceted disc (terrain) + player dot; terrain colour still not applied and no
 trees/sky visible -> next: check colour VBO rebuild (meshColors after addGeometry + pop/push) and
 terrain material values.
+
+
+### Terrain colour verified wired; pale disc is a different mesh (2026-12-31)
+Terrain mesh (id 6): material color [1,1,1], vertexColors true, geometry color attr present
+(cout 40401, first rgb 0.48 0.89 0.61), engine mesh record has colVbo true, meshColors keys 1 ->
+terrain renders green+lit. So the pale disc filling the screenshot is another drawn mesh (sky dome
+ShaderMaterial or one of the 58 MeshBasicMaterial objects) covering the view.
+Next: identify occluder by toggling mesh groups (skip ShaderMaterial [wl_nosky], skip MeshBasicMaterial,
+skip terrain) and screenshot each.
