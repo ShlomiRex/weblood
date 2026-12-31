@@ -201,40 +201,40 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | ambient + sun + point lights | ✅ | ✅ (P1) | ✅ (P1) |
 | tone mapping + exposure (ACES) | ✅ | ✅ (P2) | ✅ (P2) |
 | per-pixel FS lighting | ✅ | ✅ (P3 base) | ✅ (P3 base) |
-| bump map (derivative) + displacement | ✅ GL | ❌ debt | ❌ debt |
-| per-material env/IBL (prefilter-lite) | ✅ GL | ❌ debt | ❌ debt |
-| main-pass custom shader hook (fragment + hook + user uniforms) | ✅ GL | ❌ debt | ❌ debt |
-| vertex colours (COLOR_0, host-extracted stream) | ✅ GL | ❌ debt | ❌ debt |
-| sampler controls (wrap/filter/anisotropy) | ✅ GL | ❌ debt | ❌ debt |
-| data/canvas/video textures + updateTexture | ✅ GL | ❌ debt | ❌ debt |
-| texture transform (offset/repeat/rotation; KHR_texture_transform any map) | ✅ GL | ❌ debt | ❌ debt |
-| glTF KHR_materials_* subset (clearcoat/sheen/specular/ior/transmission approx) | ✅ GL | ❌ debt | ❌ debt |
-| OBJ/MTL + STL + PLY loaders; audio decode; text textures | ✅ GL | ❌ debt | ❌ debt |
-| composer pass chain + bloom (ping-pong RTs, feedback-loop safe) | ✅ GL | ❌ debt | ❌ debt |
-| GPGPU float ping-pong / procedural sky / compile() prewarm | ✅ GL | ❌ debt | ❌ debt |
-| AnimationMixer (clock/weight control, fades, crossfade, loop modes) + tween | ✅ GL | ❌ debt | ❌ debt |
-| triangle-accurate Raycaster (meshes/instanced/lines/points/sprites, layers, near/far) | ✅ GL | ❌ debt | ❌ debt |
-| sprites/billboards + Orbit/Trackball/PointerLock host controls | ✅ GL | ❌ debt | ❌ debt |
-| HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ❌ debt | ❌ debt |
-| tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ❌ debt | ❌ debt |
-| alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ❌ debt | ❌ debt |
-| RT readback/depth textures/MSAA/scissor/viewport | ✅ GL | ❌ debt | ❌ debt |
-| log depth (variant program) + MRT (custom shaders) + renderer info() | ✅ GL | ❌ debt | ❌ debt |
-| LightProbe SH / DirectionalLight target / RectAreaLight approx / drawRange | ✅ GL | ❌ debt | ❌ debt |
-| point/spot lights + helpers + physical decay | ✅ GL | ❌ debt | ❌ debt |
-| shadow modes (basic/pcf/pcfsoft/vsm) + size/bias/normalBias/radius + autoUpdate | ✅ GL | ❌ debt | ❌ debt |
-| DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ❌ debt | ❌ debt |
-| colour space (sRGB decode / output encode, gated) | ✅ GL | ❌ debt | ❌ debt |
-| cube maps (static env samplerCube; cube RTs waived) | ✅ GL | ❌ debt | ❌ debt |
-| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ❌ debt | ❌ debt |
+| bump map (derivative) + displacement | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| per-material env/IBL (prefilter-lite) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| main-pass custom shader hook (fragment + hook + user uniforms) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| vertex colours (COLOR_0, host-extracted stream) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| sampler controls (wrap/filter/anisotropy) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| data/canvas/video textures + updateTexture | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| texture transform (offset/repeat/rotation; KHR_texture_transform any map) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| glTF KHR_materials_* subset (clearcoat/sheen/specular/ior/transmission approx) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| OBJ/MTL + STL + PLY loaders; audio decode; text textures | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| composer pass chain + bloom (ping-pong RTs, feedback-loop safe) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| GPGPU float ping-pong / procedural sky / compile() prewarm | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| AnimationMixer (clock/weight control, fades, crossfade, loop modes) + tween | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| triangle-accurate Raycaster (meshes/instanced/lines/points/sprites, layers, near/far) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| sprites/billboards + Orbit/Trackball/PointerLock host controls | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| RT readback/depth textures/MSAA/scissor/viewport | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| log depth (variant program) + MRT (custom shaders) + renderer info() | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| LightProbe SH / DirectionalLight target / RectAreaLight approx / drawRange | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| point/spot lights + helpers + physical decay | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| shadow modes (basic/pcf/pcfsoft/vsm) + size/bias/normalBias/radius + autoUpdate | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| colour space (sRGB decode / output encode, gated) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| cube maps (static env samplerCube; cube RTs waived) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
-| equirect env map (setEnvMap) | ✅ | ❌ | ❌ |
-| normal map (derivative TBN) | ✅ | ❌ | ❌ |
-| emissive map | ❌ | ❌ | ❌ |
-| shadows | ✅ | ❌ | ❌ |
-| post pass + setPostShader | ✅ | ❌ | ❌ |
-| lines/points overlays | ✅ | ❌ | ❌ |
-| KTX2 (uncompressed) | ✅ | ❌ | ❌ |
+| equirect env map (setEnvMap) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| normal map (derivative TBN) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| emissive map | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) | ❌ |
+| shadows | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| post pass + setPostShader | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| lines/points overlays | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| KTX2 (uncompressed) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | skinning (bones) | ✅ | ❌ (by design, documented) | ❌ |
 | goldens | `0xd6939835f4fba2af` | `0x92cd3d0bb5ac71bd` | `0x92cd3d0bb5ac71bd` (native match=YES) |
 
@@ -383,3 +383,44 @@ TrackballControls, PointerLockControls via createControls), mouse/touch -> game 
 Explicit waivers: Fly/Drag controls, TransformControls/gizmos (UI tooling, not engine core). Also
 fixed setQuat/setScale/setTint to write the static transform region (they were no-ops). Demo
 examples/25-picking; GL golden 0xd6939835f4fba2af held throughout.
+
+
+## G11 — backend parity status & dated debt register (2026-12-31)
+
+Verified at G11 close:
+- Kernel wasm/staticlib + ABI v15 shared by all three backends (`wl_wgpu.js` 573 LOC, `native/main.m` 419 LOC
+  host their own WGSL / MSL pipelines over the same kernel + drawlist streams).
+- Own goldens: WebGPU in-browser `golden(256,256)` = **0x92cd3d0bb5ac71bd** (matches bench/goldens.tsv pin);
+  native Metal `./native/build/weblood_native --golden-only` = **0x92cd3d0bb5ac71bd**, check-pins.sh
+  `GOLDEN native=0x92cd3d0bb5ac71bd web-pin=0x92cd3d0bb5ac71bd match=YES`; GL pin 0xd6939835f4fba2af unchanged.
+- WGPU + Metal implement: kernel/instancing, fog, material albedo/tint, ambient + sun + point lights (P1),
+  ACES tone + exposure (P2), per-pixel FS lighting (P3), hemisphere env (P6a).
+
+Tracked debt (dated **2026-12-31**, owner: G11 port; every GL feature added in G1–G10 that exists only in
+`host/web/wl.js` is listed in the §12 matrix above as `⏳ debt 2026-12-31 (G11-port)`): materials/kind uber-FS
+(basic/lambert/toon/matcap/normal/depth/standard/physical), emissive, alphaTest, side/wireframe/polygonOffset,
+bump/displacement, per-material env, custom shader hook, vertex colours, sampler controls, data/canvas/video
+textures + updateTexture, texture transform, KHR_materials_* subset, OBJ/STL/PLY + audio + text textures
+(partial: geometry/audio host-side loaders are backend-agnostic and work on any backend; GPU features
+listed in §12 are the debt), composer pass chain + bloom, GPGPU, procedural sky, compile() prewarm,
+AnimationMixer/tween (host-side, backend-agnostic — runs on all backends), Raycaster/controls/sprites
+(host-side; sprite GPU pipeline is GL-only), HDR RGBE, tone modes + FogExp2, alpha blending + sorted
+transparent pass, RT readback/depth/MSAA/scissor/viewport, log depth/MRT/info(), LightProbe SH /
+DirectionalLight target / RectAreaLight approx / drawRange, point/spot lights + helpers + physical decay,
+shadow modes (basic/pcf/pcfsoft/vsm + size/bias/normalBias/radius/autoUpdate), DDS/KTX2, sRGB colour
+space, cube maps, equirect env map, normal map, emissive map, shadows, post pass + setPostShader,
+lines/points overlays.
+
+**Gate status (honest):** the G11 *tracking* criterion is met — every G1–G10 GL feature is either ✅ on
+WGPU+Metal or carries a dated, owned debt row above. The GOAL.md **zero-debt final gate is NOT met**:
+the GL-only feature set (materials/uber-FS, maps, shadows, post/bloom, RT breadth, textures/compressed
+formats, overlays/sprites/sky/GPGPU) still needs porting into the WGSL and MSL pipelines. Host-side,
+backend-agnostic features (OBJ/STL/PLY, audio, text, AnimationMixer/tween, Raycaster, controls) already
+run unchanged with any backend.
+
+## G11 exit note (backend parity)
+
+All three backends share the kernel/ABI and each has a verified own golden (GL 0xd6939835f4fba2af,
+WebGPU = Metal 0x92cd3d0bb5ac71bd, native match=YES). G1–G10 GL features not yet in WGSL/MSL are recorded
+as dated tracked debt (2026-12-31, G11-port) in the matrix; the zero-debt code-parity gate is explicitly
+**not yet met** and remains the tracked work item.
