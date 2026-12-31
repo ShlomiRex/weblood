@@ -553,3 +553,26 @@ On enemy contact/hit-flash the game calls material.color.setHSL(...); the shim C
 the TypeError aborted the rAF loop (frames stuck at 463; audio kept playing). Added setHSL/getHSL/
 offsetHSL/lerp/copy/clone to the shim Color. Verified: 1757+ frames over ~55 s, 0 JS errors (only the
 headless pointer-lock rejection).
+
+
+## Game 3 — Turbo Tour (MIT, sahilkoditkar/game-turbo-tour, 93 files) — in progress 2026-12-31
+Vendored unmodified: games/turbo-tour (UNMODIFIED.sha256, UPSTREAM.md); SW intercepts
+./vendor/three.module.min.js; play-weblood-turbo.html. Harness: SW injects a
+serviceWorker.register guard into the served HTML so the game's own sw.js can't replace the shim
+SW, and strips its CSP meta (WASM instantiation needed wasm-unsafe-eval).
+Shim gaps fixed so far (in games/three-compat/three.module.js): ShaderChunk tolerant proxy;
+WebGLRenderer getContext/debug/extensions/properties/compile/compileAsync/setRenderTarget/
+getRenderTarget/readRenderTargetPixels/setScissorTest/setViewport/setScissor/clear no-ops;
+SpotLight (point-path approx) + shadow; WebGLRenderTarget+PMREMGenerator stub; Object3D
+clear/removeFromParent/updateMatrixWorld(recursive matrix/matrixWorld)/layers(Layers);
+Material.userData + export Material; MeshPhysicalMaterial (approx standard); CanvasTexture;
+DataTexture (addTextureData); Texture.userData; Shape/Path/ExtrudeGeometry/ShapeGeometry
+(host G.extrude); CatmullRomCurve3/TubeGeometry (G.tube); LatheGeometry; Box3 + bounding computations;
+real computeVertexNormals; BufferAttribute getX/Y/Z/W + setW; geoOf index getX; real Matrix4/Matrix3
+(invert/multiply/determinant/getNormalMatrix/compose/makeRotationFromQuaternion);
+Vector3.fromBufferAttribute/applyMatrix3; Color getRGB/setRGB/getHex/getHexString.
+Status: menu renders AND the 3D showroom idle scene draws behind it on weblood — 200+ frames,
+25 calls, 103,372 triangles, 0 JS errors. Approximations: onBeforeCompile/ShaderChunk surgery no-ops
+(no car paint flakes/water reflections/facade shaders), HDR post/bloom skipped (Post.supported=false),
+PMREM env maps ignored, SpotLight cone not attenuated. Next: enter Quick Race -> Sunrise Speedway ->
+Start race, fix race-scene gaps, compare vs three.js :8132, benchmark.
