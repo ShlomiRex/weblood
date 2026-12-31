@@ -277,3 +277,15 @@ light, shadow ortho extent, Points size/additive/opacity/vcol, sky visuals.
 Shim now maps HemisphereLight to host `setEnv(sky*intensity, ground*intensity)` (M8 hemisphere env)
 instead of the average-ambient approximation. Gap removed (down to 6): remaining = shadow ortho extent,
 stale vertexColors note, PointsMaterial size/additive/opacity/vertexColours.
+
+
+### Remaining gap register (2026-12-31, after HemisphereLight/flatShading/vertex colours)
+
+1. Shadow ortho extent: kernel shadow frustum fixed (game wants ortho ±120 / 2048 map, bias -0.0005).
+   Engine milestone: expose light-frustum half-extent + map size through host `setShadows` (kernel
+   shadowVP build takes an ortho extent param from the view region; default path unchanged to keep
+   goldens).
+2. PointsMaterial: size, AdditiveBlending, opacity, vertexColours (host overlay points are 5 px,
+   single colour, normal blend). Engine milestone: overlay point pipeline with per-vertex colour and
+   size/blend mode.
+3. Paired/drained median benchmark table (both engines, order-balanced) into bench/BENCHMARKS.md.

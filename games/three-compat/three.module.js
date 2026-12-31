@@ -341,7 +341,7 @@ export class WebGLRenderer {
     const em = mat.emissive; if (mat.emissiveIntensity > 0 && (em.r || em.g || em.b)) { o.emissive = [em.r, em.g, em.b]; o.emissiveIntensity = mat.emissiveIntensity; }
     if (mat.transparent) { o.transparent = true; o.opacity = mat.opacity; }
     if (mat.side === DoubleSide) o.side = 'double'; else if (mat.side === BackSide) o.side = 'front'; else o.side = 'back';
-    if (mat.vertexColors) { o.vertexColors = true; this._gap('Material.vertexColors not supported by kernel geometry (colour stream absent); using geometry average colour'); }
+    if (mat.vertexColors) { o.vertexColors = true; }
     if (mat.blending === AdditiveBlending) o.blending = 'additive';
     if (mat.alphaTest) o.alphaTest = mat.alphaTest;
     if (mat.map) this._gap('Material.map texture loading not wired in shim yet');
