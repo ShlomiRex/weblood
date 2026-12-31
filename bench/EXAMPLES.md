@@ -745,3 +745,29 @@ The earlier contested readings (Xbot 0.25-0.66x, geometries 0.12-0.46x,
 dynamic_1000 0.48x) were all ordering/flush artifacts of the undrained
 protocols — with the GPU drained between blocks every scenario reads at its
 isolated cost (Xbot 0.014 ms, geometries 0.008 ms, dynamic_1000 0.22 ms).
+
+
+## M10 coverage — scenario 11: webgl_geometry_convex
+
+6 ConvexGeometry hulls (30 random points each, mulberry32(1337), layout grid),
+static camera; weblood side gets the exact hull geometry via encodeGltfMany.
+Probes: threeCalls 6, threeTris 186, visible 7. Paired+drain run: CPU **3.00×**
+first pass / 4.00× suite pass; scene-data 20.6 KB vs 13.4 KB; total 0.89 MB vs
+three 20.75 MB (data+heap).
+
+Full 11-scenario paired+drain suite:
+| scenario | blood ms | three ms | CPU | weblood total | three total |
+|---|---|---|---|---|---|
+| instancing_performance 1 000 | 0.0020 | 0.0100 | 5.00× | 0.90 MB | 1.04 MB |
+| instancing_performance 4 000 | 0.0020 | 0.0080 | 4.00× | 0.90 MB | 1.32 MB |
+| instancing_dynamic 1 000 | 0.1820 | 0.3400 | 1.87× | 0.90 MB | 1.43 MB |
+| instancing_dynamic 3 375 | 0.6880 | 0.9280 | 1.35× | 0.90 MB | 2.29 MB |
+| loader_gltf DamagedHelmet | 0.0040 | 0.0120 | 3.00× | 23.75 MB | 109.68 MB |
+| geometry_terrain 256 | 0.0020 | 0.0100 | 5.00× | 13.69 MB | 29.34 MB |
+| geometries 12 | 0.0060 | 0.0200 | 3.33× | 6.67 MB | 24.10 MB |
+| geometry_shapes | 0.0040 | 0.0080 | 2.00× | 0.89 MB | 16.11 MB |
+| geometry_convex | 0.0020 | 0.0080 | 4.00× | 0.89 MB | 20.75 MB |
+| animation_skinning_blending | 0.0140 | 0.0580 | 4.14× | 7.83 MB | 41.07 MB |
+| geometry_extrude_shapes | 0.0020 | 0.0060 | 3.00× | 2.27 MB | 34.67 MB |
+
+CPU gate 11/11 PASS; total RAM WIN 11/11. Coverage: 11 / 20 scenarios.

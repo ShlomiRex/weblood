@@ -24,6 +24,7 @@ import { Weblood, ABI } from '../host/web/wl.js';
 import * as THREE from 'three';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 const GH = 'https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/models/';
 const GT = 'https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/textures/';
@@ -643,6 +644,50 @@ async function setupShapes() {
   };
 }
 
+// ═══ 5d. webgl_geometry_convex ══════════════════════════════════════════════
+// Official: ConvexGeometry hulls built from random points (convex-mesh demo);
+// weblood side gets the exact hull BufferGeometry via encodeGltfMany, static
+// camera; per-frame = renderer.render / engine.render only.
+let convexData = null;
+async function setupConvex() {
+  if (!convexData) {
+    const cam = new THREE.PerspectiveCamera(45, W / H, 1, 2000);
+    cam.position.set(0, 0, 700);
+    const t = makeThree(cam);
+    t.scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const pl = new THREE.PointLight(0xffffff, 3, 0, 0); cam.add(pl); t.scene.add(cam);
+    const material = new THREE.MeshPhongMaterial({ color: 0x156289, emissive: 0x072534, side: THREE.DoubleSide, flatShading: true });
+    const rng = mulberry32(1337);
+    const geoms = [];
+    for (let k = 0; k < 6; k++) {
+      const pts = [];
+      for (let i = 0; i < 30; i++) pts.push(new THREE.Vector3((rng() - 0.5) * 140, (rng() - 0.5) * 140, (rng() - 0.5) * 140));
+      const g = new ConvexGeometry(pts);
+      g.translate((k % 3 - 1) * 180, (Math.floor(k / 3) ? 1 : -1) * 90, 0);
+      geoms.push(g);
+      t.scene.add(new THREE.Mesh(g, material));
+    }
+    convexData = { t, geoms };
+  }
+  await newEngine();
+  const g = encodeGltfMany(convexData.geoms.map(geo => ({
+    position: geo.attributes.position.array,
+    normal: geo.attributes.normal ? geo.attributes.normal.array : null,
+    uv: geo.attributes.uv ? geo.attributes.uv.array : null,
+    index: geo.index ? geo.index.array : null,
+  })));
+  const firstId = await bloodLoadGeometry(g);
+  for (let i = 0; i < convexData.geoms.length; i++) engine.spawn(firstId + i, 0, 0, 0, 1);
+  engine.setCamera([0, 0, 700], [0, 0, 0], [0, 1, 0], 45 * Math.PI / 180, 1, 2000);
+  const t3 = convexData.t;
+  return {
+    threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
+    bloodFrame: () => { engine.render(); },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+  };
+}
+
 // ═══ 5c. webgl_animation_skinning_blending ═══════════════════════════════════
 // Official: GLTFLoader loads Xbot.glb (idle + walking + running clips) and the
 // AnimationMixer blends two actions with weights; camera fixed. weblood side:
@@ -755,6 +800,7 @@ const scenarios = [
   { id: 'geometry_terrain_256',        group: 'terrain',  label: 'webgl_geometry_terrain — 256×256 terrain (render only)', setup: () => setupTerrainScene() },
   { id: 'geometries_12',               group: 'geoms',    label: 'webgl_geometries — 12 primitives, orbit camera + per-mesh rotation', setup: () => setupGeometries() },
   { id: 'geometry_shapes',             group: 'geoms',    label: 'webgl_geometry_shapes — ShapeGeometry collection (8 shapes, static)', setup: () => setupShapes() },
+  { id: 'geometry_convex',             group: 'geoms',    label: 'webgl_geometry_convex — 6 ConvexGeometry hulls (static)', setup: () => setupConvex() },
   { id: 'animation_skinning_blending', group: 'anim',     label: 'webgl_animation_skinning_blending — Xbot.glb, 2-clip crossfade (H_ANIM_W 0.5)', setup: () => setupXbot() },
   { id: 'geometry_extrude_shapes',     group: 'extrude',  label: 'webgl_geometry_extrude_shapes — 3 extruded shapes (render only)', setup: () => setupExtrude() },
 ];
