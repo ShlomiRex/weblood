@@ -324,6 +324,7 @@ export class TextureLoader {
       tex.image = img;
       const r = window.__threeCompat && window.__threeCompat.renderer;
       const w = r && r._engine;
+      if (!w && r) { r._texQueue = r._texQueue || []; r._texQueue.push(tex); }
       if (w && (w.addTextureCanvas || w.addTextureData)) {
         try { tex.__slot = (w.addTextureCanvas ? w.addTextureCanvas(img) : 0) | 0; } catch (e) { r._gap('TextureLoader addTexture: ' + (e && e.message)); }
         try { if (w.setTextureParams && tex.__slot !== undefined && (tex.wrapS === RepeatWrapping || tex.repeat.x !== 1 || tex.repeat.y !== 1)) { w.setTextureParams(tex.__slot, { repeat: [tex.repeat.x, tex.repeat.y], wrap: tex.wrapS === RepeatWrapping }); } } catch (e) {}
@@ -363,7 +364,10 @@ export class WebGLRenderer {
       const { Weblood } = await import('http://127.0.0.1:8131/host/web/wl.js');
       const w = await Weblood.load(this.domElement, { wasmUrl: this.constructor._local('/host/web/wl.wasm') });
       this._engine = w; this._ready = true;
+      if (w.setMaps) w.setMaps(true);
       w.resize(this._size.w, this._size.h, this._pr);
+      for (const tex of (this._texQueue || [])) { try { tex.__slot = w.addTextureCanvas(tex.image) | 0; try { if (w.setTextureParams && (tex.wrapS === RepeatWrapping || tex.repeat.x !== 1 || tex.repeat.y !== 1)) w.setTextureParams(tex.__slot, { repeat: [tex.repeat.x, tex.repeat.y], wrap: tex.wrapS === RepeatWrapping }); } catch (e) {} this._bindTextureToMats(tex); } catch (e) { this._gap('queued addTexture: ' + (e && e.message)); } }
+      this._texQueue = [];
       if (window.__threeCompat) window.__threeCompat.engine = w;
     } catch (e) { console.error('[three-compat] engine init failed:', e); window.__threeCompatError = String(e && (e.stack || e)); }
   }
