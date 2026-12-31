@@ -47,8 +47,11 @@ export const ABI = {
 export class Weblood {
   /** Load the kernel wasm and bind it to a canvas (WebGL2). */
   static async load(canvas, opts = {}) {
+    const _t0 = performance.now();
     const res = await fetch(opts.wasmUrl || new URL('./wl.wasm', import.meta.url), { cache: 'no-store' });
+    const _t1 = performance.now();
     const { instance } = await WebAssembly.instantiate(await res.arrayBuffer());
+    const _t2 = performance.now();
     const w = new Weblood();
     w.e = instance.exports;
     if (w.e.__wasm_call_ctors) w.e.__wasm_call_ctors();
@@ -66,7 +69,9 @@ export class Weblood {
     w.keys = 0;
     w.setCamera([0, 1.0, -4.0], [0, 0.3, 10.0], [0, 1, 0], 1.0472, 0.3, 60.0);
     w.meshCount = w.e.wl_geo_build(w.gp, w.geoCap);
+    const _t3 = performance.now();
     w.initGL(canvas);
+    w.loadTiming = { fetchMs: +(_t1 - _t0).toFixed(1), instantiateMs: +(_t2 - _t1).toFixed(1), preGLMs: +(_t3 - _t2).toFixed(1), initGLMs: +(performance.now() - _t3).toFixed(1) };
     w.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); w.contextLost = true; });
     w.canvas.addEventListener('webglcontextrestored', () => {
       w.contextLost = false;

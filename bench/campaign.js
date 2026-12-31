@@ -64,6 +64,7 @@ async function init() {
     eng.setEnv([0.35, 0.4, 0.5], [0.15, 0.15, 0.16]);
     gl = eng.gl;
     OUT.startup.loadMs = +(performance.now() - tInit0).toFixed(1);
+    OUT.startup.breakdown = eng.loadTiming || null;
   } else {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     renderer.setPixelRatio(1); renderer.setSize(W, H, false);
