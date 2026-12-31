@@ -62,3 +62,6 @@ python3 -m http.server 8131
 - No scene-graph abstraction tax — entity tables + draw lists, not object trees.
 - No editor, no networking, no audio synthesis (host services only).
 - No support for browsers without WebGL2 or WASM.
+
+
+Roadmap / status: see `docs/STATUS.md` (done / deferred / not done) and `docs/GOAL.md` Phase 2 (G14–G20).

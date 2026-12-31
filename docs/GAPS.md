@@ -446,3 +446,15 @@ variance (DOCUMENTED — same-load protocol; browser JS-heap capture non-determi
 in G11), K5 ENT_CAP resize divergence (CLOSED — reverted; checksums match), K6 AO/emissive slots
 (CLOSED — surfaced via maps.ao/maps.emis and material().maps), K7 bench chunking (DOCUMENTED — run in
 `only=` chunks). GL golden 0xd6939835f4fba2af held throughout.
+
+
+## Phase 2 pointer (G14–G20)
+
+Tracked debt rows in §12 are assigned to G14 (WGSL/MSL material uber-FS: kinds, emissive, alphaTest,
+side/wireframe, vertex colours, map set, sampler controls, texture transform, sRGB, compressed/cube/HDR
+textures) and G15 (WGSL/MSL lighting/shadows/RT/post/morph: point/spot/probe/rect, shadow modes + bias
+controls, MSAA/depth/MRT RTs + readback + scissor/viewport, log depth, post chain/bloom/sky/GPGPU,
+overlays/sprites, HDR, tone modes + FogExp2, alpha blending sorted pass, morph). Other deferred items map
+to G16 (examples corpus 60), G17 (benchmarks + K2 RAM proxy), G18 (WebXR/audio/physics/workers), G19
+(asset pipeline depth), G20 (Reflector, built-in passes, gizmos, scene-graph API, cap lifts). See
+GOAL.md "Phase 2" table and docs/STATUS.md.

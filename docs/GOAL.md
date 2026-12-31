@@ -239,3 +239,31 @@ Tracked remaining work (honest): (1) G11 zero-debt gate — port GL-only feature
 map set, shadows, post/bloom, RT breadth, compressed/cube textures, overlays/sprites/sky/GPGPU) to
 WebGPU + Metal; (2) G12 examples corpus 24 → 60 pages; (3) G12 waivers: WebXR, physics bindings,
 OffscreenCanvas/worker rendering; (4) bench RAM heap-capture variance (K2, documented).
+
+
+## Phase 2 — next milestones (G14–G20)
+
+Status legend: DONE (row finished + golden/pins green), DEFERRED (explicitly waived/backlogged with
+reason, not started), NOT DONE (planned, no work yet).
+
+| # | milestone | scope | size | status |
+|---|---|---|---|---|
+| G14 | **Backend parity I — WGSL/MSL material uber-FS** | kind uniform + basic/unlit, lambert, normal/depth, standard/physical GGX, emissive, alphaTest, side/wireframe, vertex colours (attribute stream), map set (normal/mr/ao/emis/env/bump/disp), sampler wrap/filter/aniso, texture transform, sRGB decode/encode | L | NOT DONE (G14.1 basic/depth/emissive in progress) |
+| G15 | **Backend parity II — lighting, shadows, RT breadth, post** | spot/point/probe/rect lights + helpers, physical decay, shadow modes (basic/pcf/pcfsoft/vsm + bias/normalBias/radius/autoUpdate), MSAA/depth-texture/MRT RTs + readback + scissor/viewport, log depth, post pass + pass chain/bloom + sky + GPGPU, overlays/sprites, HDR RGBE, DDS/KTX2, cube maps + equirect, tone modes + FogExp2, alpha blending sorted pass, morph targets | XL | NOT DONE |
+| G16 | **Examples corpus 24 → 60 pages** | port official three.js r160 example pages 1:1 to weblood demos: post/bloom variants, SSAO/TAA, Reflector/Water/Sky, instancing, animation blending, morph, picking/interactive, KTX2/DDS/HDR pages, misc | L | NOT DONE (24/60 shipped; 36 pages deferred in G12) |
+| G17 | **Official benchmark suite expansion + deterministic RAM metric** | add paired+drained scenarios for shadows, post/bloom, morph (Flamingo), picking, animation mixer; K2 deterministic heap proxy; refresh full 20+ scenario table in BENCHMARKS.md | M–L | NOT DONE (K2 deferred; suite 20/20 at 18/20 RAM WIN) |
+| G18 | **Ecosystem waivers** | Web Audio playback/mixing/positional service, WebXR session/rig, physics bindings (or slim deterministic kernel module), OffscreenCanvas/worker rendering | L | DEFERRED (G12 waivers) |
+| G19 | **Asset pipeline depth** | Draco + meshopt decoders (vendored), TTF/typeface font outlines (TextGeometry), sparse accessors, mesh quantization, EXT_mesh_gpu_instancing, multi-material OBJ split | M | DEFERRED (G6 waivers) |
+| G20 | **Interactive tooling & effects** | Reflector/planar reflection, built-in SSAO/TAA/SMAA/DoF/outline passes, TransformControls gizmo, instanced-mesh raycast helper, Object3D-style JS scene graph over kernel entities, kernel cap lifts (bones 96, lights/shadows) | L | NOT DONE |
+
+Recommended order: G14 → G15 (finish G11 zero-debt) → G17 (measure before/after) → G16 (corpus) →
+G20 → G18 → G19.
+
+### Explicitly deferred (documented, not being done now)
+- G11 zero-debt WGSL/MSL port — tracked as G14/G15 (dated debt register in GAPS §12).
+- WebXR, physics bindings, OffscreenCanvas/worker rendering — G18.
+- Draco, meshopt, sparse, quantization, EXT_mesh_gpu_instancing, TTF outline fonts, multi-material OBJ — G19.
+- Reflector/Refractor/Water, built-in SSAO/TAA/SMAA/DoF/outline kernels, TransformControls — G20.
+- Morph colour targets, exact slerp, N-way blend trees/additive, multiple skeletons, retargeting, colour/number anim tracks — waived with reasons in GAPS §7.
+- Cube/array render targets, ArrayCamera/stereo, material-local clip planes, shadow cookies, multi-light shadows, RectAreaLight LTC — waived in GAPS §1/§3.
+- K2 deterministic RAM proxy — documented (G17).
