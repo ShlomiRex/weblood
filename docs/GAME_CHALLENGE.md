@@ -595,3 +595,14 @@ Visual mismatches still open (dark scene, black sky with white blob):
   gradient in shim).
 - roadMaterial/groundDetails patched via onBeforeCompile (no-op) -> asphalt/detail shader missing.
 - InstancedMesh renders a single instance (vegetation sparse); LOD highest level only.
+
+### ShaderMaterial translator fixes (2026-12-31)
+- Vector2/Vector4 uniforms; texture2D()/textureCube() -> texture(); #include <...> stripping;
+  fragment varying cleanup: vCol->v_col, unknown varyings (vDir, vAlpha=1, vN/vP, etc.) replaced by
+  typed constants (applied AFTER the declaration strip — reassigning body inside a replace callback
+  is discarded); comma-separated varying declarations handled on one line only.
+- Result: no setMaterialShader failures in the race. Remaining gaps: texture uniforms uDetail/uSky
+  (procedural textures not bound -> surfaces using them fall back to flat colour; sky/ridge remain
+  dark/white); PointsMaterial size note.
+- Still open visuals: sky black + white ridge/blob; scene darker than three (env IBL approximation only);
+  onBeforeCompile effects no-ops; single-instance InstancedMesh; LOD highest level only.
