@@ -118,3 +118,9 @@ render CPU @5k 1.80 vs three 1.70 ms. Host-only change (no ABI change); pins 55/
 ## Optimization pass 8 — freeTexture LIFO + flat churn (2027-01-01)
 freeTexture(slot) with per-slot byte tracking; shim Texture.dispose wired; soak (24 geo+tex+entity create/dispose/free) now FLAT:
 resident 0.25 MB, memBytes.total 83.06 MB (77.6 MB is wasm state), WebGL 42.55 MB — all constant. Pins 55/55 goldens unchanged.
+
+
+## Optimization pass 9 — deferred static-texture upload (2027-01-01)
+Static TEXTURE_2D_ARRAY now uses immutable texStorage3D with no eager 25 MB upload; live slots arrive via the dirty-band path
+before first draw (kernel marks dirty on spawn). initGL 72.6 -> 36.1 ms (load breakdown: fetch 7.2, instantiate 0.9, preGL 0.7,
+initGL 36.1), rendering unchanged (16384 probe 2 calls / 41454 tris). Remaining load cost after initGL is host init/reset (~35 ms).
