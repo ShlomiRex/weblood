@@ -591,3 +591,9 @@ Capacity: weblood cannot exceed 4096 entities per scene (kernel ENT_CAP), so its
 - WebGL proxy memory after init (webgl-memory, headless ANGLE Metal M1): weblood **42.55 -> 11.36 MB** (tex 0.75, buf 0.06)
   vs three r160 baseline 10.55 MB (three tracker does not count its buffers; comparable now).
 - Growth correctness: 131072 entities render after growth (2 draw calls, 147762 tris).
+
+
+### Optimization pass 12 — point lights 4 -> 16 (standard material path)
+- Host setLights cap 4 -> 16; u_pointPos/u_pointCol uploaded as [16] arrays (64 floats); shader declaration widened to [16].
+  Campaign probe: applied 8/8 and 16 (64 requested), CPU 0.0-0.1 ms median.
+- Legacy u_ld light block (3 shader variants) and WGSL host remain at 4 lights; WGSL parity for >4 is open.

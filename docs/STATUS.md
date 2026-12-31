@@ -140,3 +140,7 @@ wl_reset_zeroed + host state.fill(0): afterGL 22.6 -> 6.8-7.1 ms; load 69.7 -> 4
 ## Optimization pass 11 — lazy instance buffer + static array growth (2027-01-01)
 Eager 8 MB instance buffer -> 64 KB growing; static array 1 layer (0.8 MB) growing by copy from state.
 WebGL proxy after init 42.55 -> 11.36 MB (three baseline 10.55). 131072-entity growth probe renders correctly.
+
+
+## Optimization pass 12 — point lights 4 -> 16 (GL standard path) 2027-01-01
+setLights cap 16; u_pointPos/u_pointCol [16]; probe applied 8/8, 16 (64 requested), CPU 0.0-0.1 ms. Legacy u_ld variants + WGSL still 4.

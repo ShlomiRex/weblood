@@ -2412,7 +2412,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       const k = (r.intensity !== undefined ? r.intensity : 1) * w * h * 0.25;
       this.pointLights.push({ pos: r.pos, color: r.color || [1, 1, 1], intensity: k, range: r.range !== undefined ? r.range : 12 });
     }
-    if (this.pointLights.length > 4) this.pointLights = this.pointLights.slice(0, 4);
+    if (this.pointLights.length > 16) this.pointLights = this.pointLights.slice(0, 16);
     this.spotLights = cfg.spots || [];
     this._invalidateDlist();
     return this;
@@ -2663,8 +2663,8 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         const lsig = this._lightsSig();
         if (lsig !== this._lightSig) {
         this._lightSig = lsig;
-        const nP = Math.min(4, (this.pointLights || []).length), nS = Math.min(2, (this.spotLights || []).length);
-        const pp = new Float32Array(16), pc = new Float32Array(16);
+        const nP = Math.min(16, (this.pointLights || []).length), nS = Math.min(2, (this.spotLights || []).length);
+        const pp = new Float32Array(64), pc = new Float32Array(64);
 
         for (let i = 0; i < nP; i++) { const l = this.pointLights[i]; pp.set([l.pos[0], l.pos[1], l.pos[2], l.range !== undefined ? l.range : 10], i * 4); pc.set([l.color[0], l.color[1], l.color[2], l.intensity !== undefined ? l.intensity : 1], i * 4); }
         gl.uniform4fv(this.uPointPos, pp); gl.uniform4fv(this.uPointCol, pc);
@@ -3310,7 +3310,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       uniform sampler2D u_nrmMap;
       uniform float u_nrmOn;    // 4.3b: normal-map path (FS lighting + derivative TBN)
       uniform highp vec4 u_ld[11]; uniform highp vec3 u_ambient; uniform highp vec4 u_matA; uniform highp vec4 u_matB;
-      uniform highp vec4 u_pointPos[4]; uniform highp vec4 u_pointCol[4];   // G5 point lights (xyz pos, w range)
+      uniform highp vec4 u_pointPos[16]; uniform highp vec4 u_pointCol[16];   // G5 point lights (xyz pos, w range)
       uniform highp vec4 u_spotPos[2]; uniform highp vec4 u_spotDir[2];     // G5 spots (pos+w cosAngle; dir+w cosInner)
       uniform highp vec4 u_spotCol[2]; uniform highp vec4 u_spotAtt[2];     // (rgb+w intensity; range, decay, 0, 0)
       uniform highp vec2 u_lightCounts;
