@@ -385,3 +385,14 @@ Open: at the menu camera the visible white shapes (distant ridge + centre blob +
 when material 5 is tinted red -> either those are not the terrain mesh (camera may be inside a hill) or
 the material upload path for the standard draw still mismatches. Next: check in gameplay view after
 Start; tint ALL standard materials one by one if needed.
+
+
+### Root cause found: stale this.materials snapshot after the addGeometry fast path (2026-12-31)
+initGL used to rebuild this.materials from the geo header; after the G-GAME-2 perf fix addGeometry no
+longer calls initGL, so every material created by addGeometry resolved to undefined -> _mat() fell back
+to {1,1,1} = WHITE for all game materials (terrain, water, trees). Fixed: addGeometry now refreshes
+this.materials[matIx] from the geo table (plus clears matDB/_matCache for that material).
+Verified: addGeometry({color:[0.2,0.6,0.2],kind:'standard'}) -> _mat() = r 0.2 g 0.6 b 0.2 kind 7 (was 1,1,1).
+Pins 55/55, native match=YES.
+Open: isolated standard box probe (ACES, sun 0.43) still reads background at centre pixel (calls 2, 18 tris)
+and the game screenshot is still white -> one more draw-path bug remains (entity/camera or standard draw).

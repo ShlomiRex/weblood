@@ -417,6 +417,12 @@ export class Weblood {
       ageo[mo + ABI.MAT_TEX] = opts.texSlot || 0;
       ageo[ABI.G_MAT_COUNT] = matIx + 1;
     }
+    // keep the host material snapshot in sync (initGL used to rebuild it on every addGeometry; the fast path doesn't)
+    if (this.materials) { const _mo = ABI.G_MAT_TBL + matIx * ABI.MAT_HDR;
+      this.materials[matIx] = { r: ageo[_mo + ABI.MAT_R], g: ageo[_mo + ABI.MAT_G], b: ageo[_mo + ABI.MAT_B], specPow: ageo[_mo + ABI.MAT_SPEC_POW], specInt: ageo[_mo + ABI.MAT_SPEC_INT] };
+      if (this.matDB) delete this.matDB[matIx];
+      if (this._matCache) delete this._matCache[matIx];
+    }
     let r2 = 0;
     for (let i = 0; i < vcount; i++) { const d = pos[i * 3] * pos[i * 3] + pos[i * 3 + 1] * pos[i * 3 + 1] + pos[i * 3 + 2] * pos[i * 3 + 2]; if (d > r2) r2 = d; }
     const ho = ABI.G_MESH_TBL + meshIx * ABI.MESH_HDR;
