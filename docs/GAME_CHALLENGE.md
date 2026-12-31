@@ -421,3 +421,15 @@ Shim now forwards transparent/opacity/blending via opts.mat (host setMaterial su
 Still observed: gameplay view mostly white/pale shapes (water disc pale, distant ridge white) over pastel
 sky; terrain green tint not visually confirmed. Next: isolate by hiding all non-terrain entities
 (wl_ flags or shim filter) and screenshot terrain alone; check uMatD.w at draw.
+
+
+### wl_onlyterrain isolation (2026-12-31)
+With only the terrain + sky drawn (9 calls, 161,932 tris): terrain renders WHITE across the horizon.
+Uniforms at draw: uMatD [0,0.8,1,1] (vcol flag 1), uMatA [1,1,1,24] (white material, vcol material),
+kind 7 — i.e. the shader should do c *= v_colv (greens 0.48/0.89/0.61), yet output is white.
+Live edit test setMaterial(matId,{color:[1,0.1,0.1],vertexColors:false}) does not change the picture
+in this only-terrain scene: with a single command per frame, `_lastMat` equals the same matIx so
+`_bindMaterial` is skipped on every subsequent frame -> runtime material edits never upload (this also
+explains earlier failed red probes in single-mesh scenes; in the full game binds cycle).
+Next: reset `_lastMat = -1` at frame start (or invalidate on setMaterial) and re-probe terrain colour
+with vcol in the only-terrain scene; then full game screenshot.
