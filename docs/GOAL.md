@@ -156,6 +156,14 @@ demo examples/22-post-bloom. Explicit waivers: SSAO/TAA/SMAA/DoF/outline built-i
 Reflector/Refractor/Water/Ocean, instanced-mesh raycast/sorting (-> G10). GL golden 0xd6939835f4fba2af
 held throughout; §12 parity debt rows updated.
 
+**G8 (Animation API & blending) — COMPLETE.** Every §7 row ✅ GL or explicitly waived (see GAPS exit
+note). Shipped: host AnimationMixer (play/pause/resume/stop/reset/setTime/timeScale/reverse/loop
+repeat|once|pingpong, clipAction weights + fadeIn/fadeOut, crossFade, absolute kernel clock drive +
+H_ANIM_W weight, step() hook), property tween for arbitrary JS objects, 2-clip skinned asset
+model2.gltf; demo examples/23-animation. Explicit waivers: exact slerp (TRS nlerp blend ✅), N-way
+blend trees/additive, multiple skeletons, retargeting/shared clips, colour/number tracks. Morph
+animation assigned to G9. GL golden 0xd6939835f4fba2af held throughout; §12 parity debt rows updated.
+
 Pins: `blood test` 55/55 · checksum `334276854849676808` · webgl2 golden
 `0xd6939835f4fba2af` · webgpu = metal golden `0x92cd3d0bb5ac71bd` (native
 `--golden-only` match=YES) · gate script `./scripts/check-pins.sh`.

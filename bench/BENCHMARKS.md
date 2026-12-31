@@ -142,3 +142,13 @@ pass chain base 324 px / sum 244944 -> renderBloom(threshold .6, intensity 1.2, 
 error 0; GPGPU increment shader 5 steps -> r 1.25 / g 5; sky top [149,156,190] / horizon [172,172,185]
 / ground [64,63,63]; compile() 6 programs in demo; demo 22: calls 6 / tris 1900, screenshot shows
 three bloom halos + sky gradient. Golden 0xd6939835f4fba2af held throughout.
+
+
+## G8 animation mixer showcase (examples/23-animation)
+
+Not a three.js suite scenario (suite stays 20/20) — skinned 2-clip model driven by the host
+AnimationMixer. Probe evidence: 5x0.1 s -> mixer time 0.5 = state[H_ANIM_T]; timeScale 2 -> 0.7; pause
+holds; reverse -0.1/step; pingpong 0.9+0.2 -> 1.1 (dir flips); once clamps 2 + finished; crossfade
+blend 0.5 then 1 == state[H_ANIM_W]; bone palette max diff t0 vs t0.6 1.186, clip A vs B 0.853,
+crossfade back to A 0.010; tween 0->10 over 1 s mid 5 / end 10 done. Demo 23 HUD: t 1.60 s, blend 0.15,
+wA .85, wB .15, ABI 15, meshes 4. Golden 0xd6939835f4fba2af held throughout.

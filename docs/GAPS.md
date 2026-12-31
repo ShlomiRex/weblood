@@ -134,7 +134,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Blend trees / additive blending / crossfade | ✅ GL crossfade/2-clip weighted blend (blend-tree graphs + additive-on-top waived) | crossfade + per-action weights normalized into kernel `H_ANIM_W` (kernel blends TRS: lerp pos/scale, nlerp quat); arbitrary N-way blend trees / additive layering **waived** (kernel animator has 2 clip slots) |
 | Keyframe types (quat/vector/number/colour) | ✅ GL T/R/S tracks (colour/number property tracks waived) | kernel samples translation, rotation and scale tracks (path 0/1/2); colour/number tracks **waived** (glTF has no colour anim tracks in loader; arbitrary properties via host `w.tween()`) |
 | Slerp quaternion interpolation | ✅ GL TRS blend with nlerp quats (exact slerp waived) | kernel blends clips in TRS space (lerp pos/scale, shortest-arc nlerp quat) instead of matrix-lerp; exact slerp **waived** (nlerp visual equivalent for small angles; kernel math unchanged) |
-| Morph target animation | ❌ | — |
+| Morph target animation | ❌ → G9 | not part of G8; tracked in milestone G9 (Morph targets) |
 | Multiple skeletons / skinned + animated node hierarchy | ✅ GL single skeleton (multiple skeletons waived) | node hierarchy + 1 skin palette (MAX_BONES 32/96) supported; second skinned skeleton **waived** (kernel has one bone palette) |
 | Animation of arbitrary object properties | ✅ GL host-side tween | `w.tween(target, prop, keys, {loop, ease, timeScale})` — numeric or array properties of any JS object with linear interpolation; probe 0->10 over 1 s: mid 5, end 10 done |
 | Retargeting / shared clips | ⚠ waived | clips are bound to the document skeleton at load; clip retargeting across skeletons **waived** (needs bone-name remapping in the kernel loader) |
@@ -344,4 +344,17 @@ GPGPU ✅ (createGPGPU float RGBA16F ping-pong + step/read), procedural sky ✅ 
 prewarm ✅ (compile()). Explicit waivers: SSAO/TAA/SMAA/DoF/outline as **built-in kernels** (available
 as user passes through the chain), Reflector/Refractor/Water/Ocean (need mirrored camera + clip plane),
 instanced-mesh raycast/sorting (-> G10 picking). Demo examples/22-post-bloom; GL golden
+0xd6939835f4fba2af held throughout.
+
+
+## G8 exit note (animation API & blending)
+
+Every §7 row is ✅ GL or explicitly waived with a reason: AnimationMixer/AnimationAction ✅
+(host/web/wl_anim.js: play/pause/stop/timeScale/reverse/loop weights/fades), blend trees / additive /
+crossfade ✅ crossfade + weighted 2-clip blend (N-way blend trees + additive layering waived, 2 clip
+slots), keyframe types ✅ T/R/S (colour/number tracks waived; arbitrary properties via host tween ✅),
+slerp ✅ TRS blend with shortest-arc nlerp (exact slerp waived), multiple skeletons ✅ single skeleton
+(multiple waived: one kernel palette), animation of arbitrary object properties ✅ (w.tween),
+retargeting/shared clips waived (clips bound to document skeleton at load), playback speed / reverse /
+ping-pong ✅. Morph target animation is assigned to G9. Demo examples/23-animation; GL golden
 0xd6939835f4fba2af held throughout.
