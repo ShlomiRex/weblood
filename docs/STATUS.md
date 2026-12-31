@@ -12,7 +12,7 @@ G13 known issues K1–K7 (closed/documented). See GOAL.md snapshots + GAPS exit 
 | milestone | status |
 |---|---|
 | G14 WGSL/MSL material uber-FS & maps | DONE — core parity (WGSL G14.1–9, MSL G14.1–5); deferred (dated, tracked): wireframe, bump/disp, cube-map textures, compressed KTX2/DDS + HDR uploads on WGPU/Metal, MSL maps/side/vertex colours/clearcoat-sheen |
-| G15 WGSL/MSL lighting/shadows/RT/post/morph | IN PROGRESS (G15-rem) — WGSL RT breadth + sun shadows + post pass + bloom chain + GPGPU + sky + alpha-blend sorted pass + log depth + MSAA targets DONE; remaining dated DEFERRED: WGSL MRT, shadow modes/VSM/normalBias/radius/autoUpdate, MSL parity, lights, overlays, morph |
+| G15 WGSL/MSL lighting/shadows/RT/post/morph | IN PROGRESS (G15-rem) — WGSL RT breadth + sun shadows + post pass + bloom chain + GPGPU + sky + alpha-blend sorted pass + log depth + MSAA targets + MRT DONE; remaining dated DEFERRED: WGSL shadow modes/VSM/normalBias/radius/autoUpdate, MSL parity, lights, overlays, morph |
 | G16 examples corpus 24 → 60 | DONE — 60 pages shipped (01–25 + 26–61 generated feature corpus) |
 | G17 benchmark suite expansion + deterministic RAM metric (K2) | DONE — K2 proxy `w.memBytes()` shipped; 5 new paired scenarios DONE (shadows, picking, post_bloom, morph_flamingo, animation_mixer_crossfade); 25-scenario table in BENCHMARKS.md |
 | G18 WebXR / audio playback / physics / workers | DONE (scope) — audio decode ✅; playback/XR/physics/workers dated DEFERRED (G18-rem) |

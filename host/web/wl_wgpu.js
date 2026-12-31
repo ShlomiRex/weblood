@@ -283,6 +283,13 @@ fn shade(i: VOut) -> vec4<f32> {
   return vec4<f32>(col, clamp(M.mapF.w, 0.0, 1.0));
 }
 @fragment fn fs(i: VOut) -> @location(0) vec4<f32> { return shade(i); }
+struct MOut { @location(0) c: vec4<f32>, @location(1) n: vec4<f32> };
+@fragment fn fsMRT(i: VOut) -> MOut {
+  var o: MOut;
+  o.c = shade(i);
+  o.n = vec4<f32>(i.wn * 0.5 + 0.5, 1.0);
+  return o;
+}
 struct FOut { @location(0) col: vec4<f32>, @builtin(frag_depth) depth: f32 };
 @fragment fn fsLog(i: VOut) -> FOut {
   var o: FOut;
@@ -918,7 +925,11 @@ export class WeBloodWgpu {
       sp.end();
     }
     const pass = enc.beginRenderPass({
-      colorAttachments: [{
+      colorAttachments: (rt && rt.mrt > 1) ? rt.views.map((v) => ({
+        view: v,
+        clearValue: { r: 0.043, g: 0.047, b: 0.063, a: 1 },
+        loadOp: 'clear', storeOp: 'store',
+      })) : [{
         view: (rt && rt.samples > 1) ? rt.msaaView : target.createView(),
         ...((rt && rt.samples > 1) ? { resolveTarget: rt.view } : {}),
         clearValue: { r: 0.043, g: 0.047, b: 0.063, a: 1 },
@@ -950,7 +961,7 @@ export class WeBloodWgpu {
       this._curPipe = null;
     }
     if (n > 0) {
-      const basePl = MS > 1 ? this._msaaBase(MS) : this.pipeline;
+      const basePl = (rt && rt.mrt > 1) ? this._mrtPipeline(rt.mrt) : (MS > 1 ? this._msaaBase(MS) : this.pipeline);
       pass.setPipeline(basePl);
       this._curPipe = basePl;
       pass.setBindGroup(0, this.group0);
@@ -1185,6 +1196,19 @@ struct SkyU { invVP: mat4x4<f32>, top: vec4<f32>, hor: vec4<f32>, gnd: vec4<f32>
     this._curPipe = null;
     return this;
   }
+  _mrtPipeline(n) {
+    const key = 'mrt:' + n;
+    const c = this._pipeCache || (this._pipeCache = new Map());
+    let pl = c.get(key);
+    if (!pl) {
+      const base = this._pipeBase;
+      pl = this.device.createRenderPipeline(Object.assign({}, base, {
+        fragment: { module: base.fragment.module, entryPoint: 'fsMRT', targets: Array.from({ length: n }, () => ({ format: this.format })) },
+      }));
+      c.set(key, pl);
+    }
+    return pl;
+  }
   _msaaBase(samples) {
     const base = this._pipeBase;
     const key = 'base:m' + samples;
@@ -1244,6 +1268,15 @@ struct SkyU { invVP: mat4x4<f32>, top: vec4<f32>, hor: vec4<f32>, gnd: vec4<f32>
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING });
     const depth = device.createTexture({ size: [w, h], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
     const rt = { w, h, samples, tex, view: tex.createView(), depth, depthView: depth.createView() };
+    const mrt = Math.max(1, Math.min(4, opts.mrt | 0 || 1));
+    if (mrt > 1) {
+      rt.mrt = mrt; rt.texs = [tex]; rt.views = [rt.view];
+      for (let i = 1; i < mrt; i++) {
+        const t = device.createTexture({ size: [w, h], format: this.format,
+          usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING });
+        rt.texs.push(t); rt.views.push(t.createView());
+      }
+    }
     if (samples > 1) {
       // G15-rem: MSAA colour + depth, resolved into `tex` at pass end
       rt.msaaTex = device.createTexture({ size: [w, h], format: this.format, sampleCount: samples, usage: GPUTextureUsage.RENDER_ATTACHMENT });
@@ -1263,14 +1296,15 @@ struct SkyU { invVP: mat4x4<f32>, top: vec4<f32>, hor: vec4<f32>, gnd: vec4<f32>
   setScissor(x, y, w, h) { this._scissor = (x === null || x === undefined) ? null : { x: x | 0, y: y | 0, w: w | 0, h: h | 0 }; return this; }
   setViewport(x, y, w, h) { this._viewport = (x === null || x === undefined) ? null : { x: x | 0, y: y | 0, w: w | 0, h: h | 0 }; return this; }
   /** G15-rem (WGSL): read RGBA8 pixels back from a render target (GL row order: bottom-up). */
-  async readRenderTarget(rt, x = 0, y = 0, w = rt.w, h = rt.h) {
+  async readRenderTarget(rt, x = 0, y = 0, w = rt.w, h = rt.h, att = 0) {
+    const srcTex = (rt.mrt > 1 && rt.texs[att]) ? rt.texs[att] : rt.tex;
     const device = this.device;
     w = Math.max(1, Math.min(w | 0, rt.w)); h = Math.max(1, Math.min(h | 0, rt.h));
     x = Math.max(0, Math.min(x | 0, rt.w - w)); y = Math.max(0, Math.min(y | 0, rt.h - h));
     const bpr = Math.ceil(rt.w * 4 / 256) * 256;
     const buf = device.createBuffer({ size: bpr * rt.h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     const enc = device.createCommandEncoder();
-    enc.copyTextureToBuffer({ texture: rt.tex }, { buffer: buf, bytesPerRow: bpr }, [rt.w, rt.h]);
+    enc.copyTextureToBuffer({ texture: srcTex }, { buffer: buf, bytesPerRow: bpr }, [rt.w, rt.h]);
     device.queue.submit([enc.finish()]);
     await buf.mapAsync(GPUMapMode.READ);
     const raw = new Uint8Array(buf.getMappedRange());
