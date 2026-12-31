@@ -1050,6 +1050,7 @@ export class WebGLRenderer {
       const tgt = camera._lookTarget || new Vector3(0, 0, -1).add(e);
       const k = [e.x, e.y, e.z, tgt.x, tgt.y, tgt.z, camera.fov, camera.near, camera.far, this._size.w / this._size.h].join(',');
       if (k !== this._camKey) { this._camKey = k; w.setCamera([e.x, e.y, e.z], [tgt.x, tgt.y, tgt.z], [0, 1, 0], camera.fov * Math.PI / 180, camera.near, camera.far); }
+      this._camPos = [e.x, e.y, e.z];
       window.__threeCompat.cam = { eye: [e.x, e.y, e.z], tgt: [tgt.x, tgt.y, tgt.z], fov: camera.fov, near: camera.near, far: camera.far };
     }
     // sky backdrop: a ShaderMaterial dome (name 'sky' / renderOrder <= -999) maps to the host setSky()
@@ -1104,10 +1105,13 @@ export class WebGLRenderer {
       this._objects.set(o, ent);
     }
     const L = o._last, wp = o._wp, wq = o._wq, ws = o._ws;
-    if (!L || L[0] !== wp.x || L[1] !== wp.y || L[2] !== wp.z) { w.setPos(ent, wp.x, wp.y, wp.z); }
-    if (!L || L[3] !== wq[0] || L[4] !== wq[1] || L[5] !== wq[2] || L[6] !== wq[3]) { w.setQuat(ent, wq[0], wq[1], wq[2], wq[3]); }
-    if (!L || L[7] !== ws.x || L[8] !== ws.y || L[9] !== ws.z) { w.setScale(ent, ws.x, ws.y, ws.z); }
-    o._last = [wp.x, wp.y, wp.z, wq[0], wq[1], wq[2], wq[3], ws.x, ws.y, ws.z];
+    const skyFollow = o.material && o.material.isShaderMaterial && /cameraPosition/.test(o.material.vertexShader || '');
+    let px = wp.x, py = wp.y, pz = wp.z, q0 = wq[0], q1 = wq[1], q2 = wq[2], q3 = wq[3], sx = ws.x, sy = ws.y, sz = ws.z;
+    if (skyFollow) { const c = this._camPos || [0, 0, 0]; px = c[0]; py = c[1]; pz = c[2]; q0 = 0; q1 = 0; q2 = 0; q3 = 1; sx = sy = sz = 1; }
+    if (!L || L[0] !== px || L[1] !== py || L[2] !== pz) { w.setPos(ent, px, py, pz); }
+    if (!L || L[3] !== q0 || L[4] !== q1 || L[5] !== q2 || L[6] !== q3) { w.setQuat(ent, q0, q1, q2, q3); }
+    if (!L || L[7] !== sx || L[8] !== sy || L[9] !== sz) { w.setScale(ent, sx, sy, sz); }
+    o._last = [px, py, pz, q0, q1, q2, q3, sx, sy, sz];
     seen.add(o);
     if (o.castShadow || o.receiveShadow) { /* shadow flags are global (single shadow pass) */ }
   }
