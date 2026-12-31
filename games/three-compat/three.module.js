@@ -475,6 +475,7 @@ export class WebGLRenderer {
     o._syncWorld();
     let ent = this._objects.get(o);
     if (o.visible === false) { if (ent !== undefined) w.setScale(ent, 0); return; }
+    if (o.material && o.material.type === 'ShaderMaterial' && localStorage.getItem('wl_nosky')) { if (ent !== undefined) w.setScale(ent, 0); return; }
     if (ent === undefined) {
       const cap = +(localStorage.getItem('wl_maxmesh') || 0);
       if (cap && this._objects.size >= cap) { this._gap('bisect object cap ' + cap); return; }

@@ -166,3 +166,11 @@ uncoloured (vertex colours gap) and scenery (trees/flowers) + sky dome not visib
 - Screenshot shows a pale disc filling the view + player dot: hypoth. the sky-dome ShaderMaterial sphere
   is drawn over the world (side/depth of translated shader), masking terrain/trees; terrain grey = vertex
   colours missing. Next probe: render with sky material skipped and inspect a tree group's world pose.
+
+
+### Sky-skip probe (2026-12-31)
+With `localStorage.wl_nosky=1` (shim skips ShaderMaterial meshes): same pale disc remains, calls 6151
+(tris 621116). So sky dome is NOT occluding the world. The disc is the terrain itself, rendered flat
+pale grey; scenery meshes are drawn (all 3088) but shade to the same flat colour -> lighting is not
+reaching MeshStandardMaterial meshes (and vertex colours absent). Next: inspect setDirectionalLight
+argument shape / light upload in the GL host path and material kind mapping (standard vs phong).
