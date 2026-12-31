@@ -37,7 +37,9 @@ const Q = new URLSearchParams(location.search);
 const SOLO = Q.get('solo');            // 'blood' | 'three' -> measure one side only (no interleaving)
 const ONLY = Q.get('only');            // scenario id filter (comma-separated allowed, debugging)
 const REPS = Math.max(1, parseInt(Q.get('reps') || '1', 10) || 1);   // solo mode: independent passes, median reported
-const PROTO = Q.get('proto') || 'twin';   // 'twin' (interleaved best-of-5) | 'paired' (per-frame alternation, median)
+const PROTO = Q.get('proto') || 'twin';
+const PAIRED_B = Math.max(10, parseInt(Q.get('blocks') || '200', 10) || 200);   // frames per paired block
+const PAIRED_R = Math.max(3, parseInt(Q.get('rounds') || '20', 10) || 20);   // paired blocks   // 'twin' (interleaved best-of-5) | 'paired' (per-frame alternation, median)
 let engine = null, results = [];
 const bloodCanvas = document.createElement('canvas');
 const threeCanvas = document.createElement('canvas');
@@ -131,7 +133,7 @@ async function benchPair(blood, three, glSync) {
  *  three...) in one tight loop and take the median of each side's per-frame
  *  times — machine drift (thermal/load) hits adjacent frames equally. */
 async function benchPaired(blood, three, glSync) {
-  const WARM = 400, B = 200, R = 20;
+  const WARM = 400, B = PAIRED_B, R = PAIRED_R;
   const drain = (side) => { if (glSync) { try { glSync(side); } catch (e) { /* context gone */ } } };
   for (let i = 0; i < WARM; i++) { blood(); three(); }
   drain('blood'); drain('three'); await settle();
@@ -194,6 +196,17 @@ function threeHeap() {
   if (!performance.memory) return 0;
   return Math.max(0, performance.memory.usedJSHeapSize - heapBase);
 }
+/** three-side GPU upload estimate: attribute + index byteLength of every geometry in the scene (uploaded once). */
+function threeGpuBytes(scene) {
+  let total = 0; const seen = new Set();
+  scene.traverse((o) => {
+    const g = o.geometry; if (!g || seen.has(g)) return; seen.add(g);
+    if (g.attributes) for (const k in g.attributes) { const a = g.attributes[k]; if (a && a.array) total += a.array.byteLength; }
+    if (g.index && g.index.array) total += g.index.array.byteLength;
+  });
+  return total;
+}
+
 
 function makeThree(camera) {
   // fresh canvas per renderer: each example gets its own WebGL context
@@ -290,7 +303,7 @@ async function setupInstPerf(count) {
     threeFrame: () => t.renderer.render(t.scene, t.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: t.renderer.info.render.calls, threeTris: t.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t.scene), threeGpu: threeGpuBytes(t.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -343,7 +356,7 @@ async function setupScatter() {
     threeFrame: () => t.renderer.render(t.scene, t.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: t.renderer.info.render.calls, threeTris: t.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t.scene), threeGpu: threeGpuBytes(t.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -420,7 +433,7 @@ async function setupInstDyn(amount) {
     }
     engine.render();
   }
-  return { threeFrame, bloodFrame, info: () => ({ threeCalls: t.renderer.info.render.calls, threeTris: t.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }), mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t.scene), heap: threeHeap() }) };
+  return { threeFrame, bloodFrame, info: () => ({ threeCalls: t.renderer.info.render.calls, threeTris: t.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }), mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t.scene), threeGpu: threeGpuBytes(t.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }) };
 }
 
 // ═══ 3. webgl_loader_gltf ═══════════════════════════════════════════════════
@@ -452,7 +465,7 @@ async function setupHelmetScene() {
     threeFrame: () => helmetThree.renderer.render(helmetThree.scene, helmetThree.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: helmetThree.renderer.info.render.calls, threeTris: helmetThree.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(helmetThree.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(helmetThree.scene), threeGpu: threeGpuBytes(helmetThree.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -544,7 +557,7 @@ async function setupTerrainScene() {
     threeFrame: () => terrainThree.renderer.render(terrainThree.scene, terrainThree.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: terrainThree.renderer.info.render.calls, threeTris: terrainThree.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(terrainThree.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(terrainThree.scene), threeGpu: threeGpuBytes(terrainThree.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -627,7 +640,7 @@ async function setupGeometries() {
   return {
     threeFrame, bloodFrame,
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -693,7 +706,7 @@ async function setupShapes() {
     threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -721,7 +734,7 @@ async function setupKnot() {
     threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -768,7 +781,7 @@ async function setupOrbit() {
   return {
     threeFrame, bloodFrame,
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -802,7 +815,7 @@ async function setupTube() {
     threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -848,7 +861,7 @@ async function setupInstTex() {
     threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -883,7 +896,7 @@ async function setupMany() {
     threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -929,7 +942,7 @@ async function setupTexGrid() {
     threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -983,7 +996,7 @@ async function setupLod() {
     threeFrame: () => { t3.camera.updateMatrixWorld(); t3.scene.traverse(o => { if (o.isLOD) o.update(t3.camera); }); t3.renderer.render(t3.scene, t3.camera); },
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -1034,7 +1047,7 @@ async function setupUint() {
     threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -1078,7 +1091,7 @@ async function setupConvex() {
     threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -1116,7 +1129,7 @@ async function setupXbot() {
     threeFrame: () => { xbotData.mixer.update(1 / 60); t3.renderer.render(t3.scene, t3.camera); },
     bloodFrame: () => { engine.state[ABI.H_CAP] = 0; engine.step(1 / 60); engine.render(); },
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE], joints: engine.geo[ABI.G_SKIN_JOINTS] | 0, nodes: engine.geo[ABI.G_NODE_COUNT] | 0, tracks: engine.geo[ABI.G_TRACK_COUNT] | 0, dur: +engine.geo[ABI.G_ANIM_DUR].toFixed(2) }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -1180,7 +1193,7 @@ async function setupExtrude() {
     threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
-    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
   };
 }
 
@@ -1276,7 +1289,8 @@ function render() {
     : '<span class="dim">gate: run all scenarios</span>';
   document.getElementById('json').value = JSON.stringify(sorted.map(r => ({
     id: r.id, bloodMs: +r.bloodMs.toFixed(4), threeMs: +r.threeMs.toFixed(4), speedup: +r.ratio.toFixed(2), prof: r.prof || null, spreadBlood: r.spBlood, spreadThree: r.spThree,
-    webloodSceneDataMB: r.mem && r.mem.scene != null ? +(r.mem.scene / 1048576).toFixed(2) : null, webloodRamMB: r.mem ? +(r.mem.blood / 1048576).toFixed(2) : null, threeDataMB: r.mem ? +(r.mem.three / 1048576).toFixed(2) : null, threeJsHeapMB: r.mem ? +(r.mem.heap / 1048576).toFixed(2) : null,
+    webloodSceneDataMB: r.mem && r.mem.scene != null ? +(r.mem.scene / 1048576).toFixed(2) : null,
+    webloodMemBytesMB: r.mem && r.mem.mb ? { total: +(r.mem.mb.total / 1048576).toFixed(2), resident: +(r.mem.mb.resident / 1048576).toFixed(2), mesh: +(r.mem.mb.meshBytes / 1048576).toFixed(2), kernelUsed: +(r.mem.mb.kernelUsedBytes / 1048576).toFixed(2), wasm: +(r.mem.mb.wasmBytes / 1048576).toFixed(2) } : null, threeGpuMB: r.mem && r.mem.threeGpu != null ? +(r.mem.threeGpu / 1048576).toFixed(2) : null, webloodRamMB: r.mem ? +(r.mem.blood / 1048576).toFixed(2) : null, threeDataMB: r.mem ? +(r.mem.three / 1048576).toFixed(2) : null, threeJsHeapMB: r.mem ? +(r.mem.heap / 1048576).toFixed(2) : null,
   })), null, 1);
   window.__exResults = results;
 }

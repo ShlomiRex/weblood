@@ -247,7 +247,7 @@ export class Weblood {
   resize(cssW, cssH, dpr = 1) {
     this.canvas.width = Math.max(1, Math.round(cssW * dpr));
     this.canvas.height = Math.max(1, Math.round(cssH * dpr));
-    this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    this.gl.viewport(0, 0, this.canvas.width, this.canvas.height); this._vpW = -1;
     this.view[ABI.V_ASPECT] = this.canvas.width / this.canvas.height;
   }
 
@@ -271,7 +271,21 @@ export class Weblood {
     this.refreshViews();
   }
   /** Force the next render to re-emit + re-establish GL state. */
-  _invalidateDlist() { if (this.state) this.state[ABI.H_DLIST_GEN] = -1; this._lastMat = -1; }
+  _invalidateDlist() { if (this.state) this.state[ABI.H_DLIST_GEN] = -1; this._lastMat = -1; this._tu = null; this._tuCube = undefined; this._matCache = []; this._curProg = null; this._lightSig = null; if (this._mwLast) this._mwLast[0] = NaN; }
+  /** per-texture-unit binding cache (unit -> tex) — returns nothing, leaves TEXTURE1 active */
+  _bindU(u, tex) {
+    const tu = this._tu || (this._tu = new Array(16).fill(undefined));
+    if (tu[u] === tex) return;
+    const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, tex); gl.activeTexture(gl.TEXTURE1);
+    tu[u] = tex;
+  }
+  /** light uniform signature — skip re-uploading unchanged point/spot arrays */
+  _lightsSig() {
+    let sg = '';
+    for (const l of (this.pointLights || [])) sg += l.pos[0] + ',' + l.pos[1] + ',' + l.pos[2] + ',' + (l.range ?? 10) + ',' + l.color[0] + ',' + l.color[1] + ',' + l.color[2] + ',' + (l.intensity ?? 1) + ';';
+    for (const l of (this.spotLights || [])) sg += l.pos.join(',') + ',' + (l.dir || [0, -1, 0]).join(',') + ',' + (l.angle ?? 0.5) + ',' + (l.penumbra ?? 0) + ',' + l.color.join(',') + ',' + (l.intensity ?? 1) + ',' + (l.range ?? 15) + ',' + (l.decay ?? 2) + ';';
+    return sg;
+  }
 
   /** G9: set morph weights directly for a mesh (targets 0..3; overrides animation while set). */
   setMorphWeights(meshIx, weights) {
@@ -863,9 +877,16 @@ export class Weblood {
    *  Sums tracked host buffers (mesh/tex VBO+IBO bytes) plus the fixed kernel regions. */
   memBytes() {
     const gm = this.glMem || { mesh: 0, tex: 4 };
-    const kernel = (ABI.STATE_FLOATS + ABI.INPUT_FLOATS + ABI.VIEW_FLOATS + ABI.DRAWLIST_FLOATS + (this.geoCap || 0)) * 4;
-    return { meshBytes: gm.mesh, texBytes: gm.tex, kernelBytes: kernel, total: gm.mesh + gm.tex + kernel,
-      textures: this.textures ? this.textures.length : 0, geometries: this.meshes ? this.meshes.length : 0 };
+    const wasm = this.e && this.e.memory ? this.e.memory.buffer.byteLength : 0;
+    const usedFloats = this.geo ? (this.geo[2] | 0) : 0;                 // kernel geo arena bytes actually in use
+    const used = usedFloats * 4;
+    return {
+      meshBytes: gm.mesh, texBytes: gm.tex, wasmBytes: wasm, kernelUsedBytes: used,
+      kernelCapBytes: (this.geoCap || 0) * 4,
+      total: gm.mesh + gm.tex + wasm,                                      // peak (includes loader staging high-water)
+      resident: gm.mesh + gm.tex + used,                                   // live geometry (CPU arena + GPU buffers)
+      textures: this.textures ? this.textures.length : 0, geometries: this.meshes ? this.meshes.length : 0,
+    };
   }
   /** G4: renderer.info-equivalent counters for the last render() call. */
   info() {
@@ -1016,6 +1037,7 @@ export class Weblood {
   _drawSprites() {
     const sps = (this.sprites || []).filter(s => s.visible !== false);
     if (!sps.length) return;
+    this._tu = null; this._curProg = null;
     const gl = this.gl;
     if (!this._spriteProg) {
       const vs = `#version 300 es
@@ -1085,6 +1107,7 @@ export class Weblood {
 
   _drawOverlays() {
     if (!this.overlays || this.overlays.length === 0) return;
+    this._tu = null; this._curProg = null;
     const gl = this.gl;
     gl.useProgram(this.lineProg);
     gl.uniformMatrix4fv(this.uLineVp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
@@ -1625,7 +1648,7 @@ export class Weblood {
       if (rt.depthTex) gl.blitFramebuffer(0, 0, rt.w, rt.h, 0, 0, rt.w, rt.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height); this._vpW = -1;
     this.view[ABI.V_ASPECT] = saveAspect;
     this._invalidateDlist();
     return n;
@@ -1700,7 +1723,7 @@ export class Weblood {
 
   /** Render the scene into an offscreen target, then blit it to the canvas
    *  through a post pass: 0 blit, 1 grayscale, 2 vignette, 3 invert, 4 blur. */
-  renderPost(rt, mode = 0) {
+  renderPost(rt, mode = 0) { this._tu = null; this._curProg = null;
     const gl = this.gl;
     const saveAspect = this.view[ABI.V_ASPECT];
     this.view[ABI.V_ASPECT] = rt.w / rt.h;
@@ -1709,7 +1732,7 @@ export class Weblood {
     this.render();                              // scene -> target (own clear)
     this._rtTarget = null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height); this._vpW = -1;
     gl.disable(gl.DEPTH_TEST);
     this._ensurePost();
     gl.useProgram(this._postProg);
@@ -1814,7 +1837,7 @@ export class Weblood {
     const tanH = Math.tan((this.camFov || 0.8) / 2), aspect = this.view[ABI.V_ASPECT] || 1.5;
     const top = sk.top || [0.25, 0.45, 0.85], hor = sk.horizon || [0.75, 0.82, 0.92], gnd = sk.ground || [0.12, 0.13, 0.15];
     const sd = sk.sunDir || [-0.4, -0.6, -0.5], sc = sk.sunColor || [1.0, 0.9, 0.7];
-    gl.useProgram(this._skyProg);
+    this._tu = null; this._curProg = null; gl.useProgram(this._skyProg);
     gl.uniform3f(this._skyU.top, top[0], top[1], top[2]);
     gl.uniform3f(this._skyU.hor, hor[0], hor[1], hor[2]);
     gl.uniform3f(this._skyU.gnd, gnd[0], gnd[1], gnd[2]);
@@ -1866,7 +1889,7 @@ export class Weblood {
     gl.useProgram(prog);
     gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.fbo : null);
     const tw = dst ? dst.w : this.canvas.width, th = dst ? dst.h : this.canvas.height;
-    gl.viewport(0, 0, tw, th);
+    gl.viewport(0, 0, tw, th); this._vpW = -1;
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this._chainVao);
     if (loc.u_tex) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, srcTex); gl.uniform1i(loc.u_tex, 7); }
@@ -1941,7 +1964,7 @@ export class Weblood {
       this.render();
       this._rtTarget = null;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height); this._vpW = -1;
       this.view[ABI.V_ASPECT] = saveAspect;
       this._ensurePost();
       gl.disable(gl.DEPTH_TEST);
@@ -1981,12 +2004,12 @@ export class Weblood {
       let tw = this.canvas.width, th = this.canvas.height;
       if (last) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, tw, th);
+        gl.viewport(0, 0, tw, th); this._vpW = -1;
       } else {
         const t = getBuf(ps, i);
         gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
         tw = t.w; th = t.h;
-        gl.viewport(0, 0, tw, th);
+        gl.viewport(0, 0, tw, th); this._vpW = -1;
       }
       // default: u_tex = previous pass output
       if (loc.u_tex) {
@@ -2408,9 +2431,10 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     this._updateMorphWeights();
     const gl = this.gl, st = this.state, dl = this.dl;
     // explicit viewport for the active target (renderPost sets this._rtTarget)
-    if (this._viewport) { const v = this._viewport; gl.viewport(v.x, v.y, v.w, v.h); }
-    else if (this._rtTarget) gl.viewport(0, 0, this._rtTarget.w, this._rtTarget.h);
-    else gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    let vx = 0, vy = 0, vw = this.canvas.width, vh = this.canvas.height;
+    if (this._viewport) { const v = this._viewport; vx = v.x; vy = v.y; vw = v.w; vh = v.h; }
+    else if (this._rtTarget) { vw = this._rtTarget.w; vh = this._rtTarget.h; }
+    if (this._vpX !== vx || this._vpY !== vy || this._vpW !== vw || this._vpH !== vh) { gl.viewport(vx, vy, vw, vh); this._vpX = vx; this._vpY = vy; this._vpW = vw; this._vpH = vh; }
     if (this._scissor) { gl.enable(gl.SCISSOR_TEST); gl.scissor(this._scissor.x, this._scissor.y, this._scissor.w, this._scissor.h); this._scissorWas = true; }
     else if (this._scissorWas) { gl.disable(gl.SCISSOR_TEST); this._scissorWas = false; }
     const _p = this.profOn;
@@ -2431,7 +2455,8 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       this.view.set(vp2, ABI.V_VP);
     }
     if (_p) { _t1 = performance.now(); this.prof.k += _t1 - _t0; }
-    gl.clearColor(this.clearCol[0], this.clearCol[1], this.clearCol[2], 1.0);
+    const _cc = this.clearCol;
+    if (this._ccR !== _cc[0] || this._ccG !== _cc[1] || this._ccB !== _cc[2]) { gl.clearColor(_cc[0], _cc[1], _cc[2], 1.0); this._ccR = _cc[0]; this._ccG = _cc[1]; this._ccB = _cc[2]; }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (this.sky) this._drawSky();
     if (n <= 0) { if (this._scissorWas) { gl.disable(gl.SCISSOR_TEST); this._scissorWas = false; } return 0; }
@@ -2474,6 +2499,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         gl.activeTexture(gl.TEXTURE5);
         gl.bindTexture(gl.TEXTURE_2D, this.envMapSlot >= 0 ? this.textures[this.envMapSlot] : null);
         gl.activeTexture(gl.TEXTURE0);
+        if (this._tu) { this._tu[5] = undefined; }
       }
       const _tn = this.toneMapping ? 1.0 : 0.0;
       if (_uc.tone !== _tn) { _uc.tone = _tn; gl.uniform1f(this.uTone, _tn); }
@@ -2483,8 +2509,12 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       if (this.uOutEnc && _uc.enc !== this.colorManagement) { _uc.enc = this.colorManagement; gl.uniform1f(this.uOutEnc, this.colorManagement ? 1.0 : 0.0); }
       if (_uc.emis !== 1.0) { _uc.emis = 1.0; gl.uniform3f(this.uEmis, 1.0, 1.0, 1.0); }
       if (this.uLightCounts) {
+        const lsig = this._lightsSig();
+        if (lsig !== this._lightSig) {
+        this._lightSig = lsig;
         const nP = Math.min(4, (this.pointLights || []).length), nS = Math.min(2, (this.spotLights || []).length);
         const pp = new Float32Array(16), pc = new Float32Array(16);
+
         for (let i = 0; i < nP; i++) { const l = this.pointLights[i]; pp.set([l.pos[0], l.pos[1], l.pos[2], l.range !== undefined ? l.range : 10], i * 4); pc.set([l.color[0], l.color[1], l.color[2], l.intensity !== undefined ? l.intensity : 1], i * 4); }
         gl.uniform4fv(this.uPointPos, pp); gl.uniform4fv(this.uPointCol, pc);
         const sp = new Float32Array(8), sd = new Float32Array(8), sc = new Float32Array(8), sa = new Float32Array(8);
@@ -2498,6 +2528,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         }
         gl.uniform4fv(this.uSpotPos, sp); gl.uniform4fv(this.uSpotDir, sd); gl.uniform4fv(this.uSpotCol, sc); gl.uniform4fv(this.uSpotAtt, sa);
         gl.uniform2f(this.uLightCounts, nP, nS);
+        }
       }
       if (this.uClipCount) {
         const cps = this.clipPlanes || [];
@@ -2565,7 +2596,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
           gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
           gl.clear(gl.DEPTH_BUFFER_BIT);
         }
-        gl.viewport(0, 0, this.shadowSize, this.shadowSize);
+        gl.viewport(0, 0, this.shadowSize, this.shadowSize); this._vpW = -1;
         gl.useProgram(this.depthProg);
         gl.uniformMatrix4fv(this.depthVp, false, this.view.subarray(76, 92));
         if (this.depthVsm) gl.uniform1f(this.depthVsm, vsm ? 1.0 : 0.0);
@@ -2581,7 +2612,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         if (!vsm) gl.colorMask(true, true, true, true);
         gl.bindVertexArray(null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        gl.viewport(0, 0, this.canvas.width, this.canvas.height); this._vpW = -1;
         gl.useProgram(this.prog);
         this._shadowDirty = false;
       }
@@ -2605,7 +2636,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
             const dr = this._mat(cv.matIx).drawRange;
             const ic = dr ? Math.max(0, Math.min(cv.idxCount - dr.start, dr.count)) : cv.idxCount;
             const io = dr ? dr.start * 2 : 0;
-            if (this.uMorph) { const mm = this.meshMorph && this.meshMorph[cv.meshIx]; gl.uniform4fv(this.uMorph, mm ? mm.w : (this._zero4 || (this._zero4 = new Float32Array(4)))); }
+            if (this.uMorph) { const mm = this.meshMorph && this.meshMorph[cv.meshIx]; const zw = this._zero4 || (this._zero4 = new Float32Array(4)); const mw = mm ? mm.w : zw; const lw = this._mwLast || (this._mwLast = new Float32Array([NaN, 0, 0, 0])); if (lw[0] !== mw[0] || lw[1] !== mw[1] || lw[2] !== mw[2] || lw[3] !== mw[3]) { gl.uniform4fv(this.uMorph, mw); lw[0] = mw[0]; lw[1] = mw[1]; lw[2] = mw[2]; lw[3] = mw[3]; } }
             this._countDraw(gl.TRIANGLES, ic, cv.count); gl.drawElementsInstanced(gl.TRIANGLES, ic, gl.UNSIGNED_SHORT, io, cv.count);
           }
         }
@@ -2625,7 +2656,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
           const dr = this._mat(cv.matIx).drawRange;
           const ic = dr ? Math.max(0, Math.min(cv.idxCount - dr.start, dr.count)) : cv.idxCount;
           const io = dr ? dr.start * 2 : 0;
-          if (this.uMorph) { const mm = this.meshMorph && this.meshMorph[cv.meshIx]; gl.uniform4fv(this.uMorph, mm ? mm.w : (this._zero4 || (this._zero4 = new Float32Array(4)))); }
+          if (this.uMorph) { const mm = this.meshMorph && this.meshMorph[cv.meshIx]; const zw = this._zero4 || (this._zero4 = new Float32Array(4)); const mw = mm ? mm.w : zw; const lw = this._mwLast || (this._mwLast = new Float32Array([NaN, 0, 0, 0])); if (lw[0] !== mw[0] || lw[1] !== mw[1] || lw[2] !== mw[2] || lw[3] !== mw[3]) { gl.uniform4fv(this.uMorph, mw); lw[0] = mw[0]; lw[1] = mw[1]; lw[2] = mw[2]; lw[3] = mw[3]; } }
           this._countDraw(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, ic, cv.count); gl.drawElementsInstanced(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, ic, gl.UNSIGNED_SHORT, io, cv.count);
         }
       }
@@ -2735,30 +2766,63 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
   }
   material(m) { return this._mat(m); }
 
+  /** G17-perf: fast numeric signature of a material's uniform-relevant state. */
+  _matSig(mat, cp, m, texIx, useMaps, aoOn, emisOn, nrmOn, envSlot) {
+    let h = 2166136261 >>> 0;
+    const n = (v) => { h = Math.imul(h ^ (v | 0), 16777619) >>> 0; };
+    const f = (v) => { h = Math.imul(h ^ (Math.round((v || 0) * 4096) | 0), 16777619) >>> 0; };
+    n(mat.kind); f(mat.r); f(mat.g); f(mat.b); f(mat.specPow); f(mat.specInt);
+    f(mat.metal); f(mat.rough); f(mat.matcapInt); f(mat.alphaTest); f(mat.emisInt); f(mat.aoInt); f(mat.envInt);
+    n(mat.vcol ? 1 : 0); f(mat.emis[0]); f(mat.emis[1]); f(mat.emis[2]);
+    f(mat.coat); f(mat.coatRough); f(mat.sheen); f(mat.bumpScale); f(mat.dispScale);
+    n(mat.transparent ? 1 : 0); f(mat.transparent ? mat.opacity : 1);
+    n(mat.wire ? 1 : 0); n(mat.side | 0); f(mat.polyOff[0]); f(mat.polyOff[1]);
+    const u = mat.uvX;
+    n(u ? 1 : 0);
+    if (u) { f(Math.cos(u.rot)); f(Math.sin(u.rot)); f(u.offset[0]); f(u.offset[1]); f(u.repeat ? u.repeat[0] : 1); f(u.repeat ? u.repeat[1] : 1); }
+    n(m.ao | 0); n(m.emis | 0); n(m.nrm | 0); n(m.bump | 0); n(m.alpha | 0); n(m.matcap | 0); n(m.disp | 0); n(m.mr | 0); n(m.env | 0);
+    n(texIx); n(useMaps ? 1 : 0); n(aoOn); n(emisOn); n(nrmOn); n(envSlot);
+    n(this.envCube | 0); f(this.envCubeOn || 0);
+    if (cp) { n(cp.uid || (cp.uid = ++this._cpUid || 1)); for (const k in cp.user) { const v = cp.user[k]; if (typeof v === 'number') f(v); else if (v && v.length === 16) { for (let i = 0; i < 16; i++) f(v[i]); } else if (v) { for (let i = 0; i < v.length; i++) f(v[i]); } } }
+    n(mat.custom ? 1 : 0);
+    return h;
+  }
+
   _bindMaterial(matIx) {
     const gl = this.gl;
     const mat = this._mat(matIx);
     const cp = mat.custom || null;
-    gl.useProgram(cp ? cp.prog : this.prog);
+    const prog = cp ? cp.prog : this.prog;
+    if (this._curProg !== prog) { gl.useProgram(prog); this._curProg = prog; }
     const texIx = this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + ABI.MAT_TEX] | 0;
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.textures[texIx] || this.textures[0]);
     const m = mat.maps;
     const white = this.textures[0];
     const useMaps = this.mapsEnabled;
     const aoOn = useMaps && m.ao ? 1 : 0, emisOn = useMaps && m.emis ? 1 : 0, nrmOn = useMaps && m.nrm ? 1 : 0;
-    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.ao] || white);
-    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.emis] || white);
-    if (nrmOn) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.nrm] || white); }
-    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.bump] || white);
-    gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.alpha] || white);
-    gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.matcap] || white);
-    gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.disp] || white);
     const envSlot = m.env | 0;
-    gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, this.textures[envSlot] || white);
-    gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_CUBE_MAP, (this.cubeTextures && this.envCube >= 0 && this.cubeTextures[this.envCube]) || null);
-    gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.mr] || white);
-    gl.activeTexture(gl.TEXTURE1);
+    this._bindU(1, this.textures[texIx] || white);
+    this._bindU(4, this.textures[m.ao] || white);
+    this._bindU(5, this.textures[m.emis] || white);
+    if (nrmOn) this._bindU(6, this.textures[m.nrm] || white);
+    this._bindU(8, this.textures[m.bump] || white);
+    this._bindU(9, this.textures[m.alpha] || white);
+    this._bindU(10, this.textures[m.matcap] || white);
+    this._bindU(11, this.textures[m.disp] || white);
+    this._bindU(12, this.textures[envSlot] || white);
+    this._bindU(13, this.textures[m.mr] || white);
+    {
+      const cube = (this.cubeTextures && this.envCube >= 0 && this.cubeTextures[this.envCube]) || null;
+      if (this._tuCube !== cube) { gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_CUBE_MAP, cube); gl.activeTexture(gl.TEXTURE1); this._tuCube = cube; }
+    }
+    // G17-perf: skip the per-material uniform upload when nothing changed (signature cache)
+    const sig = this._matSig(mat, cp, m, texIx, useMaps, aoOn, emisOn, nrmOn, envSlot);
+    const mc = this._matCache || (this._matCache = []);
+    const cprev = mc[matIx];
+    if (cprev !== undefined && cprev === sig) {
+      // still apply cheap GL state guards (cull / polygon offset) only when needed
+    }
+    if (cprev !== sig) {
+      mc[matIx] = sig;
     if (cp) {
       const L = cp.L;
       gl.uniform4f(L.uMatA, mat.r, mat.g, mat.b, mat.specPow);
@@ -2820,11 +2884,13 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       if (this.uEnvCubeOn) gl.uniform1f(this.uEnvCubeOn, this.envCubeOn || 0.0);
       gl.uniform1f(this.uOpacity, mat.transparent ? mat.opacity : 1.0);
     }
+    }
     const side = mat.side | 0;
     if (side === 2) { if (this._cullOn) { gl.disable(gl.CULL_FACE); this._cullOn = false; } }
     else {
       if (!this._cullOn) { gl.enable(gl.CULL_FACE); this._cullOn = true; }
-      gl.cullFace(side === 1 ? gl.FRONT : gl.BACK);
+      const cf = side === 1 ? gl.FRONT : gl.BACK;
+      if (this._cullFace !== cf) { gl.cullFace(cf); this._cullFace = cf; }
     }
     const pf = mat.polyOff[0], pu = mat.polyOff[1];
     if (pf !== 0 || pu !== 0) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(pf, pu); this._polyOn = true; }
@@ -2839,7 +2905,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
   golden(wpx = 256, hpx = 256) {
     const saveW = this.canvas.width, saveH = this.canvas.height;
     this.canvas.width = wpx; this.canvas.height = hpx;
-    this.gl.viewport(0, 0, wpx, hpx);
+    this.gl.viewport(0, 0, wpx, hpx); this._vpW = -1;
     this.view[ABI.V_ASPECT] = wpx / hpx;
     this.reset(1);
     for (let i = 0; i < 60; i++) { this.step(0.0167); this.render(); }
@@ -2849,7 +2915,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     const P = 0x100000001b3n, M = (1n << 64n) - 1n;
     for (let i = 0; i < px.length; i++) h = ((h ^ BigInt(px[i])) * P) & M;
     this.canvas.width = saveW; this.canvas.height = saveH;
-    this.gl.viewport(0, 0, saveW, saveH);
+    this.gl.viewport(0, 0, saveW, saveH); this._vpW = -1;
     this.view[ABI.V_ASPECT] = saveW / saveH;
     return '0x' + h.toString(16);
   }

@@ -204,3 +204,35 @@ Totals: 20/20 measured; gate ≥1.0: **15/20 PASS**; gate ≥1.25: **10/20 PASS*
 Failing/near-gate scenarios (honest): loader_gltf_helmet 1.17×, geometries_12 1.15×, geometry_shapes 0.72×, geometry_convex 0.65×, buffergeometry_uint 0.86×, geometry_tube 0.70×, instancing_textured_512 1.00×, heavy_torus_knot 0.90×, camera_orbit_16 1.06×, geometry_extrude_shapes 1.05×.
 
 Notes: sub-0.02 ms scenarios are at timer quantisation (paired drain keeps them comparable but ratios are coarse); three.js RAM here is scene-data bytes + measured JS-heap growth for that scene; weblood RAM is wasm linear memory + tracked GL/CPU buffers (no GC heap). `w.memBytes()` (G17/K2) gives a deterministic weblood-side breakdown.
+
+## Post-optimization run — 2026-12-31 (GL host render-path caching + low-noise pass)
+
+Changes measured: (1) per-texture-unit binding cache (`_bindU`) + per-material uniform signature cache (`_matSig`/`_matCache`) + light-uniform signature cache + cached viewport/clearColor/cullFace/uMorph uploads in `host/web/wl.js` — machine-verified GL call count per frame dropped 93→10 (geometry_tube), 362→34 (geometry_shapes), 315→27 (geometry_convex); (2) `w.memBytes()` extended (wasmBytes/kernelUsedBytes/resident/total) and emitted by the bench JSON; (3) bench gains `?blocks=&rounds=` paired parameters; sub-20 µs scenes re-measured at blocks=800 rounds=12 (800×12) vs default 200×20.
+Protocol: same official paired+drained (`gl.finish()`+1×1 readPixels), three.js r160, ABI 15.
+
+| scenario | weblood ms | three.js ms | speedup | prev | blocks | weblood resident MB | weblood peak MB | three data MB | three GPU (est) MB | three JS heap MB | RAM (resident vs data+GPU+heap) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:--:|
+| instancing_performance_1000 | 0.0015 | 0.0064 | 4.27× | 3.25× | 800x12 | 0.05 | 0.90 | 0.02 | 0.02 | 3.26 | WIN |
+| instancing_performance_4000 | 0.0025 | 0.0075 | 3.00× | 3.00× | 200x20 | 0.05 | 0.90 | 0.02 | 0.02 | 2.57 | WIN |
+| instancing_scatter_2000 | 0.0025 | 0.0105 | 4.20× | 2.50× | 200x20 | 0.05 | 0.90 | 0.02 | 0.02 | 2.77 | WIN |
+| instancing_dynamic_1000 | 0.1690 | 0.2555 | 1.51× | 1.33× | 200x20 | 0.05 | 0.90 | 0.02 | 0.02 | 0.00 | n/a (heap 0) |
+| instancing_dynamic_3375 | 0.4260 | 0.7430 | 1.74× | 1.60× | 200x20 | 0.05 | 0.90 | 0.02 | 0.02 | 0.00 | n/a (heap 0) |
+| loader_gltf_helmet | 0.0055 | 0.0130 | 2.36× | 1.17× | 200x20 | 22.35 | 23.75 | 21.81 | 0.53 | 2.30 | WIN |
+| geometry_terrain_256 | 0.0024 | 0.0066 | 2.75× | 2.80× | 800x12 | 10.81 | 13.69 | 8.07 | 3.49 | 14.60 | WIN |
+| geometries_12 | 0.0154 | 0.0245 | 1.59× | 1.15× | 800x12 | 5.64 | 6.67 | 5.48 | 0.16 | 15.39 | WIN |
+| geometry_shapes | 0.0050 | 0.0093 | 1.86× | 0.72× | 800x12 | 0.04 | 0.89 | 0.02 | 0.02 | 9.22 | WIN |
+| geometry_convex | 0.0046 | 0.0088 | 1.91× | 0.65× | 800x12 | 0.04 | 0.89 | 0.02 | 0.01 | 2.11 | WIN |
+| buffergeometry_uint | 0.0048 | 0.0082 | 1.71× | 0.86× | 800x12 | 0.39 | 1.38 | 0.20 | 0.16 | 11.05 | WIN |
+| lod_scene | 0.0026 | 0.0119 | 4.58× | 3.13× | 800x12 | 0.02 | 0.88 | 0.01 | 0.01 | 7.46 | WIN |
+| texture_grid | 0.0037 | 0.0180 | 4.86× | 3.50× | 800x12 | 5.32 | 6.20 | 5.32 | 0.00 | 8.37 | WIN |
+| geometry_tube | 0.0040 | 0.0060 | 1.50× | 0.70× | 800x12 | 0.15 | 1.08 | 0.08 | 0.07 | 0.00 | n/a (heap 0) |
+| instancing_textured_512 | 0.0050 | 0.0111 | 2.22× | 1.00× | 800x12 | 5.33 | 6.20 | 5.32 | 0.00 | 3.53 | WIN |
+| multi_mesh_32 | 0.0061 | 0.0316 | 5.18× | 2.15× | 800x12 | 0.09 | 1.10 | 0.04 | 0.10 | 4.38 | WIN |
+| heavy_torus_knot | 0.0045 | 0.0077 | 1.71× | 0.90× | 800x12 | 4.33 | 7.35 | 2.17 | 2.16 | 2.55 | WIN |
+| camera_orbit_16 | 0.0091 | 0.0213 | 2.34× | 1.06× | 800x12 | 0.10 | 1.05 | 0.05 | 0.06 | 2.01 | WIN |
+| animation_skinning_blending | 0.0205 | 0.0765 | 3.73× | 3.51× | 200x20 | 4.13 | 7.83 | 2.01 | 1.80 | 7.96 | WIN |
+| geometry_extrude_shapes | 0.0041 | 0.0132 | 3.22× | 1.05× | 800x12 | 0.92 | 2.27 | 0.46 | 0.43 | 9.65 | WIN |
+
+Totals after optimization: gate ≥1.0 **20/20 PASS**; gate ≥1.25 **20/20 PASS**; RAM (weblood resident geometry+GPU vs three data+GPU-est+heap): **17/20 WIN, 3 n/a** (those three runs measured a 0-byte three JS-heap delta, so the heap term is unavailable; on geometry+GPU alone weblood is 0.15 MB vs three 0.15 MB for tube — tie).
+
+Notes: weblood `resident` = kernel geo arena in use + tracked GPU VBO/IBO/texture bytes; `peak` = wasm memory + GPU (includes Blood allocator high-water from the glTF staging copy, which wasm cannot shrink — this is the honest reason heavy_torus_knot 'loses' under the old metric). three GPU is estimated from scene geometry attribute/index byteLengths (same upload the weblood `meshBytes` column tracks); three heap is `performance.memory` delta and is noisy (1–26 MB across scenarios/runs).

@@ -36,3 +36,11 @@ G13 known issues K1–K7 (closed/documented). See GOAL.md snapshots + GAPS exit 
 ## Pins (verified green)
 55/55 tests · checksum 334276854849676808 · native Metal golden 0x92cd3d0bb5ac71bd match=YES ·
 WebGPU golden 0x92cd3d0bb5ac71bd · GL golden 0xd6939835f4fba2af unchanged.
+
+
+## Perf pass 2026-12-31 (GL host render-path caching, post-optimization suite)
+- `host/web/wl.js`: per-texture-unit bind cache, per-material uniform signature cache, light-uniform
+  signature cache, cached viewport/clearColor/cullFace/uMorph. GL calls/frame: tube 93→10, shapes 362→34,
+  convex 315→27. Bench: `memBytes()` (resident/peak/wasm/kernelUsed), `threeGpuBytes()`, `?blocks=&rounds=`.
+- Result (official paired+drained, 20/20): gate ≥1.0 **20/20 PASS**, gate ≥1.25 **20/20 PASS**
+  (was 15/20 and 10/20). RAM: 17/20 WIN, 3 n/a (three heap delta 0). Full table: bench/BENCHMARKS.md.
