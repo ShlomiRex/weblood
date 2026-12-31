@@ -545,10 +545,11 @@ export class WebGLRenderer {
       const _add = o.material.blending === AdditiveBlending;
       if (o.material.transparent && o.material.opacity !== 1) this._gap('PointsMaterial.opacity mapped as point alpha');
       if (_add) this._gap('PointsMaterial AdditiveBlending mapped');
-      try { ov = w.addPoints(transformed, [col.r, col.g, col.b], o.material.size !== undefined ? Math.max(1, o.material.size) : 5.0, { alpha: o.material.transparent ? o.material.opacity : 1, additive: _add }); this._overlays.set(o, ov); } catch (e) { this._gap('addPoints failed: ' + (e && e.message)); return; }
+      const cA = o.geometry.attributes.color;
+      const pcols = (o.material.vertexColors && cA && cA.array && cA.array.length === transformed.length) ? (cA.itemSize === 4 ? (() => { const a = new Float32Array(transformed.length); for (let i = 0; i < transformed.length / 3; i++) { a[i*3] = cA.array[i*4]; a[i*3+1] = cA.array[i*4+1]; a[i*3+2] = cA.array[i*4+2]; } return a; })() : cA.array) : null;
+      try { ov = w.addPoints(transformed, [col.r, col.g, col.b], o.material.size !== undefined ? Math.max(1, o.material.size) : 5.0, { alpha: o.material.transparent ? o.material.opacity : 1, additive: _add, colors: pcols }); this._overlays.set(o, ov); } catch (e) { this._gap('addPoints failed: ' + (e && e.message)); return; }
       // NOTE: three's PointsMaterial.size is in world units (distance attenuated); host size is pixels -> approximation
       if (o.material.size !== undefined && o.material.size !== 5) this._gap('PointsMaterial.size mapped as pixels (three size is world units, attenuated)');
-      if (o.material.vertexColors) this._gap('PointsMaterial.vertexColors ignored (single colour)');
     } else {
       w.updateOverlay(ov, transformed);
       ov.color[0] = col.r; ov.color[1] = col.g; ov.color[2] = col.b;

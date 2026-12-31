@@ -815,6 +815,7 @@ export class Weblood {
     gl.bufferData(gl.ARRAY_BUFFER, positions instanceof Float32Array ? positions : new Float32Array(positions), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+    gl.vertexAttrib3f(1, 1, 1, 1);
     gl.bindVertexArray(null);
     const posArr = positions instanceof Float32Array ? positions.slice() : new Float32Array(positions);
     const o = { vao, vbo, count: posArr.length / 3, mode: gl.LINES, color, pos: posArr };
@@ -834,11 +835,17 @@ export class Weblood {
   }
   /** M7b: world-space point list (xyz triplets), 5 px points. */
   addPoints(positions, color = [1, 1, 1], size = 5.0, opts = {}) {
+    const gl = this.gl;
     const o = this.addLines(positions, color);
     o.mode = this.gl.POINTS;
     o.size = size;
     if (opts.alpha !== undefined) o.alpha = opts.alpha;
     if (opts.additive) o.additive = true;
+    if (opts.colors && opts.colors.length === o.count * 3) {
+      const cbo = gl.createBuffer(); gl.bindVertexArray(o.vao); gl.bindBuffer(gl.ARRAY_BUFFER, cbo);
+      gl.bufferData(gl.ARRAY_BUFFER, opts.colors, gl.STATIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 12, 0);
+      gl.bindVertexArray(null); o.colors = true;
+    }
     return o;
   }
   _evalScalarAnim(times, values, n, t) {
@@ -1122,6 +1129,7 @@ export class Weblood {
       gl.uniform3f(this.uLineCol, o.color[0], o.color[1], o.color[2]);
       gl.uniform1f(this.uLinePt, o.size !== undefined ? o.size : 5.0);
       gl.uniform1f(this.uLineAlpha, o.alpha !== undefined ? o.alpha : 1.0);
+      gl.uniform1f(this.uLineVcol, o.colors ? 1.0 : 0.0);
       const _wb = !!o.additive || (o.alpha !== undefined && o.alpha < 1);
       if (_wb && !_blOn) { gl.enable(gl.BLEND); _blOn = true; }
       gl.blendFunc(gl.SRC_ALPHA, o.additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
@@ -3520,13 +3528,15 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     {
       const lvs = `#version 300 es
         layout(location=0) in vec3 a_pos;
+        layout(location=1) in vec3 a_col;
+        out vec3 v_oc;
         uniform mat4 u_vp;
         uniform float u_pt;
-        void main() { gl_Position = u_vp * vec4(a_pos, 1.0); gl_PointSize = u_pt; }`;
+        void main() { gl_Position = u_vp * vec4(a_pos, 1.0); gl_PointSize = u_pt; v_oc = a_col; }`;
       const lfs = `#version 300 es
         precision mediump float;
-        uniform vec3 u_col; uniform float u_alpha; out vec4 o;
-        void main() { o = vec4(u_col, u_alpha); }`;
+        uniform vec3 u_col; uniform float u_alpha; uniform float u_vcol; in vec3 v_oc; out vec4 o;
+        void main() { o = vec4(mix(u_col, v_oc, u_vcol), u_alpha); }`;
       const sh2 = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh);
         if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
       this.lineProg = gl.createProgram();
@@ -3538,6 +3548,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       this.uLineCol = gl.getUniformLocation(this.lineProg, 'u_col');
       this.uLinePt = gl.getUniformLocation(this.lineProg, 'u_pt');
       this.uLineAlpha = gl.getUniformLocation(this.lineProg, 'u_alpha');
+      this.uLineVcol = gl.getUniformLocation(this.lineProg, 'u_vcol');
     }
     this.overlays = this.overlays || [];
     this.sprites = this.sprites || [];

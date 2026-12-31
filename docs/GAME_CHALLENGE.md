@@ -305,3 +305,12 @@ state after; `addPoints(positions, color, size, {alpha, additive})`. Default pat
 0xd6939835f4fba2af matched twice, pins 55/55, native match=YES. Shim maps PointsMaterial.opacity
 (when transparent) and AdditiveBlending. Gaps 6 -> 5 (remaining: Points per-vertex colours, shadow ortho
 extent, points-size note).
+
+
+### G-GAME-7: overlay per-vertex point colours (2026-12-31)
+GL host overlay shader: `layout(location=1) in vec3 a_col` -> `v_oc`, FS `mix(u_col, v_oc, u_vcol)`;
+`u_vcol` uniform (0 default), `addPoints(...,{colors})` builds a colour VBO + attrib 1; constant
+attrib1 (1,1,1,1) for overlays without colours. Default path bit-identical: GL golden 0xd6939835f4fba2af
+matched twice, pins 55/55, native match=YES. Shim passes geometry `color` attribute when PointsMaterial.
+vertexColors. Gaps 5 -> 4 (remaining: shadow ortho extent + 3 documented approximations: points size in
+pixels, opacity as point alpha, AdditiveBlending mapped).
