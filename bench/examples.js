@@ -101,22 +101,23 @@ const settle = () => new Promise(r => setTimeout(r, 0));
 /** Stabilised twin protocol: warm both sides, then ROUNDS interleaved rounds
  *  (weblood tight loop -> settle -> three tight loop -> settle); reported time
  *  is the best round per side and the spread is kept so noise is visible. */
-async function benchPair(blood, three) {
+async function benchPair(blood, three, glSync) {
   const WARM = 400, N = 600, ROUNDS = 5;
+  const sync = (side) => { if (glSync) { try { glSync(side); } catch (e) { /* context gone */ } } };
   for (let i = 0; i < WARM; i++) blood();
-  await settle();
+  sync('blood'); await settle();
   for (let i = 0; i < WARM; i++) three();
-  await settle();
+  sync('three'); await settle();
   const bAll = [], tAll = [];
   for (let r = 0; r < ROUNDS; r++) {
     let t = performance.now();
     for (let i = 0; i < N; i++) blood();
     bAll.push((performance.now() - t) / N);
-    await settle();
+    sync('blood'); await settle();
     t = performance.now();
     for (let i = 0; i < N; i++) three();
     tAll.push((performance.now() - t) / N);
-    await settle();
+    sync('three'); await settle();
   }
   return { blood: Math.min(...bAll), three: Math.min(...tAll), bAll, tAll };
 }
@@ -642,9 +643,11 @@ async function setupXbot() {
   engine.hero(total - 1, 1);
   engine.setCamera([0, 1.2, 4], [0, 1, 0], [0, 1, 0], 45 * Math.PI / 180, 0.1, 100);
   const t3 = xbotData.t;
+  const t3gl = t3.renderer.getContext();
   return {
     threeFrame: () => { xbotData.mixer.update(1 / 60); t3.renderer.render(t3.scene, t3.camera); },
     bloodFrame: () => { engine.state[ABI.H_CAP] = 0; engine.step(1 / 60); engine.render(); },
+    glSync: (side) => { if (side === 'blood') engine.gl.finish(); else t3gl.finish(); },
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE], joints: engine.geo[ABI.G_SKIN_JOINTS] | 0, nodes: engine.geo[ABI.G_NODE_COUNT] | 0, tracks: engine.geo[ABI.G_TRACK_COUNT] | 0, dur: +engine.geo[ABI.G_ANIM_DUR].toFixed(2) }),
     mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
   };
@@ -741,7 +744,7 @@ async function runScenarioInner(s) {
   const frames = await s.setup();
   mount('blood');
   await tick();
-  const pair = await benchPair(frames.bloodFrame, frames.threeFrame);
+  const pair = await benchPair(frames.bloodFrame, frames.threeFrame, frames.glSync);
   const bloodMs = pair.blood, threeMs = pair.three;
   const ratio = threeMs / bloodMs;
   const spread = (a) => { const mn = Math.min(...a), mx = Math.max(...a); return +(mn > 0 ? (mx - mn) / mn : 0).toFixed(2); };

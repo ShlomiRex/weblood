@@ -440,3 +440,21 @@ next options:
 
 Status: animation_skinning_blending FAIL 0.55x in-suite; animator rewrite done
 (0.152 -> 0.019 ms, 8x faster).
+
+
+## gl.finish settle added — Xbot still 0.56x; isolated-vs-suite gap unexplained
+
+`benchPair` now takes an optional `glSync(side)` callback; the Xbot scenario
+passes `gl.finish()` on the active context after each round's loop. Suite:
+Xbot weblood 0.0847 ms vs three 0.0475 ms -> **0.56x FAIL** (spreads 0.93/0.07,
+so the measurement is stable in-suite). Yet the isolated probe of the same
+`bloodFrame` measured 0.018 ms/frame (and the animator alone 0.019 ms via
+step on/off). Same function, same engine — ~4.5x difference not explained by
+gl.finish. Open items to check next:
+1. width/height: is the suite canvas actually 1024x640 with the same viewport
+   during the Xbot scenario as in the probe (probe used setup()'s resize too)?
+2. H_CAP / state differences: probe ran after extra step loops; suite warms 400
+   frames directly.
+3. render path in suite: skinned -> fresh path each frame; check with the host
+   profiler inside the suite run (profOn around a scenario) to see whether the
+   0.085 ms is kernel or GL in-suite.
