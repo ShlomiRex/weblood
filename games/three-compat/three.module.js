@@ -333,6 +333,18 @@ export class SpotLight extends Light {
     this.shadow = { mapSize: new Vector2(512, 512), camera: { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 500 }, bias: 0, normalBias: 0, radius: 1, autoUpdate: true };
   }
 }
+export class WebGLRenderTarget {
+  constructor(w = 1, h = 1, opts = {}) { this.isRenderTarget = true; this.width = w; this.height = h; this.opts = opts; this.texture = new Texture(null); this.texture.__rt = this; this.__wlRT = undefined; }
+  setSize(w, h) { this.width = w; this.height = h; } dispose() {}
+}
+export class PMREMGenerator {
+  constructor(renderer) { this._r = renderer; }
+  fromScene() { const t = new WebGLRenderTarget(1, 1); t.texture.__pmrem = true; return t; }
+  fromEquirectangular(tex) { const t = new WebGLRenderTarget(1, 1); t.texture.__pmrem = true; return t; }
+  fromCubemap(tex) { const t = new WebGLRenderTarget(1, 1); t.texture.__pmrem = true; return t; }
+  compileEquirectangularShader() {}
+  dispose() {}
+}
 export class Fog {
   constructor(color = 0xffffff, near = 1, far = 1000) { this.isFog = true; this.color = new Color(color); this.near = near; this.far = far; }
 }
