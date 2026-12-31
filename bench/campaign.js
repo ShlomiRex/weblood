@@ -230,6 +230,24 @@ function testLights(N) {
   return { ...r, requested: N, applied: N };
 }
 
+// bulk dynamic instancing via host batch API (spawnBatch + setBatchTransforms)
+function testBatchDynamic(N) {
+  const gid = eng.addGeometry(G.box(1, 1, 1), { color: [0.4, 0.8, 0.5], kind: 'standard', metalness: 0.1, roughness: 0.6 });
+  const bi = eng.spawnBatch(gid, N);
+  const data = new Float32Array(N * 13); const side = Math.ceil(Math.cbrt(N)); let simMs = 0;
+  const r = measure((i) => {
+    const t0 = performance.now(); const a = (i || 0) * 0.02;
+    for (let k = 0; k < N; k++) { const o = k * 13; data[o] = ((k % side) - side / 2) * 1.2 + Math.sin(a + k) * 0.3; data[o + 1] = (Math.floor(k / side) % side) * 1.2 + Math.sin(a + k) * 0.3; data[o + 2] = (Math.floor(k / (side * side)) - side / 2) * 1.2 - 3; data[o + 3] = 0; data[o + 4] = Math.sin(a / 2); data[o + 5] = 0; data[o + 6] = Math.cos(a / 2); data[o + 7] = 0.6; data[o + 8] = 0.6; data[o + 9] = 0.6; data[o + 10] = 1; data[o + 11] = 1; data[o + 12] = 1; }
+    simMs = performance.now() - t0;
+    eng.setBatchTransforms(bi, data, N);
+    eng.render();
+  });
+  const st = eng.state, ids = eng._batches[bi];
+  const e0 = 32 + (ids[0] - 1) * 20;
+  const dbg = { id0: ids[0], idLast: ids[N - 1], ents: ids.length > 8 ? [Array.from(ids.slice(0, 6))] : null, pos0: [st[e0], st[e0 + 1], st[e0 + 2], st[e0 + 10]], flags0: [st[81952 + ids[0] - 1], st[327712 + ids[0] - 1]], denseN: st[17], active: st[11], visible: st[12], dirty: [st[18], st[19]], calls: r.render.calls };
+  return { ...r, simMs: +simMs.toFixed(3), uploadMiBPerFrame: +(N * 13 * 4 / 1048576).toFixed(3), dbg };
+}
+
 // texture upload throughput (512x512 RGBA canvas, 1 MiB) — 40 uploads
 function testTextureUpload() {
   const c = document.createElement('canvas'); c.width = c.height = 512; const cx = c.getContext('2d'); cx.fillStyle = '#4a7'; cx.fillRect(0, 0, 512, 512);
@@ -315,6 +333,8 @@ async function testSoak() {
       if (ONLY.includes('pick')) OUT.tests.pick_1000 = testPick(1000);
       if (ONLY.includes('draw4096')) OUT.tests.drawcalls_4096 = testDrawcalls(4096);
       if (ONLY.includes('cap')) OUT.tests.instanced_static_16384 = testInstancedStatic(16384);
+      if (ONLY.includes('batch4')) OUT.tests.batch_4096 = testBatchDynamic(4096);
+      if (ONLY.includes('batch16')) OUT.tests.batch_16384 = testBatchDynamic(16384);
       OUT.done = true; log('done'); return;
     }
     OUT.tests.memoryBase = memNow();

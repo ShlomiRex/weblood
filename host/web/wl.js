@@ -791,6 +791,31 @@ export class Weblood {
     if (slot + 1 > s[ABI.H_DIRTY_MAX]) s[ABI.H_DIRTY_MAX] = slot + 1;
     s[ABI.H_SCENE_GEN] += 1;
   }
+  // ── bulk instance API: spawn N entities of one mesh once, then rewrite all
+  //    transforms per frame with one state write + one static-texture dirty band.
+  //    data layout per entity (13 floats): x y z | qx qy qz qw | sx sy sz | r g b
+  spawnBatch(mesh, n) {
+    const ids = new Uint32Array(n);
+    let got = 0;
+    for (let i = 0; i < n; i++) { const id = this.e.wl_spawn(this.sp, ABI.STATE_FLOATS, mesh, 0, 0, 0, 1) >>> 0; if (id === 0) break; ids[i] = id; got++; }
+    if (!this._batches) { this._batches = []; this._batchN = []; }
+    this._batches.push(ids); this._batchN.push(got);
+    return this._batches.length - 1;
+  }
+  batchCount(bi) { return this._batchN ? this._batchN[bi] : 0; }
+  setBatchTransforms(bi, data, n) {
+    const ids = this._batches[bi], s = this.state, st = ABI.STATIC_BASE;
+    if (n > this._batchN[bi]) n = this._batchN[bi];
+    let mn = ABI.ENT_CAP, mx = 0;
+    for (let i = 0; i < n; i++) {
+      const id = ids[i], e = ABI.ENT_DATA + (id - 1) * ABI.ENT_STRIDE, sl = id - 1, b = st + sl * ABI.STATIC_STRIDE, o = i * 13;
+      const x = data[o], y = data[o + 1], z = data[o + 2], qx = data[o + 3], qy = data[o + 4], qz = data[o + 5], qw = data[o + 6], sx = data[o + 7], sy = data[o + 8], sz = data[o + 9];
+      s[e] = x; s[e + 1] = y; s[e + 2] = z; s[e + 3] = qx; s[e + 4] = qy; s[e + 5] = qz; s[e + 6] = qw; s[e + 7] = sx; s[e + 8] = sy; s[e + 9] = sz;
+      s[b] = qx; s[b + 1] = qy; s[b + 2] = qz; s[b + 3] = qw; s[b + 4] = sx; s[b + 5] = sy; s[b + 6] = sz; s[b + 7] = 0; s[b + 8] = data[o + 10]; s[b + 9] = data[o + 11]; s[b + 10] = data[o + 12]; s[b + 11] = 1;
+      if (sl < mn) mn = sl; if (sl + 1 > mx) mx = sl + 1;
+    }
+    s[ABI.H_DIRTY_MIN] = mn; s[ABI.H_DIRTY_MAX] = mx; s[ABI.H_SCENE_GEN] += 1;
+  }
   setPos(id, x, y, z) {
     // position lives in the drawlist instance record (uploaded every fresh frame)
     // -> no static-texture band upload needed

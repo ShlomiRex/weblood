@@ -479,3 +479,15 @@ YXZ Euler -> quaternion, setPos/setQuat per entity per frame, per-entity tint; *
 
 Verdict: at 4096 cubes weblood's render CPU (1.4 ms) is in the same band as three-instanced (1.2), littlejs-instanced (1.3) and playcanvas-instanced (1.5), 5.6x cheaper than three-mesh (7.8 ms).
 Capacity: weblood cannot exceed 4096 entities per scene (kernel ENT_CAP), so its max-N @60fps in this suite is 4096 by construction — three/playcanvas/littlejs instanced paths climb to 288k-576k (cubes) in quick mode.
+
+
+## Optimization pass 1 — bulk instance API + ENT_CAP 16384 (2027-01-01)
+- ENT_CAP 4096 -> 16384 (ABI 19), MAX_INST 16384. Commit 734840e.
+- New host bulk API: `spawnBatch(mesh, n)` + `setBatchTransforms(bi, data, n)` (data 13 floats/entity: pos3 quat4 scale3 tint3) — one direct state write + one static-texture dirty band per frame, no per-entity JS calls. Guards invalid ids above the pool limit.
+- Campaign probes (`?only=batch4|batch16`, 1280x720, headless ANGLE Metal M1):
+  | test | before (per-entity setPos/setQuat) | after (batch API) |
+  |---|---|---|
+  | dynamic 4096 rewrite | 0.9 ms med / p95 2.3-3.7, 0.047 MiB/f | **0.2 ms med / p95 0.4**, 0.203 MiB/f |
+  | dynamic 16384 rewrite | not possible (cap) | **0.7 ms med / p95 1.1**, sim 0.2 ms, 0.813 MiB/f, calls 2, 42822 tris (visible 3569) |
+  | three r160 InstancedMesh 10k dynamic | 0.3 ms med / p95 1.6-4.1, 0.61 MiB/f | reference |
+  Target < 0.3 ms @10k not hit yet (16384 costs 0.7 ms, of which ~0.2 ms is the JS sim rewrite loop and ~0.3 ms kernel render).
