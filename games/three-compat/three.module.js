@@ -456,7 +456,12 @@ export class Matrix4 extends Float32Array {
   }
 }
 export class BufferGeometry {
-  constructor() { this.attributes = {}; this.index = null; this.groups = []; this.userData = {}; this._wl = null; }
+  constructor() { this.attributes = {}; this.index = null; this.groups = []; this.userData = {}; this._wl = null; this.drawRange = { start: 0, count: Infinity }; }
+  setDrawRange(start, count) { this.drawRange = { start, count }; return this; }
+  setUsage() { return this; }
+  toNonIndexed() { return this; }
+  merge() { return this; }
+  normalizeNormals() { return this; }
   setAttribute(name, attr) { this.attributes[name] = attr; this._wl = null; this._version = (this._version || 0) + 1; return this; }
   getAttribute(name) { return this.attributes[name]; }
   setIndex(idx) { const wrap = (a) => ({ array: a, itemSize: 1, count: a.length, getX(i) { return this.array[i]; } }); this.index = Array.isArray(idx) || ArrayBuffer.isView(idx) ? wrap(idx) : idx; this._wl = null; return this; }
