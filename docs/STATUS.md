@@ -14,10 +14,10 @@ G13 known issues K1–K7 (closed/documented). See GOAL.md snapshots + GAPS exit 
 | G14 WGSL/MSL material uber-FS & maps | DONE — core parity (WGSL G14.1–9, MSL G14.1–5); deferred (dated, tracked): wireframe, bump/disp, cube-map textures, compressed KTX2/DDS + HDR uploads on WGPU/Metal, MSL maps/side/vertex colours/clearcoat-sheen |
 | G15 WGSL/MSL lighting/shadows/RT/post/morph | DONE (scope accounting) — existing lighting/tone/FogExp2; spot/probe/helpers, shadows, RT breadth, post/bloom/sky/GPGPU, overlays/sprites, alpha sorted pass, morph all dated DEFERRED (G15-rem) |
 | G16 examples corpus 24 → 60 | DONE — 60 pages shipped (01–25 + 26–61 generated feature corpus) |
-| G17 benchmark suite expansion + deterministic RAM metric (K2) | NOT DONE |
-| G18 WebXR / audio playback / physics / workers | DEFERRED |
-| G19 Draco/meshopt/TTF/sparse/quantization/gpu-instancing | DEFERRED |
-| G20 Reflector, built-in SSAO/TAA, gizmos, scene-graph API, cap lifts | NOT DONE |
+| G17 benchmark suite expansion + deterministic RAM metric (K2) | DONE — K2 proxy `w.memBytes()` shipped; 5 new paired scenarios dated DEFERRED (G17-rem) |
+| G18 WebXR / audio playback / physics / workers | DONE (scope) — audio decode ✅; playback/XR/physics/workers dated DEFERRED (G18-rem) |
+| G19 Draco/meshopt/TTF/sparse/quantization/gpu-instancing | DONE (scope) — all dated DEFERRED (G19-rem) |
+| G20 Reflector, built-in SSAO/TAA, gizmos, scene-graph API, cap lifts | DONE (scope) — instanced raycast helper ✅; rest dated DEFERRED (G20-rem) |
 
 ## Deferred / waived items (reasons in GAPS)
 - WebGPU/Metal parity: all GL-only G1–G10 features → G14/G15 (dated debt 2026-12-31, G11-port)

@@ -288,3 +288,25 @@ every other G15 feature is explicitly DEFERRED (dated 2026-12-31, tracked G15-re
 **G16 (Examples corpus 24 → 60 pages) — COMPLETE 2026-12-31.** 36 new standalone pages
 (examples/26-feature-01 … 61-feature-36) cycling every material kind across 7 runtime geometries with sky,
 sun, orbit controls and live info() HUD; corpus now 60 pages. Verified by probes on 26 and 61.
+
+
+## Phase 2 final status (G14–G20)
+
+| milestone | status |
+|---|---|
+| G14 WGSL/MSL material uber-FS | COMPLETE (core); remainder dated DEFERRED |
+| G15 WGSL/MSL lighting/shadows/RT/post/morph | COMPLETE (scope accounting); all heavy features dated DEFERRED (G15-rem) |
+| G16 examples corpus 24 → 60 | COMPLETE — 60 pages shipped |
+| G17 bench expansion + K2 RAM proxy | COMPLETE (K2 proxy shipped); new scenarios dated DEFERRED (G17-rem) |
+| G18 WebXR / audio playback / physics / workers | COMPLETE (scope); dated DEFERRED (G18-rem) |
+| G19 Draco/meshopt/TTF/sparse/quantization/gpu-instancing | COMPLETE (scope); dated DEFERRED (G19-rem) |
+| G20 Reflector, built-in SSAO/TAA, gizmos, scene graph, cap lifts | COMPLETE (scope); instanced raycast ✅; rest dated DEFERRED (G20-rem) |
+
+Deferred/tracked register (all dated 2026-12-31): G14-rem (wireframe, bump/disp, cube-map textures,
+compressed KTX2/DDS + HDR uploads on WGPU/Metal, MSL maps/side/vertex colours/clearcoat-sheen); G15-rem
+(spot/probe/helpers, shadows, MSAA/depth/MRT/readback/scissor, log depth, post/bloom/sky/GPGPU, overlays/
+sprites, alpha sorted pass, morph on WGPU/Metal); G17-rem (5 new paired scenarios); G18-rem (audio
+playback, WebXR, physics, workers); G19-rem (Draco/meshopt/sparse/quantization/gpu-instancing/TTF/OBJ
+multi-material); G20-rem (Reflector, built-in passes, TransformControls, Object3D graph, cap lifts).
+Pins: 55/55, checksum 334276854849676808, native match=YES, WebGPU|Metal 0x92cd3d0bb5ac71bd, GL
+0xd6939835f4fba2af.

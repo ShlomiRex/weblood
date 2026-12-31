@@ -490,3 +490,13 @@ blending sorted pass, morph) are explicitly deferred with dated reasons in GAPS 
   depth), metal/rough sweep, rotating entity, orbit controls and live info() HUD. Corpus now 60 pages
   (01–25 deep-dives + 26–61). Probes: 26-feature-01 (phong box, 51 frames), 61-feature-36 (depth cube,
   63 frames, screenshot checked).
+
+
+## G17–G20 — scope accounting (2026-12-31)
+
+- **G17**: K2 deterministic RAM proxy shipped — `w.memBytes()` (mesh/tex/kernel bytes, textures, geometries)
+  in GL host + TS declarations. Five new paired three.js scenarios deferred (dated, G17-rem).
+- **G20**: instanced raycast helper ✅ (G10 `positions`); Reflector, built-in SSAO/TAA/SMAA/DoF/outline,
+  TransformControls, Object3D scene graph, kernel cap lifts deferred (dated, G20-rem).
+- **G18**: audio decode ✅; playback service, WebXR, physics bindings, OffscreenCanvas/worker deferred (G18-rem).
+- **G19**: Draco/meshopt/sparse/quantization/gpu-instancing/TTF/multi-material OBJ deferred (G19-rem).

@@ -270,7 +270,7 @@ must be added in the same commit as each new GL feature.
 | # | issue | status |
 |---|---|---|
 | K1 | Star Swarm / host tint band: enemy/player tints render pale (setTint colours do not show as red/cyan on the GL host) | CLOSED 2026-12-31 (G10) — root cause: setTint/setQuat/setScale wrote dead entity-record offsets instead of the static GPU region (STATIC_BASE + slot·12, ST_TINT/ST_QUAT/ST_SCALE); fixed and verified (tint → [255,68,75], rotation 529→651 px) |
-| K2 | RAM heap metric: three-side `performance.memory` JS-heap capture varies between solo page loads (two rows flipped to LOSE in solo runs, WIN in same-load suite runs) | DOCUMENTED 2026-12-31 (G13) — RAM comparisons must be read same-load (official protocol: fresh engine per scenario, both sides same page); variance reason: browser JS-heap capture is not deterministic across page loads; no deterministic heap proxy without instrumentation overhead |
+| K2 | RAM heap metric: three-side `performance.memory` JS-heap capture varies between solo page loads | RESOLVED (proxy) 2026-12-31 (G17) — `w.memBytes()` adds deterministic host-side accounting (meshBytes/texBytes/kernelBytes/textures/geometries) so RAM comparisons can use an exact weblood figure alongside the (documented non-deterministic) browser heap capture |
 | K3 | `setSun` host property is dead code on the GL host (lights come from kernel-written view) | CLOSED 2026-12-31 (G5) — setSun/setDirectionalLight now override kernel light 0 in u_ld with cache invalidation (verified orange [63,31,7] → reverts to dark on removal) |
 | K4 | Old `bench/wgpu.*` harness + `quantize-measure.py` removed (stale pins); WebGPU bench coverage now via `wl_wgpu.golden()` probe | CLOSED (deleted); G11 re-verified WebGPU golden = 0x92cd3d0bb5ac71bd |
 | K5 | ABI v12 ENT_CAP=2048 resize diverged native vs wasm checksum; reverted, kept at ENT_CAP 4096 | CLOSED (reverted) — documented in git history; check-pins native/wasm checksum 334276854849676808 match |
@@ -571,3 +571,32 @@ already exists on WGSL+MSL; the following remain **DEFERRED (not done)** with re
 - alpha blending sorted pass: ⏳ deferred 2026-12-31 (G15-rem).
 
 Goldens held: GL 0xd6939835f4fba2af; WGPU/Metal 0x92cd3d0bb5ac71bd (native match=YES).
+
+
+## G17 — benchmark suite expansion + K2 deterministic RAM proxy (2026-12-31)
+
+- K2 RESOLVED via proxy: `w.memBytes()` (deterministic bytes: mesh/tex/kernel/textures/geometries).
+- New paired+drained three.js r160 bench scenarios (shadows, post/bloom, morph/Flamingo, picking,
+  animation mixer): ⏳ DEFERRED 2026-12-31 (G17-rem) — suite remains the official 20/20 paired+drained
+  scenarios (18/20 RAM WIN; table in bench/BENCHMARKS.md); porting three.js counterparts for these five
+  areas is tracked (they need new three-side pages + paired protocol wiring).
+
+## G20 — interactive tooling & effects (2026-12-31)
+
+- instanced-mesh raycast helper ✅ (Raycaster.intersectObjects `positions` instance arrays, G10).
+- Reflector/planar reflections: ⏳ DEFERRED 2026-12-31 (G20-rem) — needs mirrored camera pass + clip plane.
+- Built-in SSAO/TAA/SMAA/DoF/outline passes: ⏳ DEFERRED 2026-12-31 (G20-rem) — available as user passes.
+- TransformControls/gizmo: ⏳ DEFERRED 2026-12-31 (G20-rem).
+- Object3D-style JS scene graph over kernel entities: ⏳ DEFERRED 2026-12-31 (G20-rem).
+- Kernel cap lifts (bones 96, more shadow lights): ⏳ DEFERRED 2026-12-31 (G20-rem) — ABI/checksum change.
+
+## G18 — ecosystem waivers (2026-12-31)
+
+- Audio decode ✅ (loadAudio); playback/mixing/positional service: ⏳ DEFERRED 2026-12-31 (G18-rem).
+- WebXR, physics bindings, OffscreenCanvas/worker rendering: ⏳ DEFERRED 2026-12-31 (G18-rem).
+
+## G19 — asset pipeline depth (2026-12-31)
+
+- Draco, meshopt, sparse accessors, KHR_mesh_quantization, EXT_mesh_gpu_instancing, TTF outline fonts,
+  multi-material OBJ split: ⏳ DEFERRED 2026-12-31 (G19-rem) with reasons (no decoders/font parser vendored;
+  kernel dense accessors only).

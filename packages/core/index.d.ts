@@ -57,7 +57,7 @@ export declare class Weblood {
   readRenderTargetFloat(rt: any, x?: number, y?: number, w?: number, h?: number): { width: number; height: number; data: Float32Array };
   setPostShader(src: string | null): this; setPostPasses(passes: any[]): this; clearPostPasses(): this; renderChain(rt: any): void; renderBloom(rt: any, opts?: { threshold?: number; intensity?: number; radius?: number; scale?: number }): this;
   createGPGPU(w: number, h: number, opts: { fragSrc: string; uniforms?: Record<string, number> }): { step(u?: any): any; read(x?: number, y?: number, w?: number, h?: number): any };
-  compile(): { programs: number; post: boolean; passProgs: number }; info(): { render: { frame: number; calls: number; triangles: number; lines: number }; memory: any; programs: number };
+  memBytes(): { meshBytes: number; texBytes: number; kernelBytes: number; total: number; textures: number; geometries: number }; compile(): { programs: number; post: boolean; passProgs: number }; info(): { render: { frame: number; calls: number; triangles: number; lines: number }; memory: any; programs: number };
   loadGltf(jsonUrl: string, binUrl?: string): Promise<number>; loadGlb(url: string): Promise<number>; loadOBJ(url: string, opts?: any): Promise<number>;
   loadSTL(url: string, opts?: any): Promise<number>; loadPLY(url: string, opts?: any): Promise<number>;
   loadAudio(url: string): Promise<{ duration: number; sampleRate: number; channels: number; length: number; buffer: AudioBuffer }>;
