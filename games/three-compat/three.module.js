@@ -325,6 +325,13 @@ export class HemisphereLight extends Light {
 }
 export class AmbientLight extends Light { constructor(color, intensity) { super(color, intensity); this.type = 'AmbientLight'; this.isAmbientLight = true; } }
 export class PointLight extends Light { constructor(color, intensity, distance = 0, decay = 2) { super(color, intensity); this.type = 'PointLight'; this.isPointLight = true; this.distance = distance; this.decay = decay; } }
+export class SpotLight extends Light {
+  constructor(color = 0xffffff, intensity = 1, distance = 0, angle = Math.PI / 3, penumbra = 0, decay = 2) {
+    super(color, intensity); this.type = 'SpotLight'; this.isSpotLight = true;
+    this.distance = distance; this.angle = angle; this.penumbra = penumbra; this.decay = decay;
+    this.target = new Object3D();
+  }
+}
 export class Fog {
   constructor(color = 0xffffff, near = 1, far = 1000) { this.isFog = true; this.color = new Color(color); this.near = near; this.far = far; }
 }
@@ -563,7 +570,7 @@ export class WebGLRenderer {
       if (o.isDirectionalLight && !sun) sun = o;
       else if (o.isHemisphereLight && !hemi) hemi = o;
       else if (o.isAmbientLight && !amb) amb = o;
-      else if (o.isPointLight) pts.push(o);
+      else if (o.isPointLight || o.isSpotLight) pts.push(o);
     });
     if (sun) {
       sun._syncWorld();
