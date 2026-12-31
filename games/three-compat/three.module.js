@@ -183,6 +183,8 @@ export class Object3D {
     if (recursive) for (const c of this.children) o.add(c.clone(true));
     return o;
   }
+  clear() { while (this.children.length) this.remove(this.children[this.children.length - 1]); return this; }
+  removeFromParent() { if (this.parent) this.parent.remove(this); return this; }
   updateMatrixWorld() { this._syncWorld(); return this; }
   updateMatrix() { return this; }
   getWorldPosition(t = new Vector3()) { this._syncWorld(); return t.copy(this._wp); }
