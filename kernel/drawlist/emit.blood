@@ -41,7 +41,7 @@ pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32], geo: [f32]) -> u3
     wl.cull.extract(vp, mut planes)
 
     // pass 1: cull once over the dense list, count per mesh
-    let counts: [u64; 16] = [0u64; 16]
+    let counts: [u64; 4096] = [0u64; 4096]   // 4096 = wl.scene.MAX_MESH (keep in sync)
     let n: u64 = 0
     let live: u64 = wl.scene.count(state)
     let i: u64 = 0
@@ -57,7 +57,7 @@ pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32], geo: [f32]) -> u3
         i += 1
     }
     // prefix sums -> first instance index per mesh bucket
-    let first: [u64; 16] = [0u64; 16]
+    let first: [u64; 4096] = [0u64; 4096]
     let total: u64 = 0
     let m: u64 = 0
     while m < wl.scene.MAX_MESH {
@@ -66,7 +66,7 @@ pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32], geo: [f32]) -> u3
         m += 1
     }
     // pass 2: scatter the visible list into mesh buckets (4 floats each)
-    let cursor: [u64; 16] = [0u64; 16]
+    let cursor: [u64; 4096] = [0u64; 4096]
     let k: u64 = 0
     while k < n {
         let packed = state[wl.scene.VIS_BASE + k].to_u64()

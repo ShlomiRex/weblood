@@ -19,7 +19,7 @@
 #define INPUT_FLOATS 16
 #define VIEW_FLOATS 96
 #define DRAWLIST_FLOATS 16912
-#define GEO_FLOATS 2097152
+#define GEO_FLOATS 8388608
 #define H_DIST 0
 #define H_SPEED 1
 #define H_TARGET_LANE 3
@@ -60,7 +60,7 @@
 #define G_MAT_COUNT 1
 #define G_MESH_TBL 8
 #define MESH_HDR 8
-#define G_MAT_TBL 136
+#define G_MAT_TBL 32776
 #define MAT_HDR 8
 #define MESH_VOFF 0
 #define MESH_VCOUNT 1

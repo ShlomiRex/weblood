@@ -1,4 +1,4 @@
-# weblood ABI v9
+# weblood ABI v16
 
 The complete host ↔ kernel contract. Three sources must stay in sync:
 `kernel/scene/caps.blood` (source of truth), `host/web/wl.js` (`ABI` object), this file.
@@ -16,7 +16,7 @@ no objects, no callbacks. The kernel has zero host imports.
 
 | export | JS call | returns |
 |---|---|---|
-| `wl_version` | `wl_version()` | ABI version (9) |
+| `wl_version` | `wl_version()` | ABI version (16) |
 | `wl_reset` | `wl_reset(statePtr, stateLen, seed)` | — |
 | `wl_step` | `wl_step(statePtr, stateLen, inputPtr, inputLen, dt, geoPtr, geoLen)` | substeps run (also advances the animator) |
 | `wl_render` | `wl_render(statePtr, stateLen, viewPtr, viewLen, dlPtr, dlLen, geoPtr, geoLen)` | instance count (geo slice supplies per-mesh cull radius) |
@@ -145,3 +145,16 @@ verts/18i, shiny), 2 quad (4v/6i, matte).
 - (removed: old synthetic `bench/scenarios.html`) — 13 scenarios (tunnel sim/emit/frame at
   multiple N, static props, glTF scenes), gate all twin scenarios ≥1.25×; archive in
   `bench/BENCHMARKS.md`.
+
+
+## v16 — game-challenge cap lift (2026-12-31)
+
+Raised flat-table caps so a real three.js game (hundreds/thousands of per-object materials) fits:
+- `MAX_MESH` 16 -> 4096, `MAX_MAT` 8 -> 4096: geo header layout becomes
+  `G_MAT_TBL = 8 + MAX_MESH*8 = 32776`, `G_DATA = G_MAT_TBL + MAX_MAT*8 = 65544`.
+- `GEO_FLOATS` 2097152 -> 8388608 (32 MB max arena; gl host default cap now
+  `max(DEFAULT_GEO_FLOATS, G_DATA + 131072)` = 196616 floats so the bigger header + kernel anim
+  block + builtins fit on load).
+- Kernel drawlist bucket arrays sized 4096 (= `wl.scene.MAX_MESH`, kept in sync by a literal),
+  `native/main.m` constants updated, `./scripts/check-pins.sh` 55/55 tests, checksum pin unchanged,
+  native golden = web pin `match=YES`, GL golden `0xd6939835f4fba2af` unchanged.

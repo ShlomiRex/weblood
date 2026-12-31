@@ -102,3 +102,14 @@ Title screen renders (CSS overlay); scene renders behind it. Gaps recorded autom
 
 Shim-only fixes already applied: BufferAttribute.setX/Y/Z, computeVertexNormals → host recompute,
 vertex-colour average fallback, uniform declaration stripping in ShaderMaterial adapter.
+
+
+### Engine milestone G-GAME-1 (2026-12-31): cap lift
+
+Lifted flat table caps for the game (ABI v16): MAX_MESH 16->4096, MAX_MAT 8->4096,
+GEO_FLOATS 2M->8M, geo header G_DATA=65544, host default geoCap=196616. Pins green:
+55/55 tests, checksum 334276854849676808 unchanged, native golden = web pin 0x92cd3d0bb5ac71bd
+match=YES, GL golden 0xd6939835f4fba2af unchanged. Result: `material table full` and
+`geo arena full` gaps disappear; the game now builds its full scene, but renders thousands of
+flat per-object meshes -> main-thread saturation (next engine gap: batching/instancing +
+shim scene-graph sync cost).

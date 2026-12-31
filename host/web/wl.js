@@ -15,7 +15,7 @@ import { OrbitControls, TrackballControls, PointerLockControls } from './wl_cont
 export const ABI = {
   VERSION: 15,
   STATE_FLOATS: 149280, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 16912,
-  GEO_FLOATS: 2097152, MAX_GEO_FLOATS: 2097152, DEFAULT_GEO_FLOATS: 16384,
+  GEO_FLOATS: 8388608, MAX_GEO_FLOATS: 8388608, DEFAULT_GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
   H_ALIVE: 5, H_FRAME: 6, H_ACC: 7, H_CAP: 8, H_SEED: 9, H_PREV_KEYS: 10,
@@ -38,7 +38,7 @@ export const ABI = {
   KEY_LEFT: 1, KEY_RIGHT: 2, KEY_RESTART: 4, KEY_ESC: 8, KEY_UP: 16, KEY_DOWN: 32,
   // geo registry
   G_MESH_COUNT: 0, G_MAT_COUNT: 1, G_MESH_TBL: 8, MESH_HDR: 8,
-  G_MAT_TBL: 136, MAT_HDR: 8, G_DATA: 200,
+  MAX_MESH: 4096, G_MAT_TBL: 32776, MAT_HDR: 8, G_DATA: 65544,
   MESH_VOFF: 0, MESH_VCOUNT: 1, MESH_IOFF: 2, MESH_ICOUNT: 3, MESH_MAT: 4, MESH_RADIUS: 5, MESH_SKIN: 6, MESH_SKIN_OFF: 7,
   VERT_STRIDE: 8, SKIN_STRIDE: 8,
   MAT_R: 0, MAT_G: 1, MAT_B: 2, MAT_SPEC_POW: 3, MAT_SPEC_INT: 4, MAT_TEX: 5,
@@ -57,7 +57,7 @@ export class Weblood {
     w.ip = w.e.blood_alloc(ABI.INPUT_FLOATS * 4, 16) >>> 0;
     w.vp = w.e.blood_alloc(ABI.VIEW_FLOATS * 4, 16) >>> 0;
     w.dp = w.e.blood_alloc(ABI.DRAWLIST_FLOATS * 4, 16) >>> 0;
-    w.geoCap = Math.min(opts.geoFloats || ABI.DEFAULT_GEO_FLOATS, ABI.MAX_GEO_FLOATS);
+    w.geoCap = Math.min(Math.max(opts.geoFloats || ABI.DEFAULT_GEO_FLOATS, ABI.G_DATA + 131072), ABI.MAX_GEO_FLOATS);
     w.gp = w.e.blood_alloc(w.geoCap * 4, 16) >>> 0;
     if (!w.sp || !w.ip || !w.vp || !w.dp || !w.gp) throw new Error('blood_alloc failed');
     w.refreshViews();
@@ -376,7 +376,7 @@ export class Weblood {
   addGeometry(g, opts = {}) {
     const geo = this.geo;
     geo[2] = geo[2] | 0;
-    const MAX_MESH = 16, MAX_MAT = (ABI.G_DATA - ABI.G_MAT_TBL) / ABI.MAT_HDR;
+    const MAX_MESH = ABI.MAX_MESH, MAX_MAT = (ABI.G_DATA - ABI.G_MAT_TBL) / ABI.MAT_HDR;
     const meshIx = geo[ABI.G_MESH_COUNT] | 0;
     if (meshIx >= MAX_MESH) throw new Error('addGeometry: mesh table full (MAX_MESH ' + MAX_MESH + ')');
     let pos = g.positions instanceof Float32Array ? g.positions : new Float32Array(g.positions);
