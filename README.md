@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: ABI v9.2 — 8 official three.js r160 examples ported 1:1, CPU gate PASS (2.1×–10×), RAM gate FAIL (honest: weblood larger) — see bench/EXAMPLES.md** — verdict on GUI/Stats removal, deviations and per-scene pros/cons is documented there. Emit fixed to 16 mesh buckets; host dispose(); one-shot geo sizing. Checksum `1203806613869929992`, 55 tests, goldens unchanged. Next: memory work (drop kernel geometry copy after upload, 32-byte unskinned vertices, reclaimable geo growth).
+**Status: ABI v9.3 — three.js example ports as showcase pages (examples/06-geometries, 07-terrain, 08-instanced-suzanne, 09-extrude-shapes; assets baked from three r160 via bench/port-threejs.html) + host env controls (setClear/setFog/setAmbient/fog-colour shader) + RAM quick wins (bitmaps released, default geo 256 KiB, one-shot growth). GL golden re-pinned `0xd6939835f4fba2af` (webgpu/metal unchanged).
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

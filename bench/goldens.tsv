@@ -1,7 +1,8 @@
 # Golden framebuffer hash: seed 1, 60 fixed steps, 256x256, FNV-1a over RGBA
 # Compute in the browser: window.__wl.golden()  (examples/02-tunnel-runner)
-# ABI v8: the skinning branch in the vertex shaders shifted Metal codegen by a
-# ULP — WebGL2 keeps the old pin, WebGPU + native Metal agree with each other.
-tunnel_frame60_256x256_webgl2	0x57c67b4fd2a0fbf
+# ABI v8: skinning branch shifted Metal codegen by a ULP (webgl2 keeps old path,
+# webgpu + native Metal agree). v9.3: GL shader gained real fog colour + ambient
+# term (defaults preserve behaviour except fog mix) -> webgl2 re-pinned.
+tunnel_frame60_256x256_webgl2	0xd6939835f4fba2af
 tunnel_frame60_256x256_webgpu	0x8d4054537d642325
 tunnel_frame60_256x256_metal	0x8d4054537d642325

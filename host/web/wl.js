@@ -10,7 +10,7 @@
 export const ABI = {
   VERSION: 9,
   STATE_FLOATS: 295712, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600,
-  GEO_FLOATS: 2097152, MAX_GEO_FLOATS: 2097152, DEFAULT_GEO_FLOATS: 262144,
+  GEO_FLOATS: 2097152, MAX_GEO_FLOATS: 2097152, DEFAULT_GEO_FLOATS: 65536,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
   H_ALIVE: 5, H_FRAME: 6, H_ACC: 7, H_CAP: 8, H_SEED: 9, H_PREV_KEYS: 10,
@@ -189,7 +189,7 @@ export class Weblood {
         const r = await fetch(new URL(im.uri, base).href);
         return await createImageBitmap(await r.blob());
       }));
-      this.gltfBitmaps = bitmaps;
+      this.gltfBitmaps = bitmaps;   // released after the texture upload below
       this.initGL(this.canvas);     // rebuild VAOs + textures
       const gl = this.gl;
       for (let i = 0; i < bitmaps.length; i++) {
@@ -208,6 +208,7 @@ export class Weblood {
         this.textures[i + 1] = t;
         this.glMem.tex += Math.round(bitmaps[i].width * bitmaps[i].height * 4 * 1.33);
       }
+      this.gltfBitmaps = null;        // decoded images are freed once uploaded
     }
     return total;
   }
@@ -272,6 +273,12 @@ export class Weblood {
     this._lastMat = -1;
     this._invalidateDlist();
   }
+
+  /** Background / fog: clear colour rgb (linear 0..1), fog distance + colour. */
+  setClear(r, g, b) { this.clearCol = [r, g, b]; return this; }
+  setAmbient(r, g, b) { this.ambient = [r, g, b]; return this; }
+  setSun(dirX, dirY, dirZ, r, g, b) { this.sun = { dir: [dirX, dirY, dirZ], col: [r, g, b] }; return this; }
+  setFog(far, r, g, b) { this.fogFar = far; if (r !== undefined) this.fogCol = [r, g, b]; return this; }
 
   /** Level-triggered key state; the kernel does edge detection itself. */
   setKey(bit, down) { if (down) this.keys |= bit; else this.keys &= ~bit; }
@@ -422,7 +429,7 @@ export class Weblood {
     if (this.contextLost) return 0;
     const gl = this.gl, st = this.state, dl = this.dl;
     const n = this.e.wl_render(this.sp, ABI.STATE_FLOATS, this.vp, ABI.VIEW_FLOATS, this.dp, ABI.DRAWLIST_FLOATS, this.gp, this.geoCap);
-    gl.clearColor(0.043, 0.047, 0.063, 1.0);
+    gl.clearColor(this.clearCol[0], this.clearCol[1], this.clearCol[2], 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (n <= 0) return 0;
     const skinned = this.geo[ABI.G_SKIN_JOINTS] > 0.5;
@@ -433,6 +440,9 @@ export class Weblood {
       gl.uniformMatrix4fv(this.uVp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
       gl.uniform4fv(this.uLd, this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS));
       if (skinned) gl.uniformMatrix4fv(this.uBones, false, st.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
+      gl.uniform1f(this.uFog, this.fogFar);
+      gl.uniform3fv(this.uFogCol, this.fogCol);
+      gl.uniform3fv(this.uAmbient, this.ambient);
       // static texture: upload only the band that changed since the last frame
       const dmin = st[ABI.H_DIRTY_MIN] | 0, dmax = st[ABI.H_DIRTY_MAX] | 0;
       if (dmax > dmin) {
@@ -566,9 +576,13 @@ export class Weblood {
       uniform sampler2D u_static;   // 3 RGBA32F texels per slot: quat | scale+pad | tint+pad
       uniform mat4 u_vp;
       uniform vec4 u_ld[11];   // 0 sun dir | 1 sun color | 2.x light count | 3+2i point pos/radius | 4+2i color/intensity
+      uniform float u_fog;     // fog distance (world z where fog reaches full colour)
+      uniform vec3 u_ambient;  // flat ambient term (default black)
+      uniform vec3 u_fogCol;   // fog/background colour
       uniform vec4 u_matA;     // albedo rgb, spec power
       uniform vec4 u_matB;     // spec intensity, -, -, -
       out vec3 v_col;
+      out float v_fog;
       out vec2 v_uv;
       vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
       void main() {
@@ -595,7 +609,7 @@ export class Weblood {
         vec3 wp = qrot(q, lp * sc) + a_ipos;
         vec3 wn = normalize(qrot(q, ln));
         gl_Position = u_vp * vec4(wp, 1.0);
-        vec3 lit = u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
+        vec3 lit = u_ambient + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
         int cnt = int(u_ld[2].x);
         for (int i = 0; i < 4; i++) {
           if (i >= cnt) break;
@@ -611,16 +625,18 @@ export class Weblood {
         vec3 H = normalize(L + vec3(0.0, 0.0, -1.0));
         float spec = pow(max(dot(wn, H), 0.0), u_matA.w) * u_matB.x;
         vec3 col = tn * u_matA.rgb * lit + u_ld[1].rgb * vec3(spec);
-        float fog = clamp(1.0 - wp.z / 46.0, 0.12, 1.0);
-        v_col = col * fog;
+        v_fog = clamp(1.0 - wp.z / u_fog, 0.0, 1.0);
+        v_col = col;
       }`;
     const fs = `#version 300 es
       precision mediump float;
       in vec3 v_col;
+      in float v_fog;
+      uniform vec3 u_fogCol;
       in vec2 v_uv;
       uniform sampler2D u_tex;      // material baseColor texture (unit 1); 1x1 white default
       out vec4 o;
-      void main() { o = vec4(v_col * texture(u_tex, v_uv).rgb, 1.0); }`;
+      void main() { o = vec4(mix(u_fogCol, v_col * texture(u_tex, v_uv).rgb, v_fog), 1.0); }`;
     const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const prog = gl.createProgram();
@@ -639,6 +655,11 @@ export class Weblood {
     this.uTex = gl.getUniformLocation(prog, 'u_tex');
     gl.uniform1i(this.uTex, 1);
     this.uBones = gl.getUniformLocation(prog, 'u_bones');
+    this.uFog = gl.getUniformLocation(prog, 'u_fog');
+    this.uAmbient = gl.getUniformLocation(prog, 'u_ambient');
+    this.ambient = [0, 0, 0];
+    this.uFogCol = gl.getUniformLocation(prog, 'u_fogCol');
+    if (!this.fogFar) { this.fogFar = 46.0; this.fogCol = [0.043, 0.047, 0.063]; this.clearCol = [0.043, 0.047, 0.063]; }
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
 
