@@ -489,7 +489,8 @@ export class WebGLRenderer {
     }
     if (hemi) { const k = hemi.color.r + ',' + hemi.color.g + ',' + hemi.color.b + ',' + hemi.groundColor.r + ',' + hemi.intensity; if (k !== this._hemiKey) { this._hemiKey = k;
       const i = hemi.intensity * INV_PI;
-      w.setEnv([hemi.color.r * i, hemi.color.g * i, hemi.color.b * i], [hemi.groundColor.r * i, hemi.groundColor.g * i, hemi.groundColor.b * i]); } }
+      w.setEnv([hemi.color.r * i, hemi.color.g * i, hemi.color.b * i], [hemi.groundColor.r * i, hemi.groundColor.g * i, hemi.groundColor.b * i]);
+      w.setAmbient(0, 0, 0); } }
     else if (amb) { const ai = amb.intensity * INV_PI; w.setAmbient(amb.color.r * ai, amb.color.g * ai, amb.color.b * ai); }
     if (pts.length) {
       const pl = pts.slice(0, 4).map((p) => { p._syncWorld(); return { pos: [p._wp.x, p._wp.y, p._wp.z], color: [p.color.r, p.color.g, p.color.b], intensity: p.intensity * INV_PI, range: p.distance || 15 }; });

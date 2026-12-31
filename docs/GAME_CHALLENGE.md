@@ -396,3 +396,15 @@ Verified: addGeometry({color:[0.2,0.6,0.2],kind:'standard'}) -> _mat() = r 0.2 g
 Pins 55/55, native match=YES.
 Open: isolated standard box probe (ACES, sun 0.43) still reads background at centre pixel (calls 2, 18 tris)
 and the game screenshot is still white -> one more draw-path bug remains (entity/camera or standard draw).
+
+
+### Isolated probe round 2 (2026-12-31)
+- Two boxes side by side (standard green left, basic red right), no shim, ACES, sun 0.43, ambient cleared:
+  both sample pixels read IDENTICAL pale pink (225,150,150), background between = (26,26,26).
+  -> both execute the draw but the instance base colour is not reaching the FS (same colour for two
+  different materials), not a lighting-unit issue.
+- Shim: hemisphere path also calls setAmbient(0,0,0) (host default ambient ~0.5 white was never cleared;
+  verified engine.ambient [0,0,0] in game), game still pale -> default ambient was not the remaining cause.
+- FS: `base = v_tint * u_matA.rgb * texS.rgb` (line 3323); phong line 3203 `v_tint * u_matA.rgb * lit`.
+  Next: read uniform u_matA/u_static tint in the isolated probe right after render to see which factor is
+  white, and check v_tint (per-entity slot tint texture upload in _pushMeshVao/updateStaticTex path).
