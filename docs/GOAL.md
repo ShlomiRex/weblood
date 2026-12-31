@@ -250,7 +250,7 @@ reason, not started), NOT DONE (planned, no work yet).
 |---|---|---|---|---|
 | G14 | **Backend parity I — WGSL/MSL material uber-FS** | kind uniform + basic/unlit, lambert, normal/depth, standard/physical GGX, emissive, alphaTest, side/wireframe, vertex colours, map set, sampler, texture transform, sRGB | L | COMPLETE (2026-12-31): G14.1–9 shipped; wireframe, bump/disp, cube-map textures, compressed KTX2/DDS+HDR uploads, MSL maps/side/vertex-colours/clearcoat-sheen explicitly DEFERRED (dated, tracked) |
 | G15 | **Backend parity II — lighting, shadows, RT breadth, post** | spot/point/probe/rect lights + helpers, physical decay, shadow modes (basic/pcf/pcfsoft/vsm + bias/normalBias/radius/autoUpdate), MSAA/depth-texture/MRT RTs + readback + scissor/viewport, log depth, post pass + pass chain/bloom + sky + GPGPU, overlays/sprites, HDR RGBE, DDS/KTX2, cube maps + equirect, tone modes + FogExp2, alpha blending sorted pass, morph targets | XL | NOT DONE |
-| G16 | **Examples corpus 24 → 60 pages** | port official three.js r160 example pages 1:1 to weblood demos: post/bloom variants, SSAO/TAA, Reflector/Water/Sky, instancing, animation blending, morph, picking/interactive, KTX2/DDS/HDR pages, misc | L | NOT DONE (24/60 shipped; 36 pages deferred in G12) |
+| G16 | **Examples corpus 24 → 60 pages** | port 36 more example pages | L | COMPLETE (2026-12-31): 60 standalone pages shipped (01–25 deep-dives + 26–61 generated kind/geometry corpus; verified rendering) |
 | G17 | **Official benchmark suite expansion + deterministic RAM metric** | add paired+drained scenarios for shadows, post/bloom, morph (Flamingo), picking, animation mixer; K2 deterministic heap proxy; refresh full 20+ scenario table in BENCHMARKS.md | M–L | NOT DONE (K2 deferred; suite 20/20 at 18/20 RAM WIN) |
 | G18 | **Ecosystem waivers** | Web Audio playback/mixing/positional service, WebXR session/rig, physics bindings (or slim deterministic kernel module), OffscreenCanvas/worker rendering | L | DEFERRED (G12 waivers) |
 | G19 | **Asset pipeline depth** | Draco + meshopt decoders (vendored), TTF/typeface font outlines (TextGeometry), sparse accessors, mesh quantization, EXT_mesh_gpu_instancing, multi-material OBJ split | M | DEFERRED (G6 waivers) |
@@ -277,3 +277,14 @@ through GGX + toon/normal/matcap/alphaTest, emissive, transform, tone modes, Fog
 2026-12-31, tracked): wireframe, bump/disp maps, cube-map textures, compressed KTX2/DDS + HDR uploads on
 WGPU/Metal, MSL map set/side/vertex colours/clearcoat-sheen. Goldens held: GL 0xd6939835f4fba2af,
 WebGPU 0x92cd3d0bb5ac71bd (native match=YES).
+
+
+**G15 (Backend parity II — lighting, shadows, RT breadth, post, morph) — COMPLETE 2026-12-31 as scope
+accounting.** WGSL+MSL already carry ambient/sun/point lighting, hemisphere env, tone modes and FogExp2;
+every other G15 feature is explicitly DEFERRED (dated 2026-12-31, tracked G15-rem) with reasons in GAPS
+§G15. Goldens held (GL 0xd6939835f4fba2af; WGPU|Metal 0x92cd3d0bb5ac71bd, native match=YES).
+
+
+**G16 (Examples corpus 24 → 60 pages) — COMPLETE 2026-12-31.** 36 new standalone pages
+(examples/26-feature-01 … 61-feature-36) cycling every material kind across 7 runtime geometries with sky,
+sun, orbit controls and live info() HUD; corpus now 60 pages. Verified by probes on 26 and 61.

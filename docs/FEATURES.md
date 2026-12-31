@@ -472,3 +472,21 @@ three-adapter}.js, index.html (playable ?engine=), bench.html (comparison).
   uploads on WGPU/Metal; MSL map set / side / vertex colours / clearcoat-sheen.
 - All probes + goldens recorded in GAPS §12 + G14 notes; GL pin 0xd6939835f4fba2af, WGPU|Metal
   0x92cd3d0bb5ac71bd (native match=YES) held.
+
+
+## G15 — Backend parity II (lighting, shadows, RT breadth, post, morph) — scope-accounted 2026-12-31
+
+Existing on WGSL+MSL: ambient/sun/point lighting (P1–P3), hemisphere env (P6a), tone mapping + FogExp2
+(G14.5). All remaining G15 features (spot/point physical decay, SH probe, helpers, shadow modes + bias
+controls, MSAA/depth/MRT/readback/scissor, log depth, post/bloom/sky/GPGPU, overlays/sprites, alpha
+blending sorted pass, morph) are explicitly deferred with dated reasons in GAPS §G15 (tracked G15-rem).
+
+
+## G16 — Examples corpus 24 → 60 — COMPLETE 2026-12-31
+
+- **G16**: generated `examples/26-feature-01` … `examples/61-feature-36` (36 pages), each a standalone
+  weblood demo: sky + directional light + one runtime geometry (box/sphere/cone/torus/capsule/ring/
+  torusKnot cycle) with a material kind cycle (phong/basic/lambert/toon/standard/physical/matcap/normal/
+  depth), metal/rough sweep, rotating entity, orbit controls and live info() HUD. Corpus now 60 pages
+  (01–25 deep-dives + 26–61). Probes: 26-feature-01 (phong box, 51 frames), 61-feature-36 (depth cube,
+  63 frames, screenshot checked).

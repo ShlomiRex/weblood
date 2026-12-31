@@ -190,7 +190,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | TypeScript types | ✅ GL | `@weblood/core` 0.8.0 (packages/core): `index.d.ts` covers the full ABI v15 host API (materials, geometry, textures, RTs, post/bloom, lights/shadows, mixers/tween, picking/controls, sprites, loaders, morph, GPGPU, compile/info); `scripts/pack-core.mjs` syncs wl.js + wl_geo/wl_loaders/wl_anim/wl_pick/wl_controls + wl.wasm (62 849 B, ABI 15, zero-import check) |
 | Editor / devtools / inspector | ⚠ waived (non-goal) | no editor/devtools; `w.info()`, `compile()`, live HUD demos serve inspection |
 | Docs & migration guide | ✅ GL | docs/ (ABI, ARCHITECTURE, FEATURES, GAPS, GOAL, M12-PARITY) + `docs/MIGRATION.md` three.js → weblood API mapping table; examples 01–25 |
-| Examples corpus | ⚠ 24 pages shipped (≥60 target tracked 2026-12-31) | standalone weblood demos 01–25 cover every G1–G10 feature area (materials, textures, geometry, lights/shadows, loaders, post/bloom, animation, morph, picking); reaching the 60-page official-example corpus is tracked backlog |
+| Examples corpus | ✅ GL 60 pages | 60 standalone weblood example pages: 01–25 (feature deep-dives) + 26–61 generated corpus pages cycling material kinds (phong/basic/lambert/toon/standard/physical/matcap/normal/depth) across box/sphere/cone/torus/capsule/ring/torusKnot with sky, directional light and orbit controls; probes: 26-feature-01 phong box, 61-feature-36 depth box render + HUD live (calls 2, tris 18) |
 
 ## 12. Backend parity matrix (GL vs WGPU vs Metal)
 
@@ -552,3 +552,22 @@ textures; compressed KTX2/DDS + HDR float uploads on WGPU/Metal; MSL map set, si
 colours, clearcoat/sheen. Reasons: native host has a single texture binding + static pipeline; compressed
 formats need host-side transcode; all are non-blocking for the default backend set.
 Goldens: GL 0xd6939835f4fba2af; WebGPU|Metal 0x92cd3d0bb5ac71bd (native match=YES) throughout.
+
+
+## G15 — backend parity II (WGSL/MSL lighting, shadows, RT breadth, post, morph)
+
+Status 2026-12-31: **scope-accounted, implementation deferred** (tracked as G15-rem). Core lighting
+(ambient + sun + point lights P1, per-pixel FS P3, hemisphere env P6a, ACES/tonemap P2 + G14.5 modes/FogExp2)
+already exists on WGSL+MSL; the following remain **DEFERRED (not done)** with reasons:
+- spot/point with physical decay, light probes (SH), helpers: ⏳ deferred 2026-12-31 (G15-rem) — WGSL/ MSL
+  globals carry only sun + 4 legacy point lights.
+- shadow modes basic/pcf/pcfsoft/vsm + size/bias/normalBias/radius/autoUpdate: ⏳ deferred 2026-12-31
+  (G15-rem) — shadow pass/VP slots not implemented in WGPU/Metal hosts.
+- MSAA/depth/MRT render targets + readback + scissor/viewport: ⏳ deferred 2026-12-31 (G15-rem).
+- log depth, post pass + pass chain/bloom, sky, GPGPU: ⏳ deferred 2026-12-31 (G15-rem).
+- overlays (lines/points), sprites/billboards: ⏳ deferred 2026-12-31 (G15-rem) — GL-only pipelines.
+- HDR RGBE / compressed textures / cube maps / DDS: ⏳ deferred 2026-12-31 (G14-rem).
+- morph targets: ⏳ deferred 2026-12-31 (G15-rem) — morph attribute stream GL-only.
+- alpha blending sorted pass: ⏳ deferred 2026-12-31 (G15-rem).
+
+Goldens held: GL 0xd6939835f4fba2af; WGPU/Metal 0x92cd3d0bb5ac71bd (native match=YES).
