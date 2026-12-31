@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: ABI v10.2 — RAM pass 4: exact-size geo growth + 64 KiB default geo region; baseline 1.94→1.75 MB, terrain 13.3→12.57, helmet 24.69 vs three 106.93 (4.3× less). Measured: 1.06 MB wasm floor is Blood runtime, allocator shows no padding. CPU gate PASS 1.83×–10.67× (bench/EXAMPLES.md).
+**Status: ABI v10.3 — RAM pass 5: kernel linked with `--wasm-stack-size 128 KiB` (Blood's 1 MiB default shadow stack was the 1.06 MB floor) → empty instance 0.188 MB, baseline RAM 0.88 MB; helmet 23.81 vs three 106.93 (4.5× less). CPU gate PASS 2.08×–7.75× (bench/EXAMPLES.md).
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

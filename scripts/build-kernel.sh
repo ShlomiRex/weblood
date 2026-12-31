@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/blood:$PATH"
 export BLOOD_WASM_LD="${BLOOD_WASM_LD:-$(find /opt/homebrew /usr/local -name wasm-ld 2>/dev/null | head -1)}"
 [ -n "$BLOOD_WASM_LD" ] || { echo "ERROR: wasm-ld not found (brew install lld)"; exit 1; }
-blood build wl.root.root --cdylib --target wasm32-unknown-unknown --release --opt 2 -o host/web/wl.wasm
+blood build wl.root.root --cdylib --target wasm32-unknown-unknown --release --opt 2 --wasm-stack-size 131072 -o host/web/wl.wasm
 SZ=$(wc -c < host/web/wl.wasm | tr -d ' ')
 echo "kernel bytes: $SZ"
 test "$SZ" -lt 65536 || { echo "BUDGET FAIL: kernel > 64KB ($SZ bytes)"; exit 1; }
