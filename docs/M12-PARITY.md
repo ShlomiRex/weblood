@@ -37,7 +37,7 @@ Current goldens (`bench/goldens.tsv`):
 - **P5 — post pass + setPostShader hook**; overlays (lines/points) pass; KTX2 decode in the host (JS side; Metal via ImageIO/raw).
 - **P6 — env lighting (setEnv) + equirect env map (setEnvMap)**; skinning parity (WGSL bone palette + Metal palette upload) or an explicit documented waiver.
 
-Verification per stage: `blood test`, checksum pin, webgl2 golden unchanged, webgpu golden (headless bench or `wl_wgpu` golden probe), `./native/build/weblood_native --golden-only` = match=YES, suite unchanged.
+Verification per stage: `./scripts/check-pins.sh` (blood test + kernel checksum + native rebuild/--golden-only + goldens.tsv dump), webgl2 golden unchanged, webgpu golden (in-browser `wl_wgpu` golden probe must equal the goldens.tsv webgpu pin), suite unchanged.
 
 
 ## Stage log
