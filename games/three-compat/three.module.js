@@ -651,6 +651,9 @@ export class WebGLRenderer {
   }
   getContext() { return (this._engine && this._engine.gl) || null; }
   compile() { return this; }
+  setRenderTarget(rt) { this._curRT = rt || null; return this; }
+  getRenderTarget() { return this._curRT || null; }
+  readRenderTargetPixels() {}
   compileAsync() { return Promise.resolve(this); }
   compileScript() {}
     static _local(file) {
