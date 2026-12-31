@@ -14,7 +14,7 @@ Game comparison: Star Swarm on both engines — 1.53× faster, 7.8× less RAM, i
 
 | doc | what it is |
 |---|---|
-| [docs/GOAL.md](docs/GOAL.md) | goal, milestones, acceptance criteria, status snapshot |
+| [docs/GOAL.md](docs/GOAL.md) | **the goal: close every row in GAPS.md** (milestones G1–G13, acceptance criteria, status) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | kernel packages, ABI regions, determinism, budgets |
 | [docs/ABI.md](docs/ABI.md) | complete host ↔ kernel contract (v15) |
 | [docs/FEATURES.md](docs/FEATURES.md) | chronological log of implemented features (4.3b, 4.4b, M7, M8, M12) |

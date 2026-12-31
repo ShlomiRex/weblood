@@ -1,5 +1,8 @@
 # GAPS — what weblood does not support (audit vs three.js r160)
 
+> **This inventory is the goal:** [docs/GOAL.md](GOAL.md) — close every row below
+> (or waive it with a written reason), on WebGL2, WebGPU and Metal, with pins green.
+
 Audit date: 2026-12-31 (ABI v15 / wl_version 15). Method: feature-by-feature comparison of
 weblood's kernel + hosts against three.js r160 core and the common addons a real game uses.
 Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl_wgpu.js`,
@@ -232,3 +235,23 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 17. WebXR; planar reflection (Reflector); sky model; GPGPU hooks.
 18. Worker/OffscreenCanvas rendering; shader prewarm.
 19. npm 0.7 → 0.8 with the above; examples corpus to 60 ported pages.
+
+
+## 14. Known issues register
+
+| # | issue | status |
+|---|---|---|
+| K1 | Star Swarm / host tint band: enemy/player tints render pale (setTint colours do not show as red/cyan on the GL host) | OPEN — cosmetic; needs tint band upload/lookup fix |
+| K2 | RAM heap metric: three-side `performance.memory` JS-heap capture varies between solo page loads (two rows flipped to LOSE in solo runs, WIN in same-load suite runs) | DOCUMENTED — compare same-load; consider a deterministic heap proxy |
+| K3 | `setSun` host property is dead code on the GL host (lights come from kernel-written view) | OPEN — remove or wire up |
+| K4 | Old `bench/wgpu.*` harness + `quantize-measure.py` removed (stale pins); WebGPU bench coverage now via `wl_wgpu.golden()` probe | CLOSED (deleted) |
+| K5 | ABI v12 ENT_CAP=2048 resize diverged native vs wasm checksum; reverted, kept at ENT_CAP 4096 | CLOSED (reverted) — documented in git history |
+| K6 | Map size/uniform slots: GL FS has AO/emissive slots not surfaced in the material API | OPEN — see §2 |
+| K7 | `bench/examples.html` full 20-scenario paired suite exceeds a 420 s agent tool cap (~8 min) | DOCUMENTED — run in chunks via `only=id1,id2` |
+
+## 15. Related docs
+
+- [GOAL.md](GOAL.md) — milestones G1–G13 closing this inventory
+- [FEATURES.md](FEATURES.md) — implemented feature log
+- [ARCHITECTURE.md](ARCHITECTURE.md) · [ABI.md](ABI.md)
+- [bench/BENCHMARKS.md](../bench/BENCHMARKS.md) — protocol & results
