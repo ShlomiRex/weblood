@@ -230,6 +230,42 @@ function testLights(N) {
   return { ...r, requested: N, applied: N };
 }
 
+// texture upload throughput (512x512 RGBA canvas, 1 MiB) — 40 uploads
+function testTextureUpload() {
+  const c = document.createElement('canvas'); c.width = c.height = 512; const cx = c.getContext('2d'); cx.fillStyle = '#4a7'; cx.fillRect(0, 0, 512, 512);
+  const times = [];
+  if (IS_BLOOD) {
+    for (let i = 0; i < 40; i++) { const t0 = performance.now(); eng.addTextureCanvas(c); times.push(performance.now() - t0); }
+  } else {
+    const geo = new THREE.PlaneGeometry(2, 2); const tex = new THREE.CanvasTexture(c);
+    const mat = new THREE.MeshBasicMaterial({ map: tex }); const m = new THREE.Mesh(geo, mat); m.position.set(0, 1, 0); scene.add(m);
+    renderer.render(scene, camera);
+    for (let i = 0; i < 40; i++) { const t0 = performance.now(); tex.needsUpdate = true; renderer.render(scene, camera); times.push(performance.now() - t0); }
+    scene.remove(m); geo.dispose(); mat.dispose(); tex.dispose();
+  }
+  return { ...stats(times), sizeMiB: +(512 * 512 * 4 / 1048576).toFixed(2), uploads: times.length };
+}
+// picking: 50 rays against N mesh boxes
+function testPick(N) {
+  const times = [];
+  if (IS_BLOOD) {
+    const gid = eng.addGeometry(G.box(1, 1, 1), { color: [0.6, 0.6, 0.6], kind: 'standard' });
+    const side = Math.ceil(Math.cbrt(N));
+    for (let i = 0; i < N; i++) eng.spawn(gid, ((i % side) - side / 2) * 1.2, (Math.floor(i / side) % side) * 1.2, (Math.floor(i / (side * side)) - side / 2) * 1.2 - 3, 0.7);
+    eng.render();
+    for (let i = 0; i < 50; i++) { const t0 = performance.now(); eng.pick(640 + (i % 20), 360 + (i % 7)); times.push(performance.now() - t0); }
+  } else {
+    const geo = new THREE.BoxGeometry(0.7, 0.7, 0.7); const mat = new THREE.MeshStandardMaterial({ color: 0x999999 });
+    const objs = []; const side = Math.ceil(Math.cbrt(N)); const grp = new THREE.Group();
+    for (let i = 0; i < N; i++) { const m = new THREE.Mesh(geo, mat); m.position.set(((i % side) - side / 2) * 1.2, (Math.floor(i / side) % side) * 1.2, (Math.floor(i / (side * side)) - side / 2) * 1.2 - 3); grp.add(m); objs.push(m); }
+    scene.add(grp); camera.updateMatrixWorld(); renderer.render(scene, camera);
+    const rc = new THREE.Raycaster();
+    for (let i = 0; i < 50; i++) { const t0 = performance.now(); rc.setFromCamera({ x: ((640 + (i % 20)) / W) * 2 - 1, y: -(((360 + (i % 7)) / H) * 2 - 1) }, camera); rc.intersectObjects(objs, false); times.push(performance.now() - t0); }
+    scene.remove(grp); geo.dispose(); mat.dispose();
+  }
+  return { ...stats(times), n: N, picks: times.length };
+}
+
 // soak: create/dispose churn
 async function testSoak() {
   const samples = [];
@@ -273,6 +309,13 @@ async function testSoak() {
 (async () => {
   try {
     log('init…'); await init();
+    const ONLY = (Q.get('only') || '').split(',');
+    if (ONLY[0]) {
+      if (ONLY.includes('texup')) OUT.tests.tex_upload = testTextureUpload();
+      if (ONLY.includes('pick')) OUT.tests.pick_1000 = testPick(1000);
+      if (ONLY.includes('draw4096')) OUT.tests.drawcalls_4096 = testDrawcalls(4096);
+      OUT.done = true; log('done'); return;
+    }
     OUT.tests.memoryBase = memNow();
     log('drawcalls 500'); OUT.tests.drawcalls_500 = testDrawcalls(500);
     log('drawcalls 2000'); OUT.tests.drawcalls_2000 = testDrawcalls(2000);

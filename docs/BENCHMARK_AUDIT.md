@@ -238,5 +238,5 @@ stress tests (perf canaries). Live: https://threejs.org/examples/ · https://git
 | (f) startup + bundle | DONE — payload 3.3x smaller gzip, TTF 44.8 vs 65.7 ms; Sponza not loaded |
 | (g) GPU timing | DONE (R=3) — EXT_disjoint_timer_query_webgl2 wired: weblood 2048 entities 0.74 ms GPU median vs three 10k instanced 0.53 ms |
 | (h) soak/leak | DONE — engine dispose loop flat; arenas grow-only (documented); three churn +0.8 MB/40 |
-| T2 (official canaries, Sponza, points, BatchedMesh, pick-10k, transparent, skinning, upload) | OPEN |
+| T2 (official canaries, Sponza, points, BatchedMesh, pick-10k, transparent, skinning, upload) | PARTIAL — texture upload 512², pick-1000, drawcalls-4096 measured; Sponza, points 1-2M, BatchedMesh, transparent sort, skinning crowd, pick-10k still OPEN |
 | T3 (external OSS suites: webgl-engine-bench, endel K1-K9, mvaligursky boxes) | OPEN |

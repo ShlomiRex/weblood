@@ -417,3 +417,13 @@ Values = [r1, r2, r3] per engine; CPU = ms around render() (weblood: entity sync
 BETTER: CPU frame cost 4x (500 meshes) to 10x (2000 meshes) lower; draw calls 208-343x fewer (2-3 vs 416-1029); GPU time comparable (0.74 ms @2048 vs 0.53 ms @10k); payload 3.3x smaller gzip (79 vs 258 KB); TTF ~1.08x faster; heap lower (med 12.7 vs 81.5 MB, noisy); deterministic engine memory 3.85 MB total / 2.58 MB resident; clean engine dispose loop.
 WORSE: engine load/init 1.7x slower (40.2 vs 23.1 ms); dynamic instancing scale capped at 4096 entities vs 10k+ (three 1M static); point lights capped at 4 vs 256; arenas grow-only (no per-geometry/texture free API); WebGL proxy memory 12.96 MB vs three baseline ~10.55 MB on equal small scenes (three's 72 MB in suite includes the 1M-instance test).
 OPEN: true max-N-at-60fps (needs visible/non-throttled browser), Sponza glTF, external OSS suites (webgl-engine-bench, endel K1-K9, mvaligursky boxes), pick-10k, transparent sort, skinning crowd, texture upload throughput.
+
+
+## Campaign 2026-12-31 — T2 probes, R=1 each (`?only=texup,pick,draw4096`)
+Raw: bench/results/2026-12-31-t2-probes-{blood,three}.json · same host/browser/viewport.
+
+| probe | three r160 | weblood | verdict |
+|---|---|---|---|
+| texture upload 512x512 RGBA (1 MiB), 40 uploads: med / p95 / mean ms | 0.3 / 0.4 / 0.28 | 0.2 / 1.1 / 0.88 | comparable median; weblood higher tail (upload only vs upload+render — not perfectly matched) |
+| pick 1000 boxes, 50 rays: med / p95 / mean ms | 0.1 / 0.2 / 0.14 | 0.1 / 0.8 / 0.32 | tie median; three lower tail |
+| 4096 rotating meshes: CPU med / p95, calls | 1.7 / 2.7 ms, 1543 calls | 0.2 / 0.3 ms, 3 calls | weblood ~8.5x less CPU, 514x fewer calls |

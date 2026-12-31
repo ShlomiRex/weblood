@@ -77,3 +77,8 @@ R=3 order-balanced runs archived under bench/results/2026-12-31-r*.json; EXT_dis
 CPU: 500 meshes 0.1 vs 0.4 ms (4x), 2000 meshes 0.1 vs 1.0 ms (10x), calls 2-3 vs 416-1029. GPU: weblood 2048 entities 0.74 ms
 vs three 10k 0.53 ms. Startup: load 40.2 vs 23.1 ms (weblood 1.7x slower), TTF 50.7 vs 54.7 ms. Payload 79 vs 258 KB gzip.
 Heap med 12.7 vs 81.5 MB. Limits: entity cap 4096, 4 point lights, grow-only arenas. Max-N-at-60fps unmeasurable headless (rAF ~10 fps).
+
+
+## Campaign T2 probes (2026-12-31, R=1)
+tex upload 512² 1 MiB: med 0.2 vs 0.3 ms (mean 0.88 vs 0.28); pick 1000: med 0.1 vs 0.1 ms (p95 0.8 vs 0.2);
+4096 rotating meshes: 0.2 ms / 3 calls vs 1.7 ms / 1543 calls (8.5x CPU, 514x fewer calls). Raw: bench/results/2026-12-31-t2-probes-*.json
