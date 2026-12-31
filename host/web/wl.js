@@ -713,7 +713,7 @@ export class Weblood {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (n <= 0) return 0;
     const skinned = this.geo[ABI.G_SKIN_JOINTS] > 0.5;
-    const fresh = st[ABI.H_DLIST_FRESH] > 0.5 || skinned;
+    const fresh = st[ABI.H_DLIST_FRESH] > 0.5;
     const cmds = dl[ABI.D_CMD_COUNT] | 0;
     if (fresh) {
       gl.useProgram(this.prog);
@@ -803,7 +803,9 @@ export class Weblood {
         gl.useProgram(this.prog);
       }
     } else {
-      // cached replay: same drawlist + view as the last frame — reuse GL state
+      // cached replay: same drawlist + view as the last frame — reuse GL state;
+      // skinned docs only need the bone palette re-uploaded
+      if (skinned) gl.uniformMatrix4fv(this.uBones, false, st.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
       for (let c = 0; c < cmds; c++) {
         const cv = this._cmdVaos[c];
         if (!cv) continue;

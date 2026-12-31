@@ -480,3 +480,21 @@ per-frame full state setup since skinned forces fresh). Next experiments:
    drawlist is cached; only palette + palette upload change).
 (geometries_12 this run: prof gMs 0.0548 vs bloodMs 0.0185 — the average over
 warm+rounds includes stalling warm frames; min-round stays the reported number.)
+
+
+## Skinned cached-replay path (opt #3) — implemented, measurement noise dominates
+
+`render()` no longer forces the fresh path for skinned docs: when the kernel
+returns a cached drawlist (static scene + view) the replay path runs and only
+re-uploads the bone palette (`uniformMatrix4fv(u_bones)` before the command
+loop). Fresh path still uploads the palette when it runs. Verified: example 05
+skinned animates (j1 palette moves, 66 frames), checksum/goldens untouched.
+
+Suite Xbot numbers are dominated by run-to-run noise (0.25x this run, 0.59x
+before, isolated probe 0.018 ms/frame vs 3.7x that in-suite): the in-suite GL
+cost measured 0.1059 ms with the profiler, but the same code measures 0.006 ms
+in isolation. Until the measurement environment is understood, Xbot's in-suite
+ratio should not be treated as a code verdict — next: run the profiled suite
+again with the replay change to see GL ms for Xbot (expect the fresh-path state
+setup to vanish from gMs); if gMs stays ~0.1 ms the palette uniform upload is
+the cost -> palette-as-texture.
