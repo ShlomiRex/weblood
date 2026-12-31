@@ -534,3 +534,15 @@ missing knight):
 Verified: pins 55/55, checksum unchanged, native golden match=YES; Catapult-Blade wave 1 frame on
 weblood now matches the three.js reference (knight from behind, textured ground + red line, banners,
 crates, boulders, sky), 226 frames, 542 calls, 35,464 tris, 0 JS errors.
+
+
+### Final 1:1 paired benchmark (post-fix, Catapult-Blade wave 1, 2 order-balanced rounds, 4 s windows)
+| metric | three.js r160 | weblood shim |
+|---|---|---|
+| rAF fps | 21.9 / 22.9 (med 22.4) | 22.4 / 23.6 (med 23.0) |
+| main-thread frame median ms | 5.90 / 6.20 (med 6.05) | 4.40 / 4.55 (med 4.48) |
+| frame mean ms | 6.53 / 6.11 (6.32) | 4.78 / 5.57 (5.18) |
+| frame p90 ms | 9.8 / 7.7 | 7.3 / 8.4 |
+| JS heap MB | 58.2 / 63.7 (med 61.0) | 54.2 / 51.4 (med 52.8) |
+Visual parity reached (same wave-1 frame: knight from behind, textured ground+red line, banners, crates,
+boulders, sky); game runs 226 frames / 542 calls / 35,464 tris / 0 JS errors on weblood.
