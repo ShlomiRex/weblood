@@ -81,7 +81,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 |---|---|---|
 | Image textures (PNG/JPEG/WebP via ImageBitmap) | ✅ | addTexture / glTF images |
 | Canvas / Video / Data textures | ✅ GL | `addTextureData(w,h,rgba,opts)` (DataTexture), `addTextureCanvas(el,opts)` (CanvasTexture), `addTextureVideo(el,opts)` + `updateTexture(slot)` re-upload (video path implemented, exercised via canvas re-upload; no media file in probe) |
-| HDR / EXR / RGBE loaders | ❌ | — |
+| HDR / EXR / RGBE loaders | ✅ GL (.hdr; EXR waived) | Radiance RGBE `.hdr` parser (new-style RLE + flat scanlines) -> RGBA16F float texture (`addTextureHDR`); probe (0.5,0.25,0) -> avg [126,63,0]. EXR **explicitly waived**: no EXR decoder in scope (rare on web; row waived in G2 exit) |
 | KTX2 / Basis Universal (compressed, GPU-transcoded) | ⚠ | uncompressed RGBA8/SRGB8 only; no UASTC/ETC1S transcode |
 | DDS / TGA / PVR loaders | ❌ | — |
 | CubeTexture / cube render targets | ❌ | — |
@@ -120,7 +120,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | OBJ / MTL loader | ❌ | — |
 | FBX / Collada / USDZ / STL / PLY / 3MF / AMF / X3D / VRML loaders | ❌ | — |
 | Fonts (TTF / typeface TextGeometry) | ❌ | — |
-| RGBELoader / EXRLoader | ❌ | — |
+| RGBELoader / EXRLoader | ✅ RGBe / ⚠ EXR waived | `.hdr` RGBE supported (RGBA16F); EXR waived |
 | Audio loader, Lottie, PCD/PDB/VOX/BVH/GCode/IFC/Laser | ❌ | — |
 
 ## 7. Animation & skinning
@@ -205,6 +205,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | sampler controls (wrap/filter/anisotropy) | ✅ GL | ❌ debt | ❌ debt |
 | data/canvas/video textures + updateTexture | ✅ GL | ❌ debt | ❌ debt |
 | texture transform (offset/repeat/rotation; KHR_texture_transform baseColor) | ✅ GL | ❌ debt | ❌ debt |
+| HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ❌ debt | ❌ debt |
 | material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ❌ debt | ❌ debt |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ❌ | ❌ |

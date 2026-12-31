@@ -639,6 +639,70 @@ export class Weblood {
     return this;
   }
 
+  /** G2: Radiance .hdr (RGBE) loader -> RGBA16F float texture slot (use for env maps / HDR base). */
+  _parseHDR(b) {
+    let p = 0;
+    const td = new TextDecoder();
+    const readLine = () => { let e = p; while (e < b.length && b[e] !== 10) e++; const out = td.decode(b.subarray(p, e)); p = e + 1; return out; };
+    for (let guard = 0; guard < 256; guard++) { const line = readLine(); if (line === '') break; }
+    const res = readLine().trim();
+    const m = /-Y (\d+) \+X (\d+)/.exec(res) || /\+Y (\d+) \+X (\d+)/.exec(res) || /-Y (\d+) -X (\d+)/.exec(res);
+    if (!m) throw new Error('HDR: bad resolution line: ' + res);
+    const height = +m[1], width = +m[2];
+    const out = new Float32Array(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      let handled = false;
+      if (width >= 8 && width <= 32767 && p + 4 <= b.length && b[p] === 2 && b[p + 1] === 2 && (((b[p + 2] << 8) | b[p + 3]) === width)) {
+        p += 4;
+        const scan = new Uint8Array(width * 4);
+        for (let c = 0; c < 4; c++) {
+          let x = 0;
+          while (x < width) {
+            const cnt = b[p++];
+            if (cnt > 128) { const val = b[p++]; const n = cnt - 128; for (let i = 0; i < n; i++) scan[c * width + x++] = val; }
+            else { for (let i = 0; i < cnt; i++) scan[c * width + x++] = b[p++]; }
+          }
+        }
+        for (let x = 0; x < width; x++) {
+          const r = scan[x], g2 = scan[width + x], b2 = scan[2 * width + x], ex = scan[3 * width + x];
+          const f = ex ? Math.pow(2, ex - 128) / 256 : 0;
+          const o = (y * width + x) * 4;
+          out[o] = r * f; out[o + 1] = g2 * f; out[o + 2] = b2 * f; out[o + 3] = 1;
+        }
+        handled = true;
+      }
+      if (!handled) {
+        for (let x = 0; x < width; x++) {
+          const r = b[p++], g2 = b[p++], b2 = b[p++], ex = b[p++];
+          const f = ex ? Math.pow(2, ex - 128) / 256 : 0;
+          const o = (y * width + x) * 4;
+          out[o] = r * f; out[o + 1] = g2 * f; out[o + 2] = b2 * f; out[o + 3] = 1;
+        }
+      }
+    }
+    return { width, height, data: out };
+  }
+  async addTextureHDR(url, opts = {}) {
+    const buf = new Uint8Array(await (await fetch(url, { cache: 'no-store' })).arrayBuffer());
+    const { width, height, data } = this._parseHDR(buf);
+    const gl = this.gl;
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.FLOAT, data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, opts.wrap === 'repeat' ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, opts.wrap === 'repeat' ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    const slot = this.textures.length;
+    this.textures[slot] = t;
+    this.texInfo = this.texInfo || [];
+    this.texInfo[slot] = Object.assign(this._normTexInfo(Object.assign({}, opts, { filter: 'linear' })), { src: { kind: 'hdr', width, height } });
+    this.glMem.tex += width * height * 8;
+    this._lastMat = -1; this._invalidateDlist();
+    return slot;
+  }
+
   async addTexture(url, opts = {}) {
     const img = await createImageBitmap(await (await fetch(url, { cache: 'no-store' })).blob());
     const gl = this.gl;
