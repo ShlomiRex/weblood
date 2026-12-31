@@ -176,3 +176,12 @@ Tried adding export wl_batch_euler(state, ids, x,y,z,rx,ry,rz, n, sx,sy,sz) comp
 6 JS trig/entity). With libm sin/cos the kernel hit 67,774 B; a compact range-reduced polynomial still 66,775 B vs the
 65,536 B gate (current kernel 63,500 B -> ~1.2 KB short even with the small trig). Reverted; host setBatchEulerConst remains
 (1.4-1.6 ms @10k). To land it: free >= ~1.5 KB of kernel code (or pass a packed 6-float slice to cut bounds-check code).
+
+
+## Kernel wl_batch_euler attempt 2 (2027-01-01) — fits gate, no perf win; reverted
+Compacted export fitted: packed 6-float slice + Bhaskara sin + host-side dirty bookkeeping -> kernel 65,475 B (<=65,536),
+checksum unchanged. Fixed two host bugs found while testing (pack slice length must be n*6; blood_alloc for staging grew
+wasm memory and DETACHED host views -> call refreshViews()). Working result: 10k Euler ~1.6-1.8 ms med vs host path 1.4-1.6 ms
+-> trig was NOT the bottleneck; the dynamic-instancing cost is the state staging/upload pipeline (per-entity state rewrite +
+dirty-band texel uploads; three does one 64B/instance bufferSubData). Reverted to keep kernel at 63,500 B; concluded <0.3 ms @10k
+requires a dedicated GPU instance-buffer path (host uploads 64B/instance directly to the GL instance buffer without the state layer).
