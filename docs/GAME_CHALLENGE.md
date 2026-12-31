@@ -174,3 +174,12 @@ With `localStorage.wl_nosky=1` (shim skips ShaderMaterial meshes): same pale dis
 pale grey; scenery meshes are drawn (all 3088) but shade to the same flat colour -> lighting is not
 reaching MeshStandardMaterial meshes (and vertex colours absent). Next: inspect setDirectionalLight
 argument shape / light upload in the GL host path and material kind mapping (standard vs phong).
+
+
+### Vertex-colour plumbing probe (2026-12-31)
+Shim now converts geometry `color` attribute -> RGBA, sets `w.meshColors[meshId]` and repushes that
+mesh's VBO, sets material vertexColors flag. Host: setMaterial opts.vertexColors -> d.vcol ->
+uMatD.w; standard FS `if (u_matD.w > 0.5) c *= v_colv` (line 3403) — plumbing exists. Result: 1 mesh
+(terrain) has a colour VBO, but screenshot still white-ish disc with no visible trees -> next probe:
+sample rendered pixels + print world positions/scales of a few tree entities to see whether scenery is
+positioned/scaled wrongly or just unlit/pale.

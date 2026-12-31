@@ -359,11 +359,26 @@ export class WebGLRenderer {
       const a = geo.attributes[k]; if (a && a.__wlEnt !== undefined) continue;
     }
     let id; const st = __threeCompat.stats; const t0 = performance.now();
+    const opts = this._matOpts(mat);
+    const colA = geo.attributes.color;
+    const vcount = g.positions ? g.positions.length / 3 : 0;
+    let rgba = null;
+    if (colA && mat.vertexColors && colA.array && colA.array.length === vcount * colA.itemSize) {
+      rgba = new Float32Array(vcount * 4);
+      const isz = colA.itemSize, a = colA.array;
+      for (let i = 0; i < vcount; i++) { rgba[i*4] = a[i*isz]; rgba[i*4+1] = a[i*isz+1]; rgba[i*4+2] = a[i*isz+2]; rgba[i*4+3] = isz === 4 ? a[i*isz+3] : 1; }
+    }
     try {
-      id = w.addGeometry(g, this._matOpts(mat)); st.adds++; st.geos++; st.mats++; st.addMs += performance.now() - t0;
+      id = w.addGeometry(g, opts); st.adds++; st.geos++; st.mats++; st.addMs += performance.now() - t0;
     } catch (e) {
       this._gap('addGeometry failed: ' + (e && e.message));
       return -1;
+    }
+    if (id >= 0 && rgba) {
+      w.meshColors = w.meshColors || {};
+      w.meshColors[id] = rgba;
+      if (w.meshes && w.meshes.length === id + 1) { w.meshes.pop(); w._pushMeshVao(id); }
+      try { w.setMaterial(w.geo[ABI.G_MESH_TBL + id * ABI.MESH_HDR + ABI.MESH_MAT] | 0, { vertexColors: true }); } catch (e) { this._gap('vertexColors flag: ' + (e && e.message)); }
     }
     if (mat.type === 'ShaderMaterial') this._applyShaderMat(id, mat);
     if (!geo._wl) geo._wl = new Map();
