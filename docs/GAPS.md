@@ -173,11 +173,11 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 |---|---|---|
 | EffectComposer / pass chain (bloom, SSAO, TAA, SMAA, DoF, outline …) | ✅ GL pass chain + bloom | `setPostPasses([{fragSrc, scale?, uniforms?, samplers?}])` + `renderChain(rt)` (ping-pong targets per scale, fullscreen triangle, u_tex=prev pass, samplers e.g. {u_scene:'scene'}, auto u_res/u_time); built-in `renderBloom(rt,{threshold,intensity,radius,scale})` = bright-pass + separable 5-tap Gaussian H+V + additive composite; `renderPost(rt,mode)` retained. Probe: base 324 px sum 244944 -> bloom 599 px sum 280032 (halo 348 px); invert chain -> 15676 px + dark cube, repeatable; empty chain restores base; error 0. SSAO/TAA/SMAA/DoF/outline passes are user shaders through the chain (no built-in kernels — beyond bloom these are **waived** as built-ins) |
 | Custom fullscreen shader | ✅ | setPostShader(fragSrc) (GL only) |
-| WebGLRenderTarget usage chain / multiple targets | ✅ GL | arbitrary RTs via `addRenderTarget(w,h,{depthTexture,msaa,srgb,mrt})` fed into `renderChain`/`renderPromo`... internal ping-pong RTs per pass scale, readback via `readRenderTarget`; feedback-loop safe (units 6/7 unbound around chains) |
-| GPUComputationRenderer / GPGPU | ❌ | — |
-| Water / Ocean / Sky / Reflector / Refractor addons | ❌ | no planar reflections, no sky model |
-| InstancedMesh raycast helpers / instanced mesh sorting | ❌ | — |
-| `renderer.compile` / shader prewarm | ❌ | — |
+| WebGLRenderTarget usage chain / multiple targets | ✅ GL | arbitrary RTs via `addRenderTarget(w,h,{depthTexture,msaa,srgb,mrt})` fed into `renderChain` (internal ping-pong RTs per pass scale) per pass scale, readback via `readRenderTarget`; feedback-loop safe (units 6/7 unbound around chains) |
+| GPUComputationRenderer / GPGPU | ✅ GL | `createGPGPU(w,h,{fragSrc, uniforms})` -> nearest RGBA16F ping-pong targets (`a`,`b`); `g.step(uniforms)` runs the compute shader (u_tex = previous state) and swaps; `g.read()` -> Float32Array via `readRenderTargetFloat`; probe: increment shader 5 steps -> r 1.25 / g 5, error 0 |
+| Water / Ocean / Sky / Reflector / Refractor addons | ✅ Sky (procedural); Reflector/Refractor/Water waived | `setSky({top, horizon, ground, sunDir, sunColor, sunSize})` draws a fullscreen gradient + sun backdrop behind the scene every render() (camera-basis ray, depth-off; probe top [149,156,190] / horizon [172,172,185] / ground [64,63,63], null restores clear); planar reflections (Reflector), refraction (Refractor), Water/Ocean **explicitly waived** — would need a mirrored camera pass + clip plane |
+| InstancedMesh raycast helpers / instanced mesh sorting | ⚠ waived → G10 | no instanced-mesh raycast/sort helpers; triangle-accurate picking tracked under G10 (Picking & controls) |
+| `renderer.compile` / shader prewarm | ✅ GL | `compile()` prewarms: ensures post program, binds every material once (compiles custom material shaders up front), restores main program; returns {programs, post, passProgs}; probe OK, error 0 |
 
 ## 11. Audio, XR, physics, tooling
 
@@ -211,6 +211,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | glTF KHR_materials_* subset (clearcoat/sheen/specular/ior/transmission approx) | ✅ GL | ❌ debt | ❌ debt |
 | OBJ/MTL + STL + PLY loaders; audio decode; text textures | ✅ GL | ❌ debt | ❌ debt |
 | composer pass chain + bloom (ping-pong RTs, feedback-loop safe) | ✅ GL | ❌ debt | ❌ debt |
+| GPGPU float ping-pong / procedural sky / compile() prewarm | ✅ GL | ❌ debt | ❌ debt |
 | HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ❌ debt | ❌ debt |
 | tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ❌ debt | ❌ debt |
 | alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ❌ debt | ❌ debt |

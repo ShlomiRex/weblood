@@ -87,6 +87,9 @@ export class Weblood {
   setCamera(eye, target, up, fov, near, far) {
     this.ortho = null;
     this.camEye = [eye[0], eye[1], eye[2]];
+    this.camTarget = [target[0], target[1], target[2]];
+    this.camUp = [up[0], up[1], up[2]];
+    this.camFov = fov;
     const v = this.view;
     v[ABI.V_EYE] = eye[0]; v[ABI.V_EYE + 1] = eye[1]; v[ABI.V_EYE + 2] = eye[2];
     v[ABI.V_TARGET] = target[0]; v[ABI.V_TARGET + 1] = target[1]; v[ABI.V_TARGET + 2] = target[2];
@@ -1310,9 +1313,10 @@ export class Weblood {
     const tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE7);              // dedicated rt unit (0 = static, 1.. = materials)
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, opts.srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    if (opts.float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, opts.srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, opts.nearest ? gl.NEAREST : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, opts.nearest ? gl.NEAREST : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const fbo = gl.createFramebuffer();
@@ -1500,6 +1504,169 @@ export class Weblood {
   }
 
   // ── G7: post-processing pass chain (EffectComposer-style) + bloom ──────────
+  /** G7: shader prewarm — force-init GL state, compile the post/bloom programs, and bind every material once so
+   *  custom material shaders compile and link up front instead of on first draw. Returns a summary. */
+  compile() {
+    const gl = this.gl;
+    if (!this.dp) throw new Error('compile: engine not initialised');
+    this._ensurePost();
+    const mc = this.geo ? (this.geo[ABI.G_MAT_COUNT] | 0) : 0;
+    let compiled = 1;
+    for (let i = 2; i < mc; i++) { try { this._bindMaterial(i); compiled++; } catch (e) { /* skip */ } }
+    gl.useProgram(this.prog);
+    this._lastMat = -1;
+    this._invalidateDlist();
+    return { programs: compiled, post: true, passProgs: this._passProgs ? this._passProgs.size : 0 };
+  }
+  _mat4Inv(m) {
+    const inv = new Float32Array(16);
+    inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
+    inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
+    inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] + m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
+    inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] - m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
+    inv[1] = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] - m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
+    inv[5] = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] + m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
+    inv[9] = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] - m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
+    inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] + m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
+    inv[2] = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] + m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
+    inv[6] = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] - m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
+    inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] + m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
+    inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] - m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
+    inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] - m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
+    inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] + m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
+    inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] - m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
+    inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] + m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
+    let det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+    det = det ? 1 / det : 0;
+    for (let i = 0; i < 16; i++) inv[i] *= det;
+    return inv;
+  }
+  /** G7: procedural sky backdrop — setSky({top, horizon, sunDir, sunColor, sunSize, ground}) drawn behind the scene
+   *  in every render(); setSky(null) disables (clear colour only). */
+  setSky(cfg) {
+    this.sky = cfg || null;
+    this._invalidateDlist();
+    return this;
+  }
+  _drawSky() {
+    const gl = this.gl, sk = this.sky;
+    if (!this._skyProg) {
+      const vs = `#version 300 es
+        out vec2 v_uv;
+        void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); v_uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+      const fs = `#version 300 es
+        precision highp float; in vec2 v_uv; out vec4 o;
+        uniform vec3 u_top; uniform vec3 u_hor; uniform vec3 u_gnd; uniform vec3 u_sunCol; uniform vec3 u_sunDir;
+        uniform float u_sunSize; uniform vec3 u_fwd; uniform vec3 u_right; uniform vec3 u_up; uniform vec2 u_tan;
+        void main() {
+          vec2 ndc = v_uv * 2.0 - 1.0;
+          vec3 d = normalize(u_fwd + ndc.x * u_tan.x * u_right + ndc.y * u_tan.y * u_up);
+          float h = clamp(d.y, -1.0, 1.0);
+          vec3 c = h >= 0.0 ? mix(u_hor, u_top, pow(h, 0.55)) : mix(u_hor, u_gnd, pow(-h, 0.5));
+          float sd = max(dot(d, normalize(u_sunDir)), 0.0);
+          float disc = smoothstep(u_sunSize - 0.002, u_sunSize, sd);
+          c += u_sunCol * (disc * 3.0 + pow(sd, 64.0) * 0.6);
+          o = vec4(c, 1.0);
+        }`;
+      const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+      const prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      this._skyProg = prog;
+      const u = (n) => gl.getUniformLocation(prog, n);
+      this._skyU = { top: u('u_top'), hor: u('u_hor'), gnd: u('u_gnd'), sunCol: u('u_sunCol'), sunDir: u('u_sunDir'), sunSize: u('u_sunSize'), fwd: u('u_fwd'), right: u('u_right'), up: u('u_up'), tan: u('u_tan') };
+      this._skyVao = gl.createVertexArray();
+    }
+    const e = this.camEye || [0, 0, 0], t = this.camTarget || [0, 0, -1], up = this.camUp || [0, 1, 0];
+    let f = [t[0] - e[0], t[1] - e[1], t[2] - e[2]]; let fl = Math.hypot(f[0], f[1], f[2]) || 1; f = f.map(v => v / fl);
+    let r = [f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0]]; let rl = Math.hypot(r[0], r[1], r[2]) || 1; r = r.map(v => v / rl);
+    const u2 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    const tanH = Math.tan((this.camFov || 0.8) / 2), aspect = this.view[ABI.V_ASPECT] || 1.5;
+    const top = sk.top || [0.25, 0.45, 0.85], hor = sk.horizon || [0.75, 0.82, 0.92], gnd = sk.ground || [0.12, 0.13, 0.15];
+    const sd = sk.sunDir || [-0.4, -0.6, -0.5], sc = sk.sunColor || [1.0, 0.9, 0.7];
+    gl.useProgram(this._skyProg);
+    gl.uniform3f(this._skyU.top, top[0], top[1], top[2]);
+    gl.uniform3f(this._skyU.hor, hor[0], hor[1], hor[2]);
+    gl.uniform3f(this._skyU.gnd, gnd[0], gnd[1], gnd[2]);
+    gl.uniform3f(this._skyU.sunDir, sd[0], sd[1], sd[2]);
+    gl.uniform3f(this._skyU.sunCol, sc[0], sc[1], sc[2]);
+    gl.uniform1f(this._skyU.sunSize, sk.sunSize !== undefined ? sk.sunSize : 0.9995);
+    gl.uniform3f(this._skyU.fwd, f[0], f[1], f[2]);
+    gl.uniform3f(this._skyU.right, r[0], r[1], r[2]);
+    gl.uniform3f(this._skyU.up, u2[0], u2[1], u2[2]);
+    gl.uniform2f(this._skyU.tan, tanH * aspect, tanH);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.bindVertexArray(this._skyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(this.prog);
+    this._lastMat = -1;
+  }
+  /** G7: GPGPU — float RGBA16F ping-pong target pair. opts.fragSrc: fullscreen shader sampling u_tex (previous state)
+   *  and writing the next state; g.step(uniforms) swaps buffers; g.read() returns Float32Array RGBA data. */
+  createGPGPU(w, h, opts = {}) {
+    const gl = this.gl;
+    if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('GPGPU: float render targets unsupported');
+    const mk = () => this.addRenderTarget(w, h, { float: true, nearest: true });
+    const g = { w, h, a: mk(), b: mk(), parity: 0, fragSrc: opts.fragSrc, uniforms: opts.uniforms || {} };
+    g.step = (u) => {
+      const src = g.parity ? g.b : g.a, dst = g.parity ? g.a : g.b;
+      this._runFullscreenPass({ fragSrc: g.fragSrc, uniforms: Object.assign({}, g.uniforms, u || {}) }, dst, src.tex);
+      g.parity ^= 1;
+      return g.parity ? g.b : g.a;
+    };
+    g.read = (x = 0, y = 0, rw = w, rh = h) => { const r = g.parity ? g.b : g.a; return this.readRenderTargetFloat(r, x, y, rw, rh); };
+    return g;
+  }
+  readRenderTargetFloat(rt, x = 0, y = 0, w = rt.w, h = rt.h) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fbo);
+    const data = new Float32Array(w * h * 4);
+    gl.readPixels(x, y, w, h, gl.RGBA, gl.FLOAT, data);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { width: w, height: h, data };
+  }
+  _runFullscreenPass(pass, dst, srcTex, extraSamplers = null) {
+    const gl = this.gl;
+    if (!this._chainVao) this._chainVao = gl.createVertexArray();
+    const { prog, loc } = this._getPassProg(pass.fragSrc);
+    gl.useProgram(prog);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.fbo : null);
+    const tw = dst ? dst.w : this.canvas.width, th = dst ? dst.h : this.canvas.height;
+    gl.viewport(0, 0, tw, th);
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindVertexArray(this._chainVao);
+    if (loc.u_tex) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, srcTex); gl.uniform1i(loc.u_tex, 7); }
+    for (const [un, tex] of Object.entries(extraSamplers || {})) {
+      if (!loc[un]) continue;
+      gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(loc[un], 6);
+    }
+    for (const [un, val] of Object.entries(pass.uniforms || {})) {
+      const l = loc[un]; if (!l) continue;
+      if (typeof val === 'number') gl.uniform1f(l, val);
+      else if (val instanceof Float32Array || Array.isArray(val)) {
+        const n = val.length;
+        if (n % 4 === 0 && n > 4) gl.uniform4fv(l, val);
+        else if (n % 3 === 0 && n >= 3) gl.uniform3fv(l, val);
+        else if (n % 2 === 0 && n >= 2) gl.uniform2fv(l, val);
+        else gl.uniform1fv(l, val);
+      }
+    }
+    if (loc.u_res) gl.uniform2f(loc.u_res, tw, th);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    this._unbindPostUnits();
+    gl.enable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.useProgram(this.prog);
+    this._lastMat = -1;
+  }
+
   _unbindPostUnits() {
     const gl = this.gl;
     for (const u of [6, 7]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
@@ -2029,6 +2196,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     if (_p) { _t1 = performance.now(); this.prof.k += _t1 - _t0; }
     gl.clearColor(this.clearCol[0], this.clearCol[1], this.clearCol[2], 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (this.sky) this._drawSky();
     if (n <= 0) { if (this._scissorWas) { gl.disable(gl.SCISSOR_TEST); this._scissorWas = false; } return 0; }
     const skinned = this.geo[ABI.G_SKIN_JOINTS] > 0.5;
     const fresh = st[ABI.H_DLIST_FRESH] > 0.5;
