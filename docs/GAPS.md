@@ -318,3 +318,15 @@ basic/pcf/pcfsoft/vsm, size/bias/normalBias/radius/autoUpdate), RectAreaLight LT
 physically-correct legacy mode (waived). Demo examples/20-lights-shadows (shadows cycling, directional
 + point + spot + SH probe, helper cone, ACES tone, info() HUD). WGPU/Metal parity debt for all G4/G5
 features lives in §12. GL golden 0xd6939835f4fba2af held throughout.
+
+
+## G6 exit note (loaders & formats)
+
+Every §6 row is ✅ GL or explicitly waived with a reason: GLTFLoader/GLB ✅ (G0–G2), KTX2 texture
+extension ✅ (G2), OBJ+MTL ✅, STL (binary/ASCII) ✅, PLY (ascii/binary) ✅, audio decode (`loadAudio`)
+✅, text textures via canvas 2D system fonts (`addTextTexture`) ✅, RGBE `.hdr` ✅; KHR_materials_*
+subset ✅ (clearcoat, sheen, specular, ior, transmission approx, volume thickness stored, emissive
+strength ✅), KHR_texture_transform any-map ✅. Explicit waivers: Draco, meshopt, KHR_mesh_quantization,
+sparse accessors, EXT_mesh_gpu_instancing; FBX/Collada/USDZ/3MF/AMF/X3D/VRML; TTF glyph-outline
+geometry; EXR; Lottie/PCD/PDB/VOX/BVH/GCode/IFC/Laser; audio mixing/playback; multi-material OBJ split.
+Demo examples/21-loaders; GL golden 0xd6939835f4fba2af held throughout.

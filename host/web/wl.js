@@ -290,7 +290,7 @@ export class Weblood {
     if (opts.bg) { c2.fillStyle = opts.bg; c2.fillRect(0, 0, cv.width, cv.height); }
     c2.fillStyle = opts.color || '#ffffff';
     c2.fillText(text, pad, cv.height / 2);
-    const slot = this.addTextureCanvas(cv, { wrap: 'clamp', aniso: 4 });
+    const slot = this.addTextureCanvas(cv, { wrap: 'clamp', aniso: 4, flipY: true });
     return slot;
   }
 

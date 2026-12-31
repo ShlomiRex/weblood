@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status — ABI v15 (wl_version 15). G1 (materials & shading) + G2 (textures & images) + G3 (geometry builders) + G4 (render state & output) + G5 (lighting & shadows) complete.** Pins: `blood test` 55/55 · checksum `334276854849676808` ·
+**Status — ABI v15 (wl_version 15). G1 (materials & shading) + G2 (textures & images) + G3 (geometry builders) + G4 (render state & output) + G5 (lighting & shadows) + G6 (loaders & formats) complete.** Pins: `blood test` 55/55 · checksum `334276854849676808` ·
 webgl2 golden `0xd6939835f4fba2af` · webgpu/metal golden `0x92cd3d0bb5ac71bd` (native
 `--golden-only` match=YES). Bench suite: 20 scenarios (official three.js r160 examples ported 1:1) —
 CPU gate 20/20 PASS (1.44×–8.75×) and total RAM WIN 20/20 under the paired+drain protocol.

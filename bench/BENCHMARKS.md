@@ -121,3 +121,14 @@ additive [226,25,125], multiply [11,1,11]; RT readback [25,213,50,255], MSAA4 re
 px vs persp 121 px; clip plane halves 66 px; layers miss/hit 3/121 px; probe ambient [121,110,105];
 dir red [75,8,8]; rect approx green [20,198,40]; MRT att0 [204,51,26] / att1 [64,128,191]; drawRange
 half 12 vs 18 tris. Golden 0xd6939835f4fba2af held throughout.
+
+
+## G6 loaders & formats showcase (examples/21-loaders)
+
+Not a three.js suite scenario (suite stays 20/20) — demo with OBJ+MTL, STL, PLY and glTF
+KHR_materials_* meshes plus a canvas text label and audio decode. Probe evidence: cube.obj -> mesh
+colour [0.75,0.65,0.35] specInt 0.5, 731 px; cube.stl 1324 px; cube.ply 2014 px; ext.gltf material
+kind physical coat 1 coatRough .2 sheen .9 specInt .8 spec [.9,.85,.8] ior 1.5 thickness .4, quad
+physical avg [253,87,72] vs standard [145,50,43] (625 px); loadAudio tone.wav duration 0.25 s mono
+@48 kHz context; addTextTexture 'weblood' 1156 px slot 1; demo 21: calls 6 / tris 46, screenshot shows
+all five objects + readable label. Golden 0xd6939835f4fba2af held throughout.

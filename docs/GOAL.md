@@ -138,6 +138,16 @@ shadow modes basic/pcf/pcfsoft/vsm with size/bias/normalBias/radius + autoUpdate
 before main draws), physically-correct decay; demo examples/20-lights-shadows. GL golden
 0xd6939835f4fba2af held throughout; §12 parity debt rows updated.
 
+**G6 (Loaders & formats) — COMPLETE.** Every §6 row ✅ GL or explicitly waived with a reason (see GAPS
+exit note). Shipped: OBJ+MTL / STL (binary+ASCII) / PLY (ascii+binary) loaders (wl_loaders.js +
+loadOBJ/loadSTL/loadPLY), glTF KHR_materials_* subset (clearcoat/sheen/specular/ior/transmission
+approx/volume stored) + KHR_texture_transform any map, loadAudio (WebAudio decode), addTextTexture
+(canvas 2D system-font text), RGBE `.hdr` (G2) + KTX2 (G2); test assets cube.{obj,mtl,stl,ply},
+ext.gltf, tone.wav; demo examples/21-loaders. Explicit waivers: Draco, meshopt, mesh quant, sparse,
+EXT_mesh_gpu_instancing, FBX/Collada/USDZ/3MF/AMF/X3D/VRML, TTF glyph outlines, EXR, Lottie/PCD/PDB/
+VOX/BVH/GCode/IFC/Laser, audio mixing, multi-material OBJ split. GL golden 0xd6939835f4fba2af held
+throughout; §12 parity debt rows updated.
+
 Pins: `blood test` 55/55 · checksum `334276854849676808` · webgl2 golden
 `0xd6939835f4fba2af` · webgpu = metal golden `0x92cd3d0bb5ac71bd` (native
 `--golden-only` match=YES) · gate script `./scripts/check-pins.sh`.
