@@ -282,3 +282,15 @@ size across frames (`this._chainBufs`). Re-measured (`?proto=paired&rounds=12&on
 weblood **0.0440 ms** vs three **0.0745 ms** → **1.69×** (was 0.7200 ms / 0.10×). GL golden
 0xd6939835f4fba2af still matches. With this, all 25 scenarios are ≥1.0× (24/25 ≥1.25×; morph_flamingo
 1.22× at the 5 µs timer floor remains the only sub-1.25 soft spot).
+
+
+## Real game challenge — Sunny Meadow (unmodified three.js game on weblood, 2026-12-31)
+
+Paired order-balanced, gameplay rAF fps over 4 s windows (headless, high variance), 2 rounds each:
+
+| engine | rounds (fps) | median fps | JS heap | engine mem |
+|---|---|---|---|---|
+| three.js r160 (unpkg) | 13.9, 9.0 | 11.45 | 55.9 MB | n/a |
+| weblood shim | 18.0, 15.9 | 16.95 | 57.6 MB | 36.9 MB total / 20.9 MB resident (`memBytes()`) |
+
+Median ratio 1.48x (earlier single run 1.33x). See docs/GAME_CHALLENGE.md for protocol and caveats.

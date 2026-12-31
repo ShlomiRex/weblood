@@ -323,3 +323,26 @@ use /dz). Host `setShadows(on,{extent, depth})` stores and writes view[92..93] b
 `wl_version` 17 -> 18. Shim maps three's sun.shadow.camera.right/left -> extent and .far -> depth.
 Default path bit-identical (0 = auto): pins 55/55, checksum unchanged, native golden match=YES,
 GL golden 0xd6939835f4fba2af matched twice. Game gaps now 3 (only documented Points approximations).
+
+
+### Final 1:1 benchmark — Sunny Meadow unmodified (2026-12-31)
+
+Protocol: same page/browser/machine/session; gameplay after Start; rAF frame counter over 4 s
+windows; paired order-balanced (round 0 three-first, round 1 shim-first); 2 rounds each (headless
+variance is high; medians reported).
+
+| engine | rounds (fps) | median fps | notes |
+|---|---|---|---|
+| three.js r160 (unpkg, SW unregistered) | 13.9, 9.0 | 11.45 | full visuals |
+| weblood shim (SW controlled) | 18.0, 15.9 | 16.95 | 3,088 objects, ~1.86k calls / 294k tris; sync 4.2 ms, engine render ~1.7 ms |
+
+Ratio (median): **1.48x faster** (single-run earlier: 29.0 vs 21.8 = 1.33x).
+RAM: JS heap 57.6 MB (weblood) vs 55.9 MB (three); weblood deterministic memBytes 36.9 MB total /
+20.9 MB resident (mesh 11.5, kernel 9.4, wasm 25.4; 3,077 geometries).
+
+Honest caveats: weblood renders with 3 documented Points approximations (size in pixels not world
+units, opacity as point alpha, additive blend mapped) and headless fps variance is large; weblood's
+advantage here comes from the fixed-step kernel + cached GL state while the shim sync costs ~4 ms.
+
+Challenge status: COMPLETE — a real MIT three.js game runs byte-identical and playable on weblood,
+the gaps it exposed were fixed as engine milestones G-GAME-1..8, and CPU + RAM were measured 1:1.
