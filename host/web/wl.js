@@ -1499,6 +1499,162 @@ export class Weblood {
     return 1;
   }
 
+  // ── G7: post-processing pass chain (EffectComposer-style) + bloom ──────────
+  _unbindPostUnits() {
+    const gl = this.gl;
+    for (const u of [6, 7]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  _getPassProg(fragSrc) {
+    this._passProgs = this._passProgs || new Map();
+    let c = this._passProgs.get(fragSrc);
+    if (c) return c;
+    const gl = this.gl;
+    const vs = `#version 300 es
+      out vec2 v_uv;
+      void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); v_uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+    const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x);
+      if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fragSrc));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    const loc = {};
+    const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(prog, i); if (info) loc[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(prog, info.name); }
+    c = { prog, loc };
+    this._passProgs.set(fragSrc, c);
+    return c;
+  }
+  /** G7: replace the post-processing chain. passes: [{ fragSrc, scale?, uniforms?, samplers? }] — each pass is a
+   *  fullscreen fragment shader with `in vec2 v_uv; out vec4 o; uniform sampler2D u_tex` (previous pass output on
+   *  unit 7, or the scene when samplers maps a uniform to 'scene'). scale < 1 renders the pass to a smaller target. */
+  setPostPasses(passes) { this.postPasses = passes || []; return this; }
+  clearPostPasses() { this.postPasses = []; return this; }
+  /** G7: render the scene into `rt`, run the pass chain (ping-pong targets per scale), blit the last pass to the canvas. */
+  renderChain(rt) {
+    const gl = this.gl;
+    const passes = (this.postPasses || []).slice();
+    this._unbindPostUnits();   // avoid feedback loops when rt.tex was left bound on 6/7
+    const saveAspect = this.view[ABI.V_ASPECT];
+    if (!this._chainVao) this._chainVao = gl.createVertexArray();
+    if (!passes.length) {
+      this.view[ABI.V_ASPECT] = rt.w / rt.h;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fbo);
+      this._rtTarget = rt;
+      this.render();
+      this._rtTarget = null;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      this.view[ABI.V_ASPECT] = saveAspect;
+      this._ensurePost();
+      gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(this._postProg);
+      gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, rt.tex);
+      gl.uniform1i(this._postTex, 7); gl.uniform1i(this._postMode, 0);
+      gl.bindVertexArray(this._postVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST);
+      gl.useProgram(this.prog); this._lastMat = -1; this._invalidateDlist();
+      return;
+    }
+    this.view[ABI.V_ASPECT] = rt.w / rt.h;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fbo);
+    this._rtTarget = rt;
+    this.render();
+    this._rtTarget = null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.view[ABI.V_ASPECT] = saveAspect;
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindVertexArray(this._chainVao);
+    // ping-pong buffers per scale, sized from rt
+    const bufs = {};
+    const getBuf = (scale, i) => {
+      const k = String(scale);
+      if (!bufs[k]) {
+        const w = Math.max(1, Math.round(rt.w * scale)), h = Math.max(1, Math.round(rt.h * scale));
+        bufs[k] = [this.addRenderTarget(w, h), this.addRenderTarget(w, h)];
+      }
+      return bufs[k][i % 2];
+    };
+    let prevTex = rt.tex;
+    for (let i = 0; i < passes.length; i++) {
+      const p = passes[i], last = i === passes.length - 1;
+      const ps = p.scale !== undefined ? p.scale : 1;
+      const { prog, loc } = this._getPassProg(p.fragSrc);
+      gl.useProgram(prog);
+      let tw = this.canvas.width, th = this.canvas.height;
+      if (last) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, tw, th);
+      } else {
+        const t = getBuf(ps, i);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+        tw = t.w; th = t.h;
+        gl.viewport(0, 0, tw, th);
+      }
+      // default: u_tex = previous pass output
+      if (loc.u_tex) {
+        gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, prevTex);
+        gl.uniform1i(loc.u_tex, 7);
+      }
+      for (const [un, which] of Object.entries(p.samplers || {})) {
+        if (!loc[un]) continue;
+        const unit = which === 'scene' ? 6 : 7;
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, which === 'scene' ? rt.tex : prevTex);
+        gl.uniform1i(loc[un], unit);
+      }
+      for (const [un, val] of Object.entries(p.uniforms || {})) {
+        const l = loc[un]; if (!l) continue;
+        if (typeof val === 'number') gl.uniform1f(l, val);
+        else if (Array.isArray(val)) {
+          if (val.length === 2) gl.uniform2f(l, val[0], val[1]);
+          else if (val.length === 3) gl.uniform3f(l, val[0], val[1], val[2]);
+          else if (val.length === 4) gl.uniform4f(l, val[0], val[1], val[2], val[3]);
+        } else if (val && val.length !== undefined) gl.uniform1fv(l, val);
+      }
+      if (loc.u_res) gl.uniform2f(loc.u_res, tw, th);
+      if (loc.u_time) gl.uniform1f(loc.u_time, (typeof p.time === 'number' ? p.time : performance.now() / 1000));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (!last) prevTex = getBuf(ps, i).tex;
+    }
+    gl.bindVertexArray(null);
+    this._unbindPostUnits();
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(this.prog);
+    this._lastMat = -1;
+    this._invalidateDlist();
+  }
+  /** G7: bloom — bright-pass (threshold) at reduced scale, separable Gaussian blur (H+V), additive composite over the scene. */
+  renderBloom(rt, opts = {}) {
+    const th = opts.threshold !== undefined ? opts.threshold : 0.8;
+    const inten = opts.intensity !== undefined ? opts.intensity : 0.6;
+    const rad = opts.radius !== undefined ? opts.radius : 1.0;
+    const sc = opts.scale !== undefined ? opts.scale : 0.5;
+    const brightFS = `#version 300 es
+precision highp float; in vec2 v_uv; out vec4 o; uniform sampler2D u_tex; uniform float u_threshold;
+void main() { vec3 c = texture(u_tex, v_uv).rgb; float l = max(c.r, max(c.g, c.b)); vec3 b = c * max(l - u_threshold, 0.0) / max(l, 1e-4); o = vec4(b, 1.0); }`;
+    const blurFS = `#version 300 es
+precision highp float; in vec2 v_uv; out vec4 o; uniform sampler2D u_tex; uniform vec2 u_dir; uniform vec2 u_res;
+void main() { vec2 px = u_dir / u_res; vec3 s = texture(u_tex, v_uv).rgb * 0.227027;
+  s += (texture(u_tex, v_uv + px * 1.384615).rgb + texture(u_tex, v_uv - px * 1.384615).rgb) * 0.316216;
+  s += (texture(u_tex, v_uv + px * 3.230769).rgb + texture(u_tex, v_uv - px * 3.230769).rgb) * 0.070270; o = vec4(s, 1.0); }`;
+    const compFS = `#version 300 es
+precision highp float; in vec2 v_uv; out vec4 o; uniform sampler2D u_tex; uniform sampler2D u_scene; uniform float u_intensity;
+void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u_intensity; o = vec4(c, 1.0); }`;
+    const prev = this.postPasses || [];
+    this.postPasses = [
+      { fragSrc: brightFS, scale: sc, uniforms: { u_threshold: th } },
+      { fragSrc: blurFS, scale: sc, uniforms: { u_dir: [rad, 0] } },
+      { fragSrc: blurFS, scale: sc, uniforms: { u_dir: [0, rad] } },
+      { fragSrc: compFS, uniforms: { u_intensity: inten }, samplers: { u_scene: 'scene' } },
+    ];
+    this.renderChain(rt);
+    this.postPasses = prev;
+    return this;
+  }
+
   /** Sun shadow map (Phase 4.2): depth-only FBO rendered from the kernel's
    *  light-space VP (view[76..91]); the main pass samples it with 2x2 PCF. */
   /** Sun shadow map with modes: setShadows(on, size|opts), opts = {size=1024, mode:'basic'|'pcf'|'pcfsoft'|'vsm',
