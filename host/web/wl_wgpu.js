@@ -908,6 +908,24 @@ export class WeBloodWgpu {
     });
     if (this._scissor) { const sc = this._scissor; pass.setScissorRect(sc.x, Math.max(0, th - (sc.y + sc.h)), Math.max(1, sc.w), Math.max(1, sc.h)); }
     if (this._viewport) { const v = this._viewport; pass.setViewport(v.x, Math.max(0, th - (v.y + v.h)), Math.max(1, v.w), Math.max(1, v.h), 0, 1); }
+    if (this.sky) {
+      this._ensureSky();
+      const k = this._skyData, sk = this.sky;
+      k.set(this._inv4(this.view.subarray(ABI.V_VP, ABI.V_VP + 16)), 0);
+      k[16] = sk.top[0]; k[17] = sk.top[1]; k[18] = sk.top[2]; k[19] = 0;
+      k[20] = sk.horizon[0]; k[21] = sk.horizon[1]; k[22] = sk.horizon[2]; k[23] = 0;
+      k[24] = sk.ground[0]; k[25] = sk.ground[1]; k[26] = sk.ground[2]; k[27] = 0;
+      k[28] = sk.sunDir[0]; k[29] = sk.sunDir[1]; k[30] = sk.sunDir[2]; k[31] = sk.sunSize;
+      k[32] = sk.sunColor[0]; k[33] = sk.sunColor[1]; k[34] = sk.sunColor[2]; k[35] = 0;
+      const ce2 = this.camEye || [0, 0, 0];
+      k[36] = ce2[0]; k[37] = ce2[1]; k[38] = ce2[2]; k[39] = 1;
+      k[40] = tw; k[41] = th; k[42] = 0; k[43] = 0;
+      q.writeBuffer(this._skyBuf, 0, k);
+      pass.setPipeline(this._skyPipe);
+      pass.setBindGroup(0, this._skyGroup);
+      pass.draw(3);
+      this._curPipe = null;
+    }
     if (n > 0) {
       pass.setPipeline(this.pipeline);
       this._curPipe = this.pipeline;
@@ -940,6 +958,75 @@ export class WeBloodWgpu {
 
   /** Golden-image hash — async (WebGPU readback needs mapAsync). Same scene as
    *  the WebGL2 host: seed 1, 60 steps, 256x256, FNV-1a over RGBA (bottom-up). */
+  /** G15-rem: procedural sky (gradient top/horizon/ground + sun disc). { top, horizon, ground, sunDir, sunColor, sunSize }. */
+  setSky(o = {}) {
+    if (!o) { this.sky = null; return this; }
+    this.sky = {
+      top: o.top || [0.12, 0.2, 0.45], horizon: o.horizon || [0.6, 0.55, 0.5], ground: o.ground || [0.05, 0.05, 0.06],
+      sunDir: o.sunDir || [0.3, 0.2, -0.9], sunColor: o.sunColor || [1, 0.95, 0.85], sunSize: o.sunSize !== undefined ? o.sunSize : 0.9994,
+    };
+    return this;
+  }
+  _ensureSky() {
+    if (this._skyPipe) return;
+    const device = this.device;
+    const code = `
+struct SkyU { invVP: mat4x4<f32>, top: vec4<f32>, hor: vec4<f32>, gnd: vec4<f32>, sun: vec4<f32>, sunC: vec4<f32>, cam: vec4<f32>, res: vec4<f32> };
+@group(0) @binding(0) var<uniform> K: SkyU;
+@vertex fn svs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  var p = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));
+  return vec4<f32>(p[i], 0.0, 1.0);
+}
+@fragment fn sfs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+  let ndc = vec2<f32>(p.x / K.res.x * 2.0 - 1.0, p.y / K.res.y * 2.0 - 1.0);
+  let pf = K.invVP * vec4<f32>(ndc, 1.0, 1.0);
+  let dir = normalize(pf.xyz / pf.w - K.cam.xyz);
+  let h = clamp(dir.y, -1.0, 1.0);
+  var c = mix(K.hor.rgb, K.top.rgb, clamp(pow(max(h, 0.0), 0.45), 0.0, 1.0));
+  c = mix(K.gnd.rgb, c, clamp(pow(max(-h, 0.0) * 4.0 + 1.0, 0.0), 0.0, 1.0));
+  if (h < 0.0) { c = mix(K.hor.rgb, K.gnd.rgb, clamp(pow(-h, 0.45), 0.0, 1.0)); }
+  let sd = normalize(K.sun.xyz);
+  let d = dot(normalize(dir), sd);
+  let disc = smoothstep(K.sun.w, K.sun.w + (1.0 - K.sun.w) * 0.5 + 1e-5, d);
+  let glow = pow(max(d, 0.0), 64.0) * 0.35;
+  return vec4<f32>(c + K.sunC.rgb * (disc * 2.0 + glow), 1.0);
+}`;
+    const module = device.createShaderModule({ code });
+    const bgl = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }] });
+    this._skyBuf = device.createBuffer({ size: 176, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this._skyData = new Float32Array(44);
+    this._skyGroup = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: this._skyBuf } }] });
+    this._skyPipe = device.createRenderPipeline({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [bgl] }),
+      vertex: { module, entryPoint: 'svs' },
+      fragment: { module, entryPoint: 'sfs', targets: [{ format: this.format }] },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'always' },
+    });
+  }
+  /** Invert a column-major 4x4. */
+  _inv4(m) {
+    const a = m, inv = new Float32Array(16);
+    const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3], a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
+    const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11], a30 = a[12], a31 = a[13], a32 = a[14], a33 = a[15];
+    const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10;
+    const b03 = a01 * a12 - a02 * a11, b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12;
+    const b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30, b08 = a20 * a33 - a23 * a30;
+    const b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
+    let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+    if (!det) return inv;
+    det = 1 / det;
+    inv[0] = (a11 * b11 - a12 * b10 + a13 * b09) * det; inv[1] = (a02 * b10 - a01 * b11 - a03 * b09) * det;
+    inv[2] = (a31 * b05 - a32 * b04 + a33 * b03) * det; inv[3] = (a22 * b04 - a21 * b05 - a23 * b03) * det;
+    inv[4] = (a12 * b08 - a10 * b11 - a13 * b07) * det; inv[5] = (a00 * b11 - a02 * b08 + a03 * b07) * det;
+    inv[6] = (a32 * b02 - a30 * b05 - a33 * b01) * det; inv[7] = (a20 * b05 - a22 * b02 + a23 * b01) * det;
+    inv[8] = (a10 * b10 - a11 * b08 + a13 * b06) * det; inv[9] = (a01 * b08 - a00 * b10 - a03 * b06) * det;
+    inv[10] = (a30 * b04 - a31 * b02 + a33 * b00) * det; inv[11] = (a21 * b02 - a20 * b04 - a23 * b00) * det;
+    inv[12] = (a11 * b07 - a10 * b09 - a12 * b06) * det; inv[13] = (a00 * b09 - a01 * b07 + a02 * b06) * det;
+    inv[14] = (a31 * b01 - a30 * b03 - a32 * b00) * det; inv[15] = (a20 * b03 - a21 * b01 + a22 * b00) * det;
+    return inv;
+  }
+
   /** G15-rem (WGSL): GPGPU ping-pong — two RGBA8 targets, a custom fragment runs per step reading the
    *  previous state via `t` (plus `s` sampler); `init` fragment seeds the first target.
    *  Fragment contract: `@fragment fn pfs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32>`. */
