@@ -941,7 +941,7 @@ export class WebGLRenderer {
     body = body.replace(/^\s*#include\s+<[^>]*>\s*$/gm, '');
     body = body.replace(/\bvCol\b/g, 'v_col');
     const _keepV = new Set(['v_wp','v_wn','v_uv','v_tint','v_col','v_fog','vShadowCoord','v_sha']);
-    body = body.replace(/^\s*(?:in|varying)\s+(?:(?:flat|smooth|centroid)\s+)?(?:(?:lowp|mediump|highp)\s+)?(vec[234]|float)\s+([A-Za-z_][A-Za-z0-9_,\s]*);[^\n]*$/gm, (m, ty, names) => {
+    body = body.replace(/^\s*(?:in|varying)\s+(?:(?:flat|smooth|centroid)\s+)?(?:(?:lowp|mediump|highp)\s+)?(vec[234]|float)\s+([A-Za-z_][A-Za-z0-9_, \t]*);[^\n]*$/gm, (m, ty, names) => {
       for (const raw of names.split(',')) {
         const nm = raw.trim(); if (!nm || _keepV.has(nm)) continue;
         const fb = nm === 'vAlpha' ? '1.0' : ty === 'float' ? '0.0' : ty === 'vec2' ? 'vec2(0.0)' : ty === 'vec3' ? 'vec3(0.0,1.0,0.0)' : 'vec4(0.0,0.0,0.0,1.0)';
