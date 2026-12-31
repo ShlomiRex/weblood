@@ -528,3 +528,19 @@ Capacity: weblood cannot exceed 4096 entities per scene (kernel ENT_CAP), so its
 - Kernel export `wl_despawn(state, id)` (swap-remove via tables.despawn); host despawn/growBatch/shrinkBatch (grows ids array safely); checksum unchanged (no layout change). Kernel 62933 B.
 - External webgl-engine-bench cubes ramp (quick, headed Chromium 153, M1): **weblood 256,000 max N @60fps** (playcanvas 352,000 — 73%; littlejs-instanced 320,000 — 80%; three-instanced 288,000 — 89%; three-mesh 14,000 — 1829%).
   weblood error at the next ramp step (512,000 > ENT_CAP 262144). Fixed-N 65536: frame 16.7 ms, CPU 6.1 ms, sim 1.7 ms.
+
+
+### Optimization pass 5 — ENT_CAP 524288 (ABI 23) + ref-N CPU fixed by shrinkBatch
+- ENT_CAP/MAX_INST 262144 -> 524288 (static TEXTURE_2D_ARRAY 3x16384x32; state 19,400,480 floats ~77.6 MB, drawlist 2,129,936 floats),
+  wl_version 23, checksum re-pinned 16367279243278034440 / 0xe32441c113362608, pins 55/55, goldens unchanged.
+- External webgl-engine-bench cubes ramp (quick, headed Chromium 153, M1):
+  | scene | max N @60fps | vs best | render CPU @ref N (5,000) |
+  |---|---|---|---|
+  | playcanvas-instanced | 352,000 | 100% | 1.70 |
+  | littlejs-instanced | 320,000 | 91% | 1.60 |
+  | three-instanced | 288,000 | 82% | 1.75 |
+  | **weblood** | **256,000** | **73%** | **2.00** (was 5.15 before grow/shrink batch) |
+  | littlejs | 80,000 | 23% | 1.20 |
+  | three-mesh | 15,000 | 4% | 9.30 |
+  weblood now passes at 256k, fails the 512k step on frame budget (CPU-bound, not cap-bound: cap is 524,288).
+  Ref-N CPU 5.15 -> 2.00 ms (shrinkBatch despawns the tail; close to three-instanced 1.75).

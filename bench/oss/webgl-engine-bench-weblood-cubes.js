@@ -2,7 +2,7 @@
 // (spawnBatch/setBatchTransforms): transforms written as one packed Float32Array per frame.
 import { Weblood } from '../../weblood/wl.js';
 import * as G from '../../weblood/wl_geo.js';
-const CAP = 262144;
+const CAP = 524288;
 let eng, meshId, bi, data, cap = 0, n = 0, tinted = 0;
 export default {
   engine: 'weblood', variant: 'instances',

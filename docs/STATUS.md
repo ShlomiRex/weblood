@@ -103,3 +103,8 @@ Probes: 16k/65k/131k entities static -> 2 draw calls each, 0.0 ms CPU median. Bu
 Static store as 3x16384x16 texture array (band uploads), ENT_CAP 262144; external webgl-engine-bench cubes ramp: weblood 240,000
 max N @60fps (playcanvas 352,000, littlejs-instanced 320,000, three-instanced 288,000, three-mesh 14,000) — up from 4,096.
 Checksum 13653331373276407304, pins 55/55, goldens unchanged.
+
+
+## Optimization pass 5 — ENT_CAP 524288 (ABI 23)
+Cap 524,288; external ramp weblood 256,000 max N @60fps, ref-N render CPU 5.15 -> 2.00 ms (vs three-instanced 1.75).
+Checksum 16367279243278034440, pins 55/55, goldens unchanged.
