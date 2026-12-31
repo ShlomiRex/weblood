@@ -8,6 +8,7 @@
 // The numbers below mirror kernel/scene/caps.blood — keep all three in sync
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 import { computeVertexNormals } from './wl_geo.js';
+import { parseOBJ, parseMTL, parseSTL, parsePLY } from './wl_loaders.js';
 export const ABI = {
   VERSION: 15,
   STATE_FLOATS: 149280, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 16912,
@@ -264,6 +265,43 @@ export class Weblood {
   }
   /** Force the next render to re-emit + re-establish GL state. */
   _invalidateDlist() { if (this.state) this.state[ABI.H_DLIST_GEN] = -1; this._lastMat = -1; }
+
+  /** G6: Wavefront OBJ loader (auto-loads mtllib relative to objUrl). Returns mesh id (spawn it). */
+  async loadOBJ(objUrl, opts = {}) {
+    const base = objUrl.replace(/[^/]*$/, '');
+    const text = await (await fetch(objUrl, { cache: 'no-store' })).text();
+    const parsed = parseOBJ(text);
+    let mat = null;
+    const mtlUrl = opts.mtlUrl || (parsed.mtllib ? base + parsed.mtllib : null);
+    if (mtlUrl) {
+      try { const mats = parseMTL(await (await fetch(mtlUrl, { cache: 'no-store' })).text()); mat = mats[parsed.materials[0]] || null; } catch (e) { mat = null; }
+    }
+    const col = opts.color || (mat ? mat.color : [0.82, 0.8, 0.76]);
+    const matProps = { color: col, kind: opts.kind || 'phong', specPow: (mat && mat.ns) || 32 };
+    if (mat && mat.spec) matProps.specInt = Math.min(1, (mat.spec[0] + mat.spec[1] + mat.spec[2]) / 3);
+    const mesh = this.addGeometry(parsed.geometry, matProps);
+    if (mat && mat.mapKd) {
+      try {
+        const slot = await this.addTexture(base + mat.mapKd, { wrap: 'repeat' });
+        const matIx = (this.geo[ABI.G_MAT_COUNT] | 0) - 1;
+        this.setMaterial(matIx, { kind: opts.kind || 'standard' });
+        this.setMaterialTex(matIx, slot);
+      } catch (e) { /* texture optional */ }
+    }
+    return mesh;
+  }
+  /** G6: STL loader (binary or ASCII). Returns mesh id. */
+  async loadSTL(url, opts = {}) {
+    const buf = await (await fetch(url, { cache: 'no-store' })).arrayBuffer();
+    const g = parseSTL(new Uint8Array(buf));
+    return this.addGeometry(g, { color: opts.color || [0.8, 0.8, 0.82], kind: opts.kind || 'phong' });
+  }
+  /** G6: PLY loader (ascii + binary_little_endian). Returns mesh id. */
+  async loadPLY(url, opts = {}) {
+    const buf = await (await fetch(url, { cache: 'no-store' })).arrayBuffer();
+    const g = parsePLY(new Uint8Array(buf));
+    return this.addGeometry(g, { color: opts.color || [0.8, 0.78, 0.74], kind: opts.kind || 'phong' });
+  }
 
   /** G3: register a runtime geometry ({positions, normals?, uvs?, indices?}) in the kernel geo arena.
    *  Writes verts (pos3+nrm3+uv2 = 8 f32) + packed u16 indices + mesh header + material slot,

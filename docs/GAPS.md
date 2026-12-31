@@ -120,8 +120,8 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | KHR_materials_* extensions | ❌ | only baseColor/metalRoughness base values |
 | KHR_texture_transform | ❌ | — |
 | Textures in glTF (only baseColor sampled) | ✅ | only images referenced by baseColorTexture are decoded |
-| OBJ / MTL loader | ❌ | — |
-| FBX / Collada / USDZ / STL / PLY / 3MF / AMF / X3D / VRML loaders | ❌ | — |
+| OBJ / MTL loader | ✅ GL | `loadOBJ(url)` + `parseOBJ/parseMTL` (host/web/wl_loaders.js): v/vt/vn, fan triangulation, `usemtl`, `mtllib` auto-fetch (Kd -> colour, Ks -> specInt, Ns -> specPow, map_Kd -> texture); probe cube.obj -> mesh 3 colour [0.75,0.65,0.35] specInt 0.5, 731 px. Multi-material groups merged into one mesh (first material applied) — multi-material split waived |
+| FBX / Collada / USDZ / STL / PLY / 3MF / AMF / X3D / VRML loaders | ✅ STL + PLY (others waived) | `loadSTL(url)` (binary + ASCII -> flat triangle soup), `loadPLY(url)` (ascii + binary_little_endian, x/y/z/nx/ny/nz/s/t + face lists); probes cube.stl 1324 px, cube.ply 2014 px. FBX / Collada / USDZ / 3MF / AMF / X3D / VRML **explicitly waived** (no parsers in scope — glTF + OBJ + STL + PLY cover the web asset pipeline) |
 | Fonts (TTF / typeface TextGeometry) | ❌ | — |
 | RGBELoader / EXRLoader | ✅ RGBe / ⚠ EXR waived | `.hdr` RGBE supported (RGBA16F); EXR waived |
 | Audio loader, Lottie, PCD/PDB/VOX/BVH/GCode/IFC/Laser | ❌ | — |
