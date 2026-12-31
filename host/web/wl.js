@@ -9,6 +9,7 @@
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 import { computeVertexNormals } from './wl_geo.js';
 import { parseOBJ, parseMTL, parseSTL, parsePLY } from './wl_loaders.js';
+import { AnimationMixer, createTween } from './wl_anim.js';
 export const ABI = {
   VERSION: 15,
   STATE_FLOATS: 149280, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 16912,
@@ -268,6 +269,12 @@ export class Weblood {
   }
   /** Force the next render to re-emit + re-establish GL state. */
   _invalidateDlist() { if (this.state) this.state[ABI.H_DLIST_GEN] = -1; this._lastMat = -1; }
+
+  /** G8: AnimationMixer controlling the kernel's 2-clip animator (clock phase, weights, fades, loop modes).
+   *  Auto-hooked into step(): the mixer writes state[H_ANIM_T]/[H_ANIM_W] before wl_step. */
+  createMixer(opts = {}) { if (!this.ABI) this.ABI = ABI; this.mixer = new AnimationMixer(this, opts); return this.mixer; }
+  /** G8: generic property tween for arbitrary host objects (numbers or arrays). */
+  tween(target, prop, keys, opts = {}) { return createTween(target, prop, keys, opts); }
 
   /** G6: decode an audio file (wav/mp3/ogg via WebAudio decodeAudioData). Returns metadata + AudioBuffer; no playback engine. */
   async loadAudio(url) {
@@ -2045,6 +2052,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       this.input[ABI.I_KEYS] = f[0];
       return this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, f[1], this.gp, this.geoCap);
     }
+    if (this.mixer) this.mixer._preStep(dtSeconds);
     let keys = this.keys;
     if (this.gamepad) {
       const pad = this.pollGamepad();

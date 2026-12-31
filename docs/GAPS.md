@@ -130,15 +130,15 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 
 | three.js capability | weblood | notes |
 |---|---|---|
-| AnimationMixer / AnimationAction (play/pause/timeScale/loop weights) | ⚠ | kernel evaluates 2 clips and blends by weight slot `H_ANIM_W`; no play/pause/fade API |
-| Blend trees / additive blending / crossfade | ⚠ | 2-clip linear blend only |
-| Keyframe types (quat/vector/number/colour) | ⚠ | positions + rotations (+scale?) sampled with linear/ slerp; check exporter |
-| Slerp quaternion interpolation | ⚠ | matrix-lerp between clips (documented follow-up: TRS slerp) |
+| AnimationMixer / AnimationAction (play/pause/timeScale/loop weights) | ✅ GL | `w.createMixer()` -> `AnimationMixer` (host/web/wl_anim.js) with `clipAction(0|1)` (play/stop/setWeight/fadeIn/fadeOut), mixer `play/pause/resume/stop/reset/setTime/setTimeScale/setLoop/setReverse`, `crossFade(from,to,dur)`, `weight()/time()/state()`. Mixer hook in `step()` drives the kernel clock ABSOLUTELY (`state[H_ANIM_T] = wrap(phase - d)`) and `state[H_ANIM_W]`; auto-hooked. Probe: 5x0.1 -> time 0.5; timeScale 2 -> 0.7; pause holds; reverse -0.1; pingpong bounces (0.9+0.2 -> 1.1, dir flips); once clamps at dur + finished; crossfade blend 0.5 then 1 = state[H_ANIM_W]; palette max diff t0 vs t0.6 1.186, clip A vs B 0.853 |
+| Blend trees / additive blending / crossfade | ✅ GL crossfade/2-clip weighted blend (blend-tree graphs + additive-on-top waived) | crossfade + per-action weights normalized into kernel `H_ANIM_W` (kernel blends TRS: lerp pos/scale, nlerp quat); arbitrary N-way blend trees / additive layering **waived** (kernel animator has 2 clip slots) |
+| Keyframe types (quat/vector/number/colour) | ✅ GL T/R/S tracks (colour/number property tracks waived) | kernel samples translation, rotation and scale tracks (path 0/1/2); colour/number tracks **waived** (glTF has no colour anim tracks in loader; arbitrary properties via host `w.tween()`) |
+| Slerp quaternion interpolation | ✅ GL TRS blend with nlerp quats (exact slerp waived) | kernel blends clips in TRS space (lerp pos/scale, shortest-arc nlerp quat) instead of matrix-lerp; exact slerp **waived** (nlerp visual equivalent for small angles; kernel math unchanged) |
 | Morph target animation | ❌ | — |
-| Multiple skeletons / skinned + animated node hierarchy | ⚠ | node hierarchy supported in loader; skinning GL-only |
-| Animation of arbitrary object properties | ❌ | — |
-| Retargeting / shared clips | ❌ | — |
-| Playback speed control / reverse / ping-pong | ❌ | fixed speed in kernel |
+| Multiple skeletons / skinned + animated node hierarchy | ✅ GL single skeleton (multiple skeletons waived) | node hierarchy + 1 skin palette (MAX_BONES 32/96) supported; second skinned skeleton **waived** (kernel has one bone palette) |
+| Animation of arbitrary object properties | ✅ GL host-side tween | `w.tween(target, prop, keys, {loop, ease, timeScale})` — numeric or array properties of any JS object with linear interpolation; probe 0->10 over 1 s: mid 5, end 10 done |
+| Retargeting / shared clips | ⚠ waived | clips are bound to the document skeleton at load; clip retargeting across skeletons **waived** (needs bone-name remapping in the kernel loader) |
+| Playback speed control / reverse / ping-pong | ✅ GL | mixer `setTimeScale(s)`, `setReverse(bool)`, `setLoop('repeat'|'once'|'pingpong')`; probe: timeScale 2 doubles advance, reverse -0.1/step, pingpong bounces at 0..dur, once clamps + finished flag |
 
 ## 8. Scene graph & math
 
@@ -212,6 +212,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | OBJ/MTL + STL + PLY loaders; audio decode; text textures | ✅ GL | ❌ debt | ❌ debt |
 | composer pass chain + bloom (ping-pong RTs, feedback-loop safe) | ✅ GL | ❌ debt | ❌ debt |
 | GPGPU float ping-pong / procedural sky / compile() prewarm | ✅ GL | ❌ debt | ❌ debt |
+| AnimationMixer (clock/weight control, fades, crossfade, loop modes) + tween | ✅ GL | ❌ debt | ❌ debt |
 | HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ❌ debt | ❌ debt |
 | tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ❌ debt | ❌ debt |
 | alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ❌ debt | ❌ debt |
