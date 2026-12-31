@@ -33,23 +33,32 @@ determinism pins on every step.
    and total) are reported side by side; "we wrote it ourselves" never counts as
    tested — it must be exercised and captured.
 
-## MILESTONES (G1–G13 — every GAPS.md §13 workload, ordered)
+## MILESTONES (G1–G13 — ordered by impact, highest first)
 
-| # | Milestone (GAPS.md section) | Exit criterion |
-|---|---|---|
-| G1 | **Render state & output** (§1) | alpha blending + transparent sorting, per-material side/wireframe/polygon-offset, layers/render-order, MSAA render targets, render-target readback, depth textures, FogExp2, full tone-mapping choices |
-| G2 | **Textures & images** (§4) | wrap modes (REPEAT/MIRROR), aniso, texture transform, canvas/video/data textures, cube maps, HDR/EXR loaders, compressed formats (DDS/ETC/ASTC), linear/sRGB colour-space workflow |
-| G3 | **Materials & shading** (§2) | PBR metal/rough (`MeshStandardMaterial`-class) + physical subset, Basic/Lambert/Toon/Matcap/Normal/Depth models, main-pass custom shader hook (`ShaderMaterial`/`onBeforeCompile`-like), bump/displacement/light/AO/alpha maps, vertex colours, per-material env/PMREM IBL |
-| G4 | **Geometry builders** (§5) | runtime BufferGeometry-equivalent API, built-in primitive set (Box…TorusKnot, Tube, Lathe, Extrude, Shape, Convex, Polyhedron, Edges, Wireframe, Text), curves/splines/2D shapes, geometry utils (merge, computeNormals/Tangents, toNonIndexed) |
-| G5 | **Lighting & shadows** (§3) | SpotLight (+penumbra/cookies), RectAreaLight, LightProbe, multi-light shadows, PCF/PCFSoft/VSM + map size/bias controls, shadow auto-update, light helpers, physically correct intensity/decay |
-| G6 | **Loaders & formats** (§6) | Draco + meshopt + glTF extensions (`KHR_texture_transform`, `KHR_materials_*`, sparse, quantized), OBJ/STL importers, fonts, RGBE/EXR, audio loader (host service), remaining format loaders either implemented or waived with reason |
-| G7 | **Morph targets** (§7) | morph positions/normals/colours in loader + shaders + animation (Flamingo.glb path end-to-end) |
-| G8 | **Animation API & blending** (§7) | play/pause/timeScale/crossfade/fade API, slerp TRS blending (replace matrix-lerp), scale tracks, blend trees/additive, multiple skeletons, retargeting/shared clips |
-| G9 | **Picking & controls** (§9) | triangle-accurate raycast (instanced, lines, points, sprites, layers/near-far, recursive), sprites/billboards, OrbitControls/Trackball/PointerLock-equivalent host controls |
-| G10 | **Post-processing & effects** (§10) | pass chain/composer + bloom (min), SSAO/TAA-class passes, MSAA RT, multiple render targets, cube/array RTs, Reflector/planar reflection, sky model, GPGPU hooks, shader prewarm (`compile`) |
-| G11 | **Backend parity: WebGPU + Metal** (§12) | both hosts reach full GL feature set: equirect env map, normal maps (derivative TBN), emissive map, shadows, post + setPostShader, lines/points overlays, KTX2, skinning (or explicit waiver), shader prewarm; own goldens verified |
-| G12 | **Ecosystem & tooling** (§11) | WebXR, Web Audio (host service), physics bindings, OffscreenCanvas/worker rendering, npm `@weblood/core` 0.8, examples corpus ≥ 60 ported official pages, TypeScript types, docs |
-| G13 | **Known issues register** | every row in GAPS.md §13–14 (backlog + known issues register) fixed or documented with a reason: Star Swarm tint-pale rendering, heap-metric variance (document same-page protocol), `bench/goldens.tsv` parity discipline, any other recorded defect |
+Ranking rule: **how many real three.js r160 scenes/games a milestone unlocks and how much
+visual/functional surface it adds**, not how easy it is to build. Small cleanups (known
+issues) come last.
+
+| # | Milestone (GAPS.md section) | Why this rank | Exit criterion |
+|---|---|---|---|
+| G1 | **Materials & shading** (§2) | Touches every visible object: 36 material examples + PBR/IBL look. Nothing else lifts visual parity this much. | PBR metal/rough (`MeshStandardMaterial`-class) + physical subset, Basic/Lambert/Toon/Matcap/Normal/Depth models, **main-pass custom shader hook** (`ShaderMaterial`/`onBeforeCompile`-like), full map set (emissive, AO, bump, displacement, alpha, alphaTest), vertex colours, per-material env/PMREM IBL, side/wireframe controls |
+| G2 | **Textures & images** (§4) | Prerequisite for PBR/IBL and for real assets (KTX2-Basis, HDR/EXR, cube maps, wrap/aniso). | wrap modes (REPEAT/MIRROR), anisotropy, texture transform, canvas/video/data textures, cube maps, HDR/EXR loaders, compressed formats (DDS/ETC/ASTC), KTX2 Basis Universal transcode, linear/sRGB colour-space workflow |
+| G3 | **Geometry builders** (§5) | Largest single example bucket (geometry/*, buffergeometry/*, shapes, text, parametric, convex, tube, lathe…): stops requiring baked glTF for every scene. | runtime BufferGeometry-equivalent API, full built-in primitive set (Box…TorusKnot, Tube, Lathe, Extrude, Shape, Convex, Polyhedron, Edges, Wireframe, Text), curves/splines/2D shapes, geometry utils (merge, computeNormals/Tangents, toNonIndexed) |
+| G4 | **Render state & output** (§1) | Transparency and render-target breadth gate most "modern look" scenes (glass, particles, decals, HUD). | alpha blending + transparent sorting, per-material side/wireframe/polygon-offset, layers/render-order, MSAA render targets, RT readback, depth textures, FogExp2, full tone-mapping choices, logarithmic depth, MRT |
+| G5 | **Lighting & shadows** (§3) | Light/shadow type coverage (6 light + 7 shadow examples) + multi-shadow scenes. | SpotLight (+penumbra/cookies), RectAreaLight, LightProbe, multi-light shadows, PCF/PCFSoft/VSM + map size/bias controls, shadow auto-update, light helpers, physically-correct intensity/decay |
+| G6 | **Loaders & formats** (§6) | Real-world asset pipeline: Draco/meshopt/glTF extensions, OBJ/STL, fonts, RGBE/EXR. | Draco + meshopt + glTF extensions (`KHR_texture_transform`, `KHR_materials_*`, sparse, quantized), OBJ + STL importers, fonts, RGBE/EXR, audio loader; remaining loaders implemented or waived with reason |
+| G7 | **Post-processing & effects** (§10) | 25-example post/compute bucket; biggest visual lever after materials. | composer pass chain + bloom (min), SSAO/TAA-class passes, MSAA/MRT, cube/array RTs, Reflector/planar reflection, sky model, GPGPU hooks, shader prewarm (`compile`) |
+| G8 | **Animation API & blending** (§7) | Character/game animation parity (6 animation examples): mixer-style control + proper blending. | play/pause/timeScale/crossfade/fade API, slerp TRS blending (replace matrix-lerp), scale tracks, blend trees/additive, multiple skeletons, retargeting/shared clips |
+| G9 | **Morph targets** (§7) | Unlocks morph-only assets (Flamingo.glb) and facial/squash animation. | morph positions/normals/colours in loader + shaders + animation, end-to-end Flamingo.glb |
+| G10 | **Picking & controls** (§9) | Interactive scenes and camera ergonomics (most official examples ship OrbitControls). | triangle-accurate raycast (instanced, lines, points, sprites, layers, near/far, recursive), sprites/billboards, OrbitControls/Trackball/PointerLock-equivalent host controls |
+| G11 | **Backend parity: WebGPU + Metal** (§12) | Required by criterion 5, but cheapest when ported per feature **as each lands** — debt tracked in GAPS §12. | every GL feature in G1–G10 has a WGPU + Metal equivalent or a tracked, dated debt; final gate = zero debt + own goldens verified + native match=YES |
+| G12 | **Ecosystem & tooling** (§11) | Breadth, not core parity: XR, audio, physics, workers, packaging. | WebXR, Web Audio (host service), physics bindings, OffscreenCanvas/worker rendering, npm `@weblood/core` 0.8, examples corpus ≥ 60 ported official pages, TypeScript types |
+| G13 | **Known-issues register** (§14) | Small, do last (K1–K7): tint-pale, heap-metric protocol, dead `setSun`, AO/emissive slot surfacing, bench chunking note. | every row in GAPS.md §14 fixed or documented with a reason |
+
+**Rule of thumb while working:** finish a G-milestone end-to-end (all rows + bench scenario +
+docs + commit) before opening the next; within a milestone take the biggest bucket first.
+G11 parity debt is updated in the same commit as each GL feature it concerns — no
+feature lands without at least a GAPS §12 debt row.
 
 ## DEFINITION OF DONE FOR ONE ROW / BUCKET
 

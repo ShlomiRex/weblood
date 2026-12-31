@@ -209,33 +209,30 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | skinning (bones) | ✅ | ❌ (by design, documented) | ❌ |
 | goldens | `0xd6939835f4fba2af` | `0x92cd3d0bb5ac71bd` | `0x92cd3d0bb5ac71bd` (native match=YES) |
 
-## 13. Prioritized gap backlog
+## 13. Impact-ordered backlog (mirrors GOAL.md milestones, highest impact first)
 
-**P0 — visible parity gaps in everyday scenes**
-1. Alpha blending / transparency + per-material side/wireframe controls.
-2. Texture wrap modes (REPEAT/MIRROR) + texture transform; sampler fidelity.
-3. Base-colour + emissive + AO map plumbing through glTF loader and both backends.
-4. Runtime geometry API (BufferGeometry-equivalent) so scenes need not be baked to glTF.
-5. Custom main-pass shader hook (`onBeforeCompile`-like) on GL (M8 remainder).
-6. Normal maps in WGPU + Metal; shadows in WGPU + Metal.
+Impact = how many real three.js r160 scenes/games a milestone unlocks and how much visual
+or functional surface it adds. Sizes: S ≈ days, M ≈ week, L ≈ weeks, XL ≈ month+ (rough).
 
-**P1 — format & feature coverage**
-7. Draco + meshopt + KHR_texture_transform + KHR_materials_* in the glTF loader.
-8. KTX2 Basis Universal transcoding (UASTC/ETC1S) + wrap modes.
-9. Morph targets (loader + shader) — unlocks Flamingo.glb-style assets.
-10. SpotLight, HemisphereLight gradients per-backend, multiple shadow lights, FogExp2.
-11. Animation API: play/pause/timeScale/crossfade; slerp blend; scale tracks.
-12. Triangle-accurate raycast (instanced, lines, points).
-13. Sprites, billboards, kernel line meshes.
-14. Post-processing chain (bloom at least) + MSAA RT + render-target readback.
+| rank | milestone (GOAL.md) | GAPS sections | impact | size |
+|---|---|---|---|---|
+| 1 | G1 Materials & shading | §2 | every visible object; 36 material examples; PBR + main-pass custom shaders | L |
+| 2 | G2 Textures & images | §4 | prerequisite for PBR/IBL + real assets (KTX2-Basis, HDR, cube maps, wrap/aniso) | L |
+| 3 | G3 Geometry builders | §5 | largest example bucket; runtime geometry ends glTF baking | L |
+| 4 | G4 Render state & output | §1 | transparency/sorting, MSAA/RT breadth, colour-space workflow | M–L |
+| 5 | G5 Lighting & shadows | §3 | spot/area/probe lights, multi-shadow, VSM/PCFSoft | M |
+| 6 | G6 Loaders & formats | §6 | Draco/meshopt/extensions/OBJ/STL/fonts — real asset pipeline | M |
+| 7 | G7 Post-processing & effects | §10 | composer chain, bloom/SSAO/TAA, Reflector, sky, GPGPU | L |
+| 8 | G8 Animation API & blending | §7 | mixer controls, slerp TRS, blend trees, multiple skeletons | M |
+| 9 | G9 Morph targets | §7 | morph-only assets (Flamingo.glb) | M |
+| 10 | G10 Picking & controls | §9 | triangle raycast, sprites, Orbit/Trackball/PointerLock controls | S–M |
+| 11 | G11 Backend parity WebGPU + Metal | §12 | criterion 5; done per feature as it lands (debt tracked here) | L |
+| 12 | G12 Ecosystem & tooling | §11 | XR, audio, physics, workers, npm 0.8, 60 pages | M |
+| 13 | G13 Known-issues register (§14) | §14 | small cleanups, do last | S |
 
-**P2 — ecosystem breadth**
-15. OBJ/STL/FBX-style importers (at least OBJ/STL simple mesh loaders).
-16. Curves/splines/shape/extrude helpers; Grid/Axes helpers; HDR/EXR loader.
-17. WebXR; planar reflection (Reflector); sky model; GPGPU hooks.
-18. Worker/OffscreenCanvas rendering; shader prewarm.
-19. npm 0.7 → 0.8 with the above; examples corpus to 60 ported pages.
-
+Rule: finish a milestone end-to-end (all rows + bench scenario + docs + commit) before
+opening the next. Within a milestone take the biggest bucket first. G11 parity debt rows
+must be added in the same commit as each new GL feature.
 
 ## 14. Known issues register
 
