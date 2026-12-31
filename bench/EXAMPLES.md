@@ -181,4 +181,11 @@ Corrected run (scene-data now measured = glMem.mesh + glMem.tex):
 | geometry_extrude_shapes | 3.00× | 0.46 MB | 0.43 MB | 2.21 MB | +0.03 MB scene-data |
 
 Criterion 4 (scene-data): PASS 7/8 (tie geometries, +0.03 extrude). Criterion 3
-CPU gate: now 7/8 with geometries_12 FAIL 0.16× (was hidden by the bug).
+CPU gate: 7/8 — geometries_12 FAIL (0.16× first run, 0.35× second run:
+weblood 0.0957 ms vs three 0.0335 ms; three also varied 0.016→0.034 ms between
+runs). Diagnostic probe: the same geometry as ONE mesh / 2 commands costs
+0.0052 ms/frame (kernel 0.0022 ms) with 12 rotated entities — so the bench's
+12-mesh / 12-command fresh path is the suspect (per-command VAO + material +
+texture bind overhead), plus run-to-run variance. Next: profile the fresh
+command loop for the 12-mesh case (cache material binding by matIx; skip
+redundant bindTexture when the slot is unchanged).
