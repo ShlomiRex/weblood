@@ -35,6 +35,7 @@ const W = 1024, H = 640;
 const Q = new URLSearchParams(location.search);
 const SOLO = Q.get('solo');            // 'blood' | 'three' -> measure one side only (no interleaving)
 const ONLY = Q.get('only');            // scenario id filter (debugging)
+const REPS = Math.max(1, parseInt(Q.get('reps') || '1', 10) || 1);   // solo mode: independent passes, median reported
 let engine = null, results = [];
 const bloodCanvas = document.createElement('canvas');
 const threeCanvas = document.createElement('canvas');
@@ -749,9 +750,17 @@ async function runScenarioInner(s) {
   await tick();
   if (window.__exProf) { engine.profOn = true; engine.prof = { k: 0, g: 0 }; }
   let pair;
-  if (SOLO === 'blood') { const b = await bench(frames.bloodFrame); pair = { blood: b, three: NaN, bAll: [b], tAll: [] }; }
-  else if (SOLO === 'three') { const t = await bench(frames.threeFrame); pair = { blood: NaN, three: t, bAll: [], tAll: [t] }; }
-  else pair = await benchPair(frames.bloodFrame, frames.threeFrame, frames.glSync);
+  if (SOLO === 'blood') {
+    const reps = [];
+    for (let k = 0; k < REPS; k++) { reps.push(await bench(frames.bloodFrame)); await settle(); }
+    reps.sort((a, b) => a - b);
+    pair = { blood: reps[reps.length >> 1], three: NaN, bAll: reps, tAll: [] };
+  } else if (SOLO === 'three') {
+    const reps = [];
+    for (let k = 0; k < REPS; k++) { reps.push(await bench(frames.threeFrame)); await settle(); }
+    reps.sort((a, b) => a - b);
+    pair = { blood: NaN, three: reps[reps.length >> 1], bAll: [], tAll: reps };
+  } else pair = await benchPair(frames.bloodFrame, frames.threeFrame, frames.glSync);
   const prof = window.__exProf ? { kMs: +(engine.prof.k / 3400).toFixed(4), gMs: +(engine.prof.g / 3400).toFixed(4), bloodMs: +pair.blood.toFixed(4) } : null;
   if (window.__exProf) { engine.profOn = false; }
   const bloodMs = pair.blood, threeMs = pair.three;

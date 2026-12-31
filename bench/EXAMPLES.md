@@ -548,3 +548,32 @@ enough to certify a 1.25x gate either way. Needs either (a) many repetitions
 (median of N solo runs), or (b) GPU-side timing (EXT_disjoint_timer_query) in
 addition to CPU wall time; and geometries_12's 12-cmds-per-frame weblood cost
 (0.089 ms) deserves its own look (per-command overhead ~7 us).
+
+
+## Median-of-7 solo runs — verdicts for the two contested scenarios
+
+`&reps=N` in solo mode: N independent bench() passes (400 warm + best of 3x600),
+median reported.
+
+| scenario | weblood median | three median | ratio | spread |
+|---|---|---|---|---|
+| geometries_12 | 0.0512 ms | 0.0158 ms | **0.31× FAIL** | 1.55 / 0.25 |
+| animation_skinning_blending | 0.0215 ms | 0.0398 ms | **1.85× PASS** | 1.17 / 0.80 |
+
+So: Xbot (animator + skinned replay) passes solo median; geometries_12 is a
+REAL slow scenario for weblood. Profile of its frame: kernel emit 0.0022 ms,
+so ~49 us is GL: per frame we issue ~10 uniform calls (uVp, uLd, fog, fogCol,
+ambient, tone, exposure, emis, shadowOn...), a `texSubImage2D` of the dirty
+static rows (12 rows x 3 x RGBA32F), an instance `bufferSubData` (52 floats),
+and 12 x (bindVertexArray + uniform material check + drawElementsInstanced)
+= ~40 small GL calls at ~1.3 us each on ANGLE. three does the same 12 draws in
+16 us because it caches program/uniforms per material and doesn't upload a
+texture per frame.
+
+Next optimisations for the fresh path:
+1. skip uniform uploads when unchanged (lights/fog/ambient/tone/shadowOn are
+   static across this scene; uVp changes with the camera) — track a dirty flag;
+2. move per-entity quat/scale into the per-instance record in the drawlist
+   (4 floats today -> 11) so the per-frame `texSubImage2D` disappears and the
+   VS reads the instance buffer only; the static texture stays for tint;
+3. batch the material uniform sets: one uniform4fv for matA+matB via an array.
