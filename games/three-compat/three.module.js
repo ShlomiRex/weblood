@@ -7,7 +7,7 @@ import * as G from 'http://127.0.0.1:8131/host/web/wl_geo.js';
 
 export const REVISION = '160-weblood-compat';
 // harness diagnostics (also used by the benchmark/probe scripts)
-globalThis.__threeCompat = globalThis.__threeCompat || { errors: [], gaps: [], frames: 0, renderer: null, engine: null };
+globalThis.__threeCompat = globalThis.__threeCompat || { errors: [], gaps: [], frames: 0, renderer: null, engine: null, stats: { adds: 0, addMs: 0, ents: 0, geos: 0, mats: 0, syncMs: 0, renderMs: 0, lastN: 0 } };
 addEventListener('error', (e) => globalThis.__threeCompat.errors.push(String(e.message || e.error)));
 addEventListener('unhandledrejection', (e) => globalThis.__threeCompat.errors.push('rejection: ' + String(e.reason && (e.reason.stack || e.reason))));
 export const FrontSide = 0, BackSide = 1, DoubleSide = 2;
@@ -322,8 +322,9 @@ export class WebGLRenderer {
     const w = this._engine;
     if (!this._ready || !w) return;
     window.__threeCompat.frames = this._frames; window.__threeCompat.gaps = Array.from(this._gaps); window.__threeCompat.error = window.__threeCompatError || null;
-    try { this._sync(scene, camera); this._frames++; this.info.render.frame = this._frames;
-      w.render();
+    const st = __threeCompat.stats;
+    try { const s0 = performance.now(); this._sync(scene, camera); st.syncMs = (st.syncMs * 0.9) + (performance.now() - s0) * 0.1; this._frames++; st.lastN = this._objects.size; this.info.render.frame = this._frames;
+      const r0 = performance.now(); w.render(); st.renderMs = (st.renderMs * 0.9) + (performance.now() - r0) * 0.1;
       const ri = w.info ? w.info().render : null;
       if (ri) { this.info.render.calls = ri.calls; this.info.render.triangles = ri.triangles; }
     } catch (e) { window.__threeCompatError = String(e && (e.stack || e)); console.error('[three-compat] render error:', e); }
@@ -357,9 +358,9 @@ export class WebGLRenderer {
     for (const k of ['position', 'normal', 'uv']) {
       const a = geo.attributes[k]; if (a && a.__wlEnt !== undefined) continue;
     }
-    let id;
+    let id; const st = __threeCompat.stats; const t0 = performance.now();
     try {
-      id = w.addGeometry(g, this._matOpts(mat));
+      id = w.addGeometry(g, this._matOpts(mat)); st.adds++; st.geos++; st.mats++; st.addMs += performance.now() - t0;
     } catch (e) {
       this._gap('addGeometry failed: ' + (e && e.message));
       return -1;
@@ -474,14 +475,18 @@ export class WebGLRenderer {
     let ent = this._objects.get(o);
     if (o.visible === false) { if (ent !== undefined) w.setScale(ent, 0); return; }
     if (ent === undefined) {
+      const cap = +(localStorage.getItem('wl_maxmesh') || 0);
+      if (cap && this._objects.size >= cap) { this._gap('bisect object cap ' + cap); return; }
       const id = this._meshIdFor(o.geometry, o.material);
       if (id < 0) return;
       try { ent = w.spawn(id, o._wp.x, o._wp.y, o._wp.z, 1); } catch (e) { this._gap('spawn failed: ' + (e && e.message)); return; }
       this._objects.set(o, ent);
     }
-    w.setPos(ent, o._wp.x, o._wp.y, o._wp.z);
-    w.setQuat(ent, o._wq[0], o._wq[1], o._wq[2], o._wq[3]);
-    w.setScale(ent, o._ws.x, o._ws.y, o._ws.z);
+    const L = o._last, wp = o._wp, wq = o._wq, ws = o._ws;
+    if (!L || L[0] !== wp.x || L[1] !== wp.y || L[2] !== wp.z) { w.setPos(ent, wp.x, wp.y, wp.z); }
+    if (!L || L[3] !== wq[0] || L[4] !== wq[1] || L[5] !== wq[2] || L[6] !== wq[3]) { w.setQuat(ent, wq[0], wq[1], wq[2], wq[3]); }
+    if (!L || L[7] !== ws.x || L[8] !== ws.y || L[9] !== ws.z) { w.setScale(ent, ws.x, ws.y, ws.z); }
+    o._last = [wp.x, wp.y, wp.z, wq[0], wq[1], wq[2], wq[3], ws.x, ws.y, ws.z];
     seen.add(o);
     if (o.castShadow || o.receiveShadow) { /* shadow flags are global (single shadow pass) */ }
   }

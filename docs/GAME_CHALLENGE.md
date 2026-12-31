@@ -113,3 +113,14 @@ match=YES, GL golden 0xd6939835f4fba2af unchanged. Result: `material table full`
 `geo arena full` gaps disappear; the game now builds its full scene, but renders thousands of
 flat per-object meshes -> main-thread saturation (next engine gap: batching/instancing +
 shim scene-graph sync cost).
+
+
+### Shim instrumentation + sync fix (2026-12-31)
+
+Added `window.__threeCompat.stats` (adds/addMs/syncMs/renderMs/lastN) and a bisect knob
+`localStorage.wl_maxmesh=N` (caps registered meshes without touching the game).
+Measurements at cap=200 (7 s): addGeometry 200 calls = 2965 ms (~14.8 ms/call), syncMs 44.9 ms/frame,
+engine renderMs 1.2 ms, ~12 fps. Fix: per-object change detection for setPos/setQuat/setScale
+(static scenery sends 0 host calls/frame) -> syncMs 7.6 ms, ~fps x2, renderMs 1.1 ms.
+Remaining: addGeometry per-call cost (~14.8 ms) and _syncWorld allocations dominate;
+engine render is cheap (1.1 ms / 200 objects).
