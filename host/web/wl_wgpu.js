@@ -10,6 +10,7 @@ struct Globals {
   vp: mat4x4<f32>,
   ld: array<vec4<f32>, 11>,
   amb: vec4<f32>,          // M12 P1: ambient (rgb, 0) — default 0
+  tone: vec4<f32>,         // M12 P2: x = toneMapping on, y = exposure
 };
 @group(0) @binding(0) var<uniform> G: Globals;
 // static per-slot data: 3 vec4 per slot — quat(xyzw) | scale(xyz,0) | tint(rgb,0)
@@ -72,8 +73,16 @@ fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
   return o;
 }
 
+fn aces(c: vec3<f32>) -> vec3<f32> {
+  return (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+}
 @fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
-  return vec4<f32>(i.col * textureSample(tex, samp, i.uv).rgb, 1.0);
+  var col = i.col * textureSample(tex, samp, i.uv).rgb;
+  if (G.tone.x > 0.5) {                       // M12 P2: tone mapping + exposure (same as GLSL host)
+    col = aces(col * G.tone.y);
+    col = pow(max(col, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
+  }
+  return vec4<f32>(col, 1.0);
 }
 `;
 
@@ -90,6 +99,7 @@ export class WeBloodWgpu {
     w.e = instance.exports;
     w.device = device;
     w.ambient = [0, 0, 0];
+    w.toneOn = false; w.toneExposure = 1.0;
     w.format = gpu.getPreferredCanvasFormat();
     if (w.e.__wasm_call_ctors) w.e.__wasm_call_ctors();
     w.abi = w.e.wl_version();
@@ -337,9 +347,9 @@ export class WeBloodWgpu {
 
     const module = device.createShaderModule({ code: WGSL });
     const bgl0 = device.createBindGroupLayout({ entries: [
-      { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
-      { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
-      { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+      { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+      { binding: 1, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+      { binding: 2, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
     ]});
     const bgl1 = device.createBindGroupLayout({ entries: [
       { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
@@ -368,9 +378,9 @@ export class WeBloodWgpu {
       depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
     });
 
-    // globals: vp (16 f32) + lights (44 f32) + ambient (4 f32) = 256 bytes
-    this.globalsBuf = device.createBuffer({ size: 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.gf = new Float32Array(64);
+    // globals: vp (16) + lights (44) + ambient (4) + tone (4) = 272 bytes
+    this.globalsBuf = device.createBuffer({ size: 272, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.gf = new Float32Array(68);
     // static per-slot storage: ENT_CAP * 12 f32
     this.staticBuf = device.createBuffer({ size: ABI.ENT_CAP * 12 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.staticBuf, 0,
@@ -439,6 +449,8 @@ export class WeBloodWgpu {
 
   /** M12 P1: ambient light (rgb), default [0,0,0]. */
   setAmbient(r, g, b) { this.ambient = [r, g, b]; return this; }
+  /** M12 P2: tone mapping (ACES approx + gamma 2.2) with exposure; off by default. */
+  setToneMapping(on, exposure = 1.0) { this.toneOn = !!on; this.toneExposure = exposure; return this; }
 
   /** Cull + emit in the kernel, then record one instanced drawIndexed per command. */
   render() {
@@ -448,6 +460,7 @@ export class WeBloodWgpu {
     this.gf.set(this.view.subarray(ABI.V_VP, ABI.V_VP + 16), 0);
     this.gf.set(this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS), 16);
     this.gf[60] = this.ambient[0]; this.gf[61] = this.ambient[1]; this.gf[62] = this.ambient[2]; this.gf[63] = 0;
+    this.gf[64] = this.toneOn ? 1 : 0; this.gf[65] = this.toneExposure; this.gf[66] = 0; this.gf[67] = 0;
     q.writeBuffer(this.globalsBuf, 0, this.gf);
     q.writeBuffer(this.paletteBuf, 0, this.state.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
     const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;

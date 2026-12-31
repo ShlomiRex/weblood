@@ -271,3 +271,11 @@ float4 amb; 240->256 B globals; lit = amb + sun*N.L + point terms).
 WebGPU golden verified at pin 0x57c67b4fd2a0fbf and reversible with
 setAmbient(0.3,0.3,0.3) -> 0xd7b14341e1d2b7a8; native --golden-only match=YES
 (0x57c67b4fd2a0fbf). See docs/M12-PARITY.md.
+
+
+### M12 P2 — WebGPU + Metal tone mapping + exposure
+ACES approx + gamma 2.2 + exposure (matches the WebGL FS formula), off by
+default; WGSL Globals.tone (272 B globals, group 0 visible to FRAGMENT, host
+setToneMapping) and Metal Globals.tone (272 B, FS takes Globals at buffer 0).
+WebGPU: off=pin 0x57c67b4fd2a0fbf, tone on exposure 1 -> 0xea088c8916398d98,
+exposure 2 -> 0x30374cd1770d6813, off -> pin. Native --golden-only match=YES.

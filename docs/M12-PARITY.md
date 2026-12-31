@@ -14,7 +14,7 @@ Status baseline (measured by grep audit of `host/web/wl_wgpu.js` and `native/mai
 | normal maps (4.3b FS lighting, derivative TBN) | yes | **no** | **no** |
 | skinning (bones palette, GL only by design) | yes (GL) | no | no |
 | animation blending (2 clips) | kernel-side | kernel-side | kernel-side |
-| tone mapping + exposure | yes | **no** | **no** |
+| tone mapping + exposure | yes | P2 (ACES+gamma 2.2) | P2 (ACES+gamma 2.2) |
 | shadows (depth pass) | yes | **no** | **no** |
 | post pass + custom shader hook (setPostShader) | yes | **no** | **no** |
 | lines/points overlays (addLines/addPoints) | yes | **no** | **no** |
@@ -53,3 +53,17 @@ Verification per stage: `blood test`, checksum pin, webgl2 golden unchanged, web
   Both backend pins unchanged (ambient 0 keeps the dark scene).
 Sun/point lights were already implemented in both backends (this closes the
 ambient gap in P1). Next: P2 tone mapping + exposure, emissive map.
+
+
+### P2 — tone mapping + exposure in WGSL + Metal (DONE; emissive map still open)
+Same formula as the WebGL FS (u_tone/u_exposure): c *= exposure; c = ACES approx
+(2.51c+0.03)/(2.43c+0.59)+0.14; c = pow(c, 1/2.2). Off by default (tone.x = 0).
+- WGSL: Globals.tone vec4 (x on, y exposure), 272 B globals, gf 68; tone applied in
+  the fragment shader -> bgl0 group-0 bindings raised to VERTEX|FRAGMENT (first
+  attempt rendered black because group 0 was VERTEX-only and the FS read G.tone).
+  host setToneMapping(on, exposure). Verified: off = pin 0x57c67b4fd2a0fbf,
+  on(1.0) = 0xea088c8916398d98, on(2.0) = 0x30374cd1770d6813, off = pin (reversible).
+- Metal: Globals.tone float4 at +256, globals 272 B, FS takes constant Globals &G
+  [[buffer(0)]] (setFragmentBytes 272 at index 0), same formula.
+  Verified native rebuild (470 096 B) --golden-only -> match=YES 0x57c67b4fd2a0fbf.
+Next: P2 emissive map, then P3 (FS per-pixel lighting + normal maps).

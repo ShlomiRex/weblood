@@ -79,7 +79,7 @@ static const char *kMSL =
 "struct Vertex { packed_float3 pos; packed_float3 nrm; packed_float2 uv; };\n"
 "struct Inst { packed_float3 ipos; float slot; };\n"
 "struct StaticSlot { float4 q; float4 sc; float4 tn; };\n"
-"struct Globals { float4x4 vp; float4 ld[11]; float4 amb; };\n"
+"struct Globals { float4x4 vp; float4 ld[11]; float4 amb; float4 tone; };\n"
 "struct MatU { float4 matA; float4 matB; };\n"
 "struct VOut { float4 pos [[position]]; float3 col; float2 uv; };\n"
 "static float3 qrot(float4 q, float3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }\n"
@@ -119,9 +119,15 @@ static const char *kMSL =
 "  return o;\n"
 "}\n"
 "struct FSOut { float4 col [[color(0)]]; };\n"
-"fragment FSOut fs(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler smp [[sampler(0)]]) {\n"
+"static float3 aces(float3 c) { return (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); }\n"
+"fragment FSOut fs(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler smp [[sampler(0)]], constant Globals &G [[buffer(0)]]) {\n"
 "  FSOut o;\n"
-"  o.col = float4(in.col * tex.sample(smp, in.uv).rgb, 1.0);\n"
+"  float3 col = in.col * tex.sample(smp, in.uv).rgb;\n"
+"  if (G.tone.x > 0.5) {\n"
+"    col = aces(col * G.tone.y);\n"
+"    col = pow(max(col, float3(0.0)), float3(1.0 / 2.2));\n"
+"  }\n"
+"  o.col = float4(col, 1.0);\n"
 "  return o;\n"
 "}\n";
 
@@ -180,7 +186,7 @@ static float *g_state, *g_input, *g_view, *g_dl, *g_geo;
   staticBuf = [dev newBufferWithLength:ENT_CAP * STATIC_STRIDE * 4 options:MTLResourceStorageModeShared];
   memcpy(staticBuf.contents, g_state + STATIC_BASE, ENT_CAP * STATIC_STRIDE * 4);
   instBuf = [dev newBufferWithLength:ENT_CAP * 4 * 4 options:MTLResourceStorageModeShared];
-  globalsBuf = [dev newBufferWithLength:64 + LIGHTS_FLOATS * 4 + 16 options:MTLResourceStorageModeShared];
+  globalsBuf = [dev newBufferWithLength:64 + LIGHTS_FLOATS * 4 + 32 options:MTLResourceStorageModeShared];
 
   meshCount = (int)g_geo[G_MESH_COUNT];
   for (int m = 0; m < meshCount && m < 16; m++) {
@@ -202,7 +208,8 @@ static float *g_state, *g_input, *g_view, *g_dl, *g_geo;
   // globals: vp + lights
   memcpy(globalsBuf.contents, g_view + V_VP, 16 * 4);
   memcpy((char *)globalsBuf.contents + 64, g_view + V_LIGHTS, LIGHTS_FLOATS * 4);
-  { float amb[4] = {0, 0, 0, 0}; memcpy((char *)globalsBuf.contents + 64 + LIGHTS_FLOATS * 4, amb, 16); }
+  { float amb[4] = {0, 0, 0, 0}; memcpy((char *)globalsBuf.contents + 64 + LIGHTS_FLOATS * 4, amb, 16);
+    float tone[4] = {0, 1, 0, 0}; memcpy((char *)globalsBuf.contents + 64 + LIGHTS_FLOATS * 4 + 16, tone, 16); }
   // static dirty band
   int dmin = (int)g_state[H_DIRTY_MIN], dmax = (int)g_state[H_DIRTY_MAX];
   if (dmax > dmin) {
@@ -238,9 +245,10 @@ static float *g_state, *g_input, *g_view, *g_dl, *g_geo;
                         g_geo[mo + MAT_SPEC_POW], g_geo[mo + MAT_SPEC_INT], 0, 0, 0 };
       [enc setVertexBuffer:meshVerts[meshIx] offset:0 atIndex:0];
       [enc setVertexBuffer:instBuf offset:(NSUInteger)(first * 16) atIndex:1];
-      [enc setVertexBytes:globalsBuf.contents length:256 atIndex:2];
+      [enc setVertexBytes:globalsBuf.contents length:272 atIndex:2];
       [enc setVertexBytes:matU length:32 atIndex:3];
       [enc setVertexBuffer:staticBuf offset:0 atIndex:4];
+      [enc setFragmentBytes:globalsBuf.contents length:272 atIndex:0];
       [enc setFragmentTexture:whiteTex atIndex:0];
       [enc setFragmentSamplerState:smp atIndex:0];
       [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:meshIcount[meshIx]
