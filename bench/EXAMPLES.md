@@ -420,3 +420,23 @@ phase probe). RAM unchanged (0.90 / 23.75 / 13.69 / 6.67 / 0.89 / 7.83 / 2.27 MB
 
 Xbot: weblood 0.0762 ms vs three 0.045 -> **0.59x FAIL** (0.27x -> 0.46x -> 0.59x).
 Other scenarios 2.1x-5.5x PASS; dynamic_1000 30.65x is three-side stall noise.
+
+
+## Xbot animator isolated probe vs suite (measurement contention)
+
+Animator now costs **0.0190 ms/frame** (probe: step 0.0195 with skin vs 0.0005
+with G_SKIN_JOINTS zeroed; whole bloodFrame 0.018 ms, three 1.6645 ms in that
+isolated probe). Suite twin protocol still reports weblood 0.0897 ms vs three
+0.0495 ms (**0.55x FAIL**, spreads 0.73/0.09) — 5x our isolated frame time.
+Difference: in-suite rounds are interleaved with three's 49k-tri skinned render
+on a second canvas; our GL calls in the next round block on three's queued GPU
+work (CPU stall on driver flush), which the macrotask settle doesn't drain.
+So the CPU work is done (animator 0.019 ms, render 0.0063 ms GL + 0.0007 kernel
+= ~0.026 ms total) — what remains is isolation/fairness in the measurement:
+next options:
+1. settle with a real GPU sync between rounds (gl.finish on both contexts or a
+   small readPixels fence) so neither side inherits the other's queue;
+2. or measure each side in its own fresh tab/run and compare.
+
+Status: animation_skinning_blending FAIL 0.55x in-suite; animator rewrite done
+(0.152 -> 0.019 ms, 8x faster).
