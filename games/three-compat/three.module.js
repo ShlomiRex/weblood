@@ -411,7 +411,7 @@ export class IcosahedronGeometry extends BufferGeometry { constructor(r = 1) { s
 export class TetrahedronGeometry extends BufferGeometry { constructor(r = 1) { super(); return geoOf(G.polyhedron('tetra', r)); } }
 
 // ── materials ───────────────────────────────────────────────────────────────
-class Material {
+export class Material {
   constructor(o = {}) {
     this.isMaterial = true; this.id = ++_oid; this.uuid = MathUtils.generateUUID();
     this.userData = o.userData ? Object.assign({}, o.userData) : {};
