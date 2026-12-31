@@ -441,6 +441,19 @@ export class Weblood {
     return meshIx;
   }
 
+  /** LIFO rewind: frees the most recently added texture slot. Tracked byte size is
+   *  subtracted from glMem.tex when known (currently addTextureCanvas). Out-of-order frees return false. */
+  freeTexture(slot) {
+    if (!this.textures || slot !== this.textures.length - 1) return false;
+    const t = this.textures[slot];
+    if (t && this.gl) { try { this.gl.deleteTexture(t); } catch (e) {} }
+    this.textures.length = slot;
+    if (this.texInfo) this.texInfo.length = Math.min(this.texInfo.length, slot);
+    const tb = this._texBytes && this._texBytes[slot];
+    if (tb && this.glMem) { this.glMem.tex = Math.max(0, this.glMem.tex - tb); this._texBytes[slot] = 0; }
+    this._lastMat = -1; this._invalidateDlist();
+    return true;
+  }
   /** LIFO rewind: frees the most recently added geometry (and its material if last).
    *  Out-of-order frees return false (no tombstoning yet). Flat churn for create/dispose loops. */
   freeGeometry(m) {
@@ -1461,7 +1474,9 @@ export class Weblood {
     this.textures[slot] = t;
     this.texInfo = this.texInfo || [];
     this.texInfo[slot] = Object.assign(this._normTexInfo(opts), { src: { kind: 'canvas', el, flipY: !!opts.flipY } });
-    this.glMem.tex += Math.round((el.width || 1) * (el.height || 1) * 4 * 1.33);
+    const _tb = Math.round((el.width || 1) * (el.height || 1) * 4 * 1.33);
+    this.glMem.tex += _tb;
+    this._texBytes = this._texBytes || []; this._texBytes[slot] = _tb;
     this._lastMat = -1; this._invalidateDlist();
     return slot;
   }

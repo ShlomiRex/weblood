@@ -291,10 +291,11 @@ async function testSoak() {
     // (a) arena growth: 24 geometries + textures + entities, no free API in host (grow-only arenas)
     for (let i = 0; i < 24; i++) {
       const c = document.createElement('canvas'); c.width = c.height = 128; const cx = c.getContext('2d'); cx.fillStyle = `hsl(${i * 15},60%,50%)`; cx.fillRect(0, 0, 128, 128);
-      const gid = eng.addGeometry(G.box(1, 1, 1, 4, 4, 4), { color: [0.6, 0.5, 0.4], kind: 'standard', texSlot: eng.addTextureCanvas(c), metalness: 0.1, roughness: 0.7 });
+      const tslot = eng.addTextureCanvas(c);
+      const gid = eng.addGeometry(G.box(1, 1, 1, 4, 4, 4), { color: [0.6, 0.5, 0.4], kind: 'standard', texSlot: tslot, metalness: 0.1, roughness: 0.7 });
       const e = eng.spawn(gid, (i % 5) - 2, 0.5, -3 - (i % 3), 0.5);
       eng.render();
-      eng.despawn(e); eng.freeGeometry(gid);   // LIFO rewind (new free API)
+      eng.despawn(e); eng.freeGeometry(gid); eng.freeTexture(tslot);   // LIFO rewind (free APIs)
       if (i % 6 === 5) { await sleep(0); samples.push({ i, ...memNow() }); }
     }
     // (b) full engine dispose/recreate loop: checks GL resources are released

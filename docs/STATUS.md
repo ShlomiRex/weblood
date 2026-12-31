@@ -113,3 +113,8 @@ Checksum 16367279243278034440, pins 55/55, goldens unchanged.
 ## Optimization pass 6 — setBatchEuler (2027-01-01)
 One-pass bulk API from sim Euler arrays; external cubes ramp weblood 288,000 max N @60fps = tie with three-instanced (playcanvas 384,000),
 render CPU @5k 1.80 vs three 1.70 ms. Host-only change (no ABI change); pins 55/55 goldens unchanged.
+
+
+## Optimization pass 8 — freeTexture LIFO + flat churn (2027-01-01)
+freeTexture(slot) with per-slot byte tracking; shim Texture.dispose wired; soak (24 geo+tex+entity create/dispose/free) now FLAT:
+resident 0.25 MB, memBytes.total 83.06 MB (77.6 MB is wasm state), WebGL 42.55 MB — all constant. Pins 55/55 goldens unchanged.

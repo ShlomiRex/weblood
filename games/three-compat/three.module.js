@@ -705,7 +705,13 @@ export class FogExp2 {
 }
 export class Texture {
   constructor(image) { this.isTexture = true; this.image = image; this.needsUpdate = false; this.colorSpace = ''; this.userData = {}; this.wrapS = ClampToEdgeWrapping; this.wrapT = ClampToEdgeWrapping; this.anisotropy = 1; this.flipY = true; this.repeat = new Vector2(1, 1); this.offset = new Vector2(0, 0); this.__slot = undefined; }
-  dispose() {}
+  dispose() {
+    const r = window.__threeCompat && window.__threeCompat.renderer;
+    const w = r && r._engine;
+    if (this.__slot && w && w.freeTexture) { try { w.freeTexture(this.__slot | 0); } catch (e) {} this.__slot = 0; }
+    return this;
+  }
+  get __slot_unused() { return 0; }
 }
 export class CanvasTexture extends Texture {
   constructor(canvas) {
