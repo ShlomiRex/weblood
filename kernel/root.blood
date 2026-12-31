@@ -1,0 +1,19 @@
+/// Root export anchor for the weblood kernel.
+///
+/// Every ABI export lives in a kernel package and is re-exported here (Phase 2+).
+/// The anchor keeps the export set alive in the cdylib (same pattern as
+/// bench/wasm/blood's `bench.wasm.root` in the Blood repo).
+namespace wl.root
+
+/// ABI version: bump on any layout change in docs/ARCHITECTURE.md.
+@export("wl_version")
+pub fn version() -> u32 { 1 }
+
+/// Keep-alive anchor for the export set.
+@export("wl_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 0x574c_3131 {
+        let _ = version()
+    }
+    0x574c_3131
+}

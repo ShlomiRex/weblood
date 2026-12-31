@@ -1,0 +1,5 @@
+/// wl.drawlist — see docs/PLAN.md Phase 1-4. Sugar-free: no capabilities, no FFI.
+Package {
+    name: "wl.drawlist"
+    caps: []
+}

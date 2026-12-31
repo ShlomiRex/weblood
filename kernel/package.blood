@@ -1,0 +1,9 @@
+/// weblood kernel root: assembles the ABI exports into one zero-import wasm cdylib.
+Package {
+    name: "kernel"
+    src: "."
+    entry: "wl.root.root"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["wl_version", "wl_root"] }
+}

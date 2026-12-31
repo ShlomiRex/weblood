@@ -1,0 +1,4 @@
+/// The packages a bare command sees. Each member holds a `package.blood`.
+Workspace {
+    members: ["kernel", "kernel/math", "kernel/pool", "kernel/scene", "kernel/sim", "kernel/cull", "kernel/drawlist", "kernel/gltf"]
+}
