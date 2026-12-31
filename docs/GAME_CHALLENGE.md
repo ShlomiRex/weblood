@@ -576,3 +576,22 @@ Status: menu renders AND the 3D showroom idle scene draws behind it on weblood â
 (no car paint flakes/water reflections/facade shaders), HDR post/bloom skipped (Post.supported=false),
 PMREM env maps ignored, SpotLight cone not attenuated. Next: enter Quick Race -> Sunrise Speedway ->
 Start race, fix race-scene gaps, compare vs three.js :8132, benchmark.
+
+### Turbo Tour race loop RUNNING on weblood (2026-12-31)
+Quick Race -> Sunrise Speedway -> Start race now completes Race.create and runs the race loop:
+431 frames, 197 calls, 1,215,324 tris, 600 lines, 0 JS errors; HUD live (Playy 1, 6th/6, LAP 1/3,
+TIME 0:04.4, standings, minimap), player car driving on the track.
+Additional shim gaps fixed this round: Matrix4 builders (makeTranslation/Scale/Rotation*/setPosition/
+transpose/scale/lookAt/fromArray/toArray); light shadow cameras updateProjectionMatrix; LOD class
+(highest detail level only); BufferAttribute.setUsage/setNeedsUpdate + usage constants; BufferGeometry
+setDrawRange/drawRange + setUsage/toNonIndexed/merge/normalizeNormals stubs; UniformsUtils.clone/merge
++ UniformsLib (fog/lights/common); BufferAttribute.updateRanges/addUpdateRange/clearUpdateRanges.
+Visual mismatches still open (dark scene, black sky with white blob):
+- scene.environment (PMREM) ignored -> no IBL ambient/reflections in three-physical light units => far
+  darker than three.js. Options: approximate env with ambient/hemisphere derived from PMREM tex or
+  scene background; or scale shim light intensities when scene.environment is set.
+- sky paint renders into a WebGLRenderTarget (paintSky) that the shim ignores (1x1 dummy) -> sky dome
+  samples dummy; needs a real path (render the sky quad to an offscreen canvas/GL texture or compute
+  gradient in shim).
+- roadMaterial/groundDetails patched via onBeforeCompile (no-op) -> asphalt/detail shader missing.
+- InstancedMesh renders a single instance (vegetation sparse); LOD highest level only.
