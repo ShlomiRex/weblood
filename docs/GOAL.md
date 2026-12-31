@@ -18,10 +18,10 @@ benchmark suite (`bench/EXAMPLES.md`, `bench/examples.html`) and the pins
    three.js example ported 1:1 as a weblood demo page (`examples/NN-*`) AND in
    the benchmark suite. Target: **≥60 ported official examples**, **≥20 benchmark
    scenarios** covering every bucket.
-   Today: 4.1–4.4 demos in `examples/10..13`, 14 bench scenarios (12 official examples: instancing_performance ×2,
+   Today: 4.1–4.4 demos in `examples/10..13`, 15 bench scenarios (13 official examples: instancing_performance ×2,
    instancing_dynamic ×2, loader_gltf, geometry_terrain, geometries,
    geometry_shapes, geometry_convex, geometry_extrude_shapes,
-   animation_skinning_blending, buffergeometry_uint, instancing_scatter, lod_scene).
+   animation_skinning_blending, buffergeometry_uint, instancing_scatter, lod_scene, texture_grid).
 3. **CPU** — weblood wins every suite scenario: gate **≥ 1.25×** (target ≥ 2×)
    on the official example's own frame/animate loop, fresh engine per scenario,
    identical data, render-info probes proving both sides actually drew.

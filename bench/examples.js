@@ -697,6 +697,52 @@ async function setupShapes() {
   };
 }
 
+// ═══ 5g. webgl_texture_grid ═════════════════════════════════════════════════
+// Official-style textured quads (webgl_texture_filter family): 12 textured
+// planes sharing one uv_grid texture; weblood side uploads the same texture
+// through addTexture/setMaterialTex; static camera; per-frame = render only.
+let texGridData = null;
+async function setupTexGrid() {
+  if (!texGridData) {
+    const cam = new THREE.PerspectiveCamera(45, W / H, 1, 2000);
+    cam.position.set(0, 0, 300);
+    const t = makeThree(cam);
+    t.scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const pl = new THREE.PointLight(0xffffff, 2.5, 0, 0); cam.add(pl); t.scene.add(cam);
+    const map = await new THREE.TextureLoader().loadAsync(GT + 'uv_grid_opengl.jpg');
+    map.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.MeshPhongMaterial({ map, side: THREE.DoubleSide });
+    const geo = new THREE.PlaneGeometry(70, 70, 1, 1);
+    for (let i = 0; i < 12; i++) {
+      const o = new THREE.Mesh(geo, material);
+      o.position.set((i % 4 - 1.5) * 80, (Math.floor(i / 4) - 1) * 80, 0);
+      t.scene.add(o);
+    }
+    texGridData = { t, geo };
+  }
+  await newEngine();
+  const d = texGridData;
+  const g = encodeGltfMany([{
+    position: d.geo.attributes.position.array,
+    normal: d.geo.attributes.normal ? d.geo.attributes.normal.array : null,
+    uv: d.geo.attributes.uv ? d.geo.attributes.uv.array : null,
+    index: d.geo.index ? d.geo.index.array : null,
+  }]);
+  const firstId = await bloodLoadGeometry(g);
+  const matId = engine.geo[ABI.G_MESH_TBL + firstId * ABI.MESH_HDR + ABI.MESH_MAT] | 0;
+  const slot = await engine.addTexture(GT + 'uv_grid_opengl.jpg');
+  engine.setMaterialTex(matId, slot);
+  for (let i = 0; i < 12; i++) engine.spawn(firstId, (i % 4 - 1.5) * 80, (Math.floor(i / 4) - 1) * 80, 0, 1);
+  engine.setCamera([0, 0, 300], [0, 0, 0], [0, 1, 0], 45 * Math.PI / 180, 1, 2000);
+  const t3 = d.t;
+  return {
+    threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
+    bloodFrame: () => { engine.render(); },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+  };
+}
+
 // ═══ 5f. webgl_lod ══════════════════════════════════════════════════════════
 // Official: THREE.LOD objects with 3 sphere detail levels, level chosen by
 // camera distance. Port: 8 objects spread in x/z with distances straddling the
@@ -962,6 +1008,7 @@ const scenarios = [
   { id: 'geometry_convex',             group: 'geoms',    label: 'webgl_geometry_convex — 6 ConvexGeometry hulls (static)', setup: () => setupConvex() },
   { id: 'buffergeometry_uint',         group: 'geoms',    label: 'webgl_buffergeometry_uint — 2 000 random triangles (indexed, static)', setup: () => setupUint() },
   { id: 'lod_scene',                   group: 'geoms',    label: 'webgl_lod — 8 THREE.LOD objects, 3 sphere detail levels by distance', setup: () => setupLod() },
+  { id: 'texture_grid',                group: 'geoms',    label: 'webgl_texture_grid — 12 textured planes sharing one uv_grid texture', setup: () => setupTexGrid() },
   { id: 'animation_skinning_blending', group: 'anim',     label: 'webgl_animation_skinning_blending — Xbot.glb, 2-clip crossfade (H_ANIM_W 0.5)', setup: () => setupXbot() },
   { id: 'geometry_extrude_shapes',     group: 'extrude',  label: 'webgl_geometry_extrude_shapes — 3 extruded shapes (render only)', setup: () => setupExtrude() },
 ];

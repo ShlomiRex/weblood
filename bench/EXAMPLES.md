@@ -803,3 +803,13 @@ distance and renders that mesh (static camera; three calls lod.update() each
 frame). Probes: threeCalls 8, threeTris 1 792, visible 9. Paired+drain:
 blood 0.0020 ms vs three 0.0100 -> **5.00×**; scene-data 10.1 KB vs 68 KB;
 total 0.88 MB vs 3.31 MB. Coverage 14/20.
+
+
+## M10 coverage — scenario 15: webgl_texture_grid
+
+12 textured planes (PlaneGeometry 70x70) sharing one uv_grid_opengl.jpg texture
+via MeshPhongMaterial; weblood side loads the same texture with
+addTexture/setMaterialTex; static camera; per-frame = render only.
+Probes: threeCalls 12, threeTris 24, visible 13. Paired+drain: blood 0.0020 ms
+vs three 0.0140 -> **7.00×**; scene-data 5.58 MB vs 5.58 MB (same 2048^2
+texture, tie); total 6.50 MB vs three 8.32 MB. Coverage 15/20.
