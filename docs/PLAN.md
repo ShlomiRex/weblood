@@ -194,12 +194,16 @@ lit scene, 60 fps, budgets green, goldens pinned.
 ## Phase 5 — Production host (≈2–4 weeks)
 
 - **5.1** WebGPU backend behind the same drawlist ABI (drawlist is already backend-neutral;
-  render pass translation only).
+  render pass translation only). **[next: not started]**
 - **5.2** npm package `@weblood/core` + generated TS types for the ABI (small codegen from
-  `docs/ABI.md` tables).
+  `docs/ABI.md` tables). **[done, v0.7.0: packages/core (index.js/index.d.ts/wl.js/wl.wasm),
+  scripts/pack-core.mjs (syncs + verifies zero-import), npm pack + scratch-install smoke green]**
 - **5.3** Host services: Web Audio, gamepads, pointer lock — all input *into* the kernel,
-  never callbacks out.
-- **5.4** Docs site (mdBook or plain HTML) + 5 examples doubling as tutorials.
+  never callbacks out. **[done, ABI v7: kernel→host event ring (collision, one event per
+  crash), host enableGamepad()/pollGamepad() (stick→lanes, A→restart), unlockAudio()/beep()
+  WebAudio synth; example 02 wired]**
+- **5.4** Docs site (mdBook or plain HTML) + 5 examples doubling as tutorials. **[examples
+  01-hello-triangle + 03-lit-scene built (host-textured material, no glTF); docs site pending]**
 
 ---
 

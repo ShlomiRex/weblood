@@ -8,6 +8,7 @@ const DPR = () => Math.min(devicePixelRatio || 1, 2);
 canvas.width = innerWidth; canvas.height = innerHeight;
 const w = await Weblood.load(canvas);
 w.resize(innerWidth, innerHeight, DPR());
+w.enableGamepad();                         // left stick -> lanes, A -> restart
 
 const KEYMAP = {
   ArrowLeft: ABI.KEY_LEFT, a: ABI.KEY_LEFT,
@@ -15,7 +16,8 @@ const KEYMAP = {
   r: ABI.KEY_RESTART, R: ABI.KEY_RESTART,
   Escape: ABI.KEY_ESC,
 };
-addEventListener('keydown', e => { const b = KEYMAP[e.key]; if (b) { w.setKey(b, true); e.preventDefault(); } });
+addEventListener('keydown', e => { w.unlockAudio(); const b = KEYMAP[e.key]; if (b) { w.setKey(b, true); e.preventDefault(); } });
+addEventListener('pointerdown', () => w.unlockAudio());
 addEventListener('keyup', e => { const b = KEYMAP[e.key]; if (b) w.setKey(b, false); });
 addEventListener('resize', () => { w.resize(innerWidth, innerHeight, DPR()); });
 
@@ -39,6 +41,7 @@ function frameBody() {
 
   const c0 = performance.now();
   w.step(dt);
+  for (const ev of w.drainEvents()) if (ev.type === 1) w.beep(1);   // kernel -> host event -> audio
   w.render();
   const ms = performance.now() - c0;
   if (frames > 30) { cpuSum += ms; cpuN++; }   // skip warm-up frames

@@ -1,4 +1,4 @@
-// weblood host shell — engine host (ABI v6).
+// weblood host shell — engine host (ABI v7).
 //
 // Loads the kernel wasm, owns the five ABI regions (state, input, view,
 // drawlist, geo), uploads the kernel-built geometry registry as VAOs, renders
@@ -8,13 +8,14 @@
 // The numbers below mirror kernel/scene/caps.blood — keep all three in sync
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 export const ABI = {
-  VERSION: 6,
-  STATE_FLOATS: 294944, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 1048576,
+  VERSION: 7,
+  STATE_FLOATS: 295200, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 1048576,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
   H_ALIVE: 5, H_FRAME: 6, H_ACC: 7, H_CAP: 8, H_SEED: 9, H_PREV_KEYS: 10,
   H_ACTIVE: 11, H_VISIBLE: 12, H_PLAYER_H: 13,
-  H_DENSE_N: 17, H_DIRTY_MIN: 18, H_DIRTY_MAX: 19,
+  H_DENSE_N: 17, H_DIRTY_MIN: 18, H_DIRTY_MAX: 19, H_EV_COUNT: 20,
+  EVENTS_BASE: 294944, EV_MAX: 64, EV_STRIDE: 4,
   STATIC_BASE: 196640, STATIC_STRIDE: 12, ENT_CAP: 8192,
   // draw-list
   D_CMD_COUNT: 0, D_INST_COUNT: 1, D_CMDS: 16, CMD_STRIDE: 8, D_INST: 528, INST_STRIDE: 4,
@@ -23,13 +24,13 @@ export const ABI = {
   V_EYE: 0, V_TARGET: 3, V_UP: 6, V_FOV: 9, V_ASPECT: 10, V_NEAR: 11, V_FAR: 12,
   V_TIME: 13, V_FRAME: 14, V_VP: 16, V_LIGHTS: 32, LIGHTS_FLOATS: 44,
   // input
-  I_KEYS: 0, I_PTR_X: 1, I_PTR_Y: 2,
+  I_KEYS: 0, I_PTR_X: 1, I_PTR_Y: 2, I_PAD_X: 4, I_PAD_Y: 5,
   KEY_LEFT: 1, KEY_RIGHT: 2, KEY_RESTART: 4, KEY_ESC: 8, KEY_UP: 16, KEY_DOWN: 32,
   // geo registry
   G_MESH_COUNT: 0, G_MAT_COUNT: 1, G_MESH_TBL: 8, MESH_HDR: 8,
-  G_MESH_TBL: 8, MESH_HDR: 8, G_MAT_TBL: 136, MAT_HDR: 8, G_DATA: 200,
-  MESH_VOFF: 0, MESH_VCOUNT: 1, MESH_IOFF: 2, MESH_ICOUNT: 3, MESH_MAT: 4,
-  MAT_R: 0, MAT_G: 1, MAT_B: 2, MAT_SPEC_POW: 3, MAT_SPEC_INT: 4,
+  G_MAT_TBL: 136, MAT_HDR: 8, G_DATA: 200,
+  MESH_VOFF: 0, MESH_VCOUNT: 1, MESH_IOFF: 2, MESH_ICOUNT: 3, MESH_MAT: 4, MESH_RADIUS: 5,
+  MAT_R: 0, MAT_G: 1, MAT_B: 2, MAT_SPEC_POW: 3, MAT_SPEC_INT: 4, MAT_TEX: 5,
 };
 
 export class Weblood {
@@ -153,6 +154,31 @@ export class Weblood {
     return this.e.wl_spawn(this.sp, ABI.STATE_FLOATS, mesh, x, y, z, scale) >>> 0;
   }
 
+  /** Upload an image (PNG/JPEG) as a texture slot; returns the slot index (1+n). */
+  async addTexture(url) {
+    const img = await createImageBitmap(await (await fetch(url, { cache: 'no-store' })).blob());
+    const gl = this.gl;
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    const slot = this.textures.length;
+    this.textures[slot] = t;
+    return slot;
+  }
+
+  /** Point a material (geo registry material id) at a texture slot (0 = none). */
+  setMaterialTex(matId, texSlot) {
+    this.geo[ABI.G_MAT_TBL + matId * ABI.MAT_HDR + ABI.MAT_TEX] = texSlot;
+  }
+
   /** Level-triggered key state; the kernel does edge detection itself. */
   setKey(bit, down) { if (down) this.keys |= bit; else this.keys &= ~bit; }
 
@@ -170,8 +196,75 @@ export class Weblood {
 
   /** One host frame: writes the key mask, runs fixed 60 Hz sub-steps. */
   step(dtSeconds) {
-    this.input[ABI.I_KEYS] = this.keys;
+    let keys = this.keys;
+    if (this.gamepad) {
+      const pad = this.pollGamepad();
+      if (pad) {
+        this.input[ABI.I_PAD_X] = pad[0];
+        this.input[ABI.I_PAD_Y] = pad[1];
+        if (pad[0] < -0.5) keys |= ABI.KEY_LEFT;
+        if (pad[0] > 0.5) keys |= ABI.KEY_RIGHT;
+        if (pad[2]) keys |= ABI.KEY_RESTART;      // A button
+      }
+    }
+    this.input[ABI.I_KEYS] = keys;
     return this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, dtSeconds);
+  }
+
+  /** Poll the first connected gamepad: [x, y, aPressed]. null if none. */
+  pollGamepad() {
+    if (!navigator.getGamepads) return null;
+    const pads = navigator.getGamepads();
+    for (const p of pads) {
+      if (!p) continue;
+      const b = p.buttons[0];
+      return [p.axes[0] || 0, p.axes[1] || 0, !!(b && b.pressed)];
+    }
+    return null;
+  }
+
+  /** Enable gamepad polling in step() (left/right stick -> lanes, A -> restart). */
+  enableGamepad() { this.gamepad = true; return this; }
+
+  /** Drain kernel->host events since the last call: [{type, a, b}, ...].
+   *  type 1 = collision (a = player x, b = obstacle z). */
+  drainEvents() {
+    const n = Math.min(this.state[ABI.H_EV_COUNT] | 0, ABI.EV_MAX);
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const o = ABI.EVENTS_BASE + i * ABI.EV_STRIDE;
+      out.push({ type: this.state[o] | 0, a: this.state[o + 1], b: this.state[o + 2] });
+    }
+    this.state[ABI.H_EV_COUNT] = 0;
+    return out;
+  }
+
+  /** Create/resume the WebAudio context. Call from a user gesture (click/key). */
+  unlockAudio() {
+    if (!this.audio) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      this.audio = new AC();
+    }
+    if (this.audio.state === 'suspended') this.audio.resume();
+    return true;
+  }
+
+  /** Tiny synthesized sound for an event type (1 = collision: descending blip). */
+  beep(type = 1) {
+    if (!this.audio || this.audio.state !== 'running') return false;
+    const ctx = this.audio, t = ctx.currentTime;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = type === 1 ? 'sawtooth' : 'sine';
+    osc.frequency.setValueAtTime(type === 1 ? 220 : 660, t);
+    osc.frequency.exponentialRampToValueAtTime(type === 1 ? 55 : 440, t + 0.18);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.25, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.24);
+    return true;
   }
 
   /** Cull + emit in the kernel, then upload + one instanced draw per mesh command. */

@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: Phase 4 fully closed (ABI v6)** — glTF: node hierarchy transforms (TRS/matrix), multi-primitive flatten, textures+UV, per-mesh bounding-radius culling, hand-rolled JSON scanner (kernel 41.7 KB, <50 KB gate); `--release --opt 2` build. Checksum `3254688435153792573`, golden hash `0xa781995fd824a07c`, 52 tests. Scenario suite (13 scenarios): faster than three.js in every twin scenario — frame 5.8×/3.3×/2.4×, sim 1.56×/1.87×/2.61×, emit 2.30×/1.93×, static 11.8×/5.6×/2.85×; baseline in `bench/RESULTS.md`. Quantization measured (script `bench/quantize-measure.py`, deferred at runtime). Next: Phase 5 (WebGPU backend, npm package).
+**Status: Phase 5 started (ABI v7)** — 5.2 npm package `@weblood/core` v0.7.0 (packages/core: index.js + index.d.ts + wl.js + wl.wasm, `scripts/pack-core.mjs`, npm pack + install smoke green); 5.3 host services: kernel→host event ring (one collision event per crash), gamepad polling, WebAudio beep, example 02 wired; 5.4 examples 01-hello-triangle and 03-lit-scene built. Checksum `17807658503570470610`, golden hash `0xa781995fd824a07c`, 53 tests. WebGPU (5.1) + docs site remain.
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

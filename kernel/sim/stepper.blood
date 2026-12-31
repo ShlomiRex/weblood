@@ -39,6 +39,23 @@ pub fn reset(mut state: [f32], seed: f32) {
     wl.scene.set_aux(mut state, h, 1, 0.35)
 }
 
+/// Event types (state event ring: [type, a, b, 0] x EV_MAX).
+pub const EV_COLLISION: f32 = 1.0
+
+/// Appends one kernel->host event (ring cap EV_MAX; count in H_EV_COUNT).
+@overflow(wrap)
+fn push_event(mut state: [f32], ty: f32, a: f32, b: f32) {
+    let n: u64 = state[wl.scene.H_EV_COUNT].to_u64()
+    if n < wl.scene.EV_MAX {
+        let base = wl.scene.EVENTS_BASE + n * wl.scene.EV_STRIDE
+        state[base] = ty
+        state[base + 1] = a
+        state[base + 2] = b
+        state[base + 3] = 0.0
+        state[wl.scene.H_EV_COUNT] = (n + 1u64).to_f32()
+    }
+}
+
 /// Edge-triggered input: only a key that was up last call acts (one lane
 /// change per press, one restart per press).
 @budget(max_heap_allocs: 0)
@@ -117,7 +134,10 @@ fn do_step(mut state: [f32]) {
                     let half: f32 = state[b + wl.scene.E_AUX + 1]
                     let lane_x: f32 = state[b + wl.scene.E_POS_X]
                     if (lane_x - px).abs() < half + 0.3 {
-                        state[wl.scene.H_ALIVE] = 0.0
+                        if state[wl.scene.H_ALIVE] > 0.5 {
+                            state[wl.scene.H_ALIVE] = 0.0
+                            push_event(mut state, EV_COLLISION, px, z)
+                        }
                     }
                 }
                 i += 1
@@ -307,6 +327,23 @@ test "600-step state checksum is pinned (must equal the wasm value)" {
             j += 1
         }
         // Pinned: equals bench/sums.tsv and the wasm hash (verified bit-exact).
-        assert h == 3254688435153792573
+        assert h == 17807658503570470610
+    }
+}
+
+test "collision pushes a kernel->host event" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let inp = std.slice.new<f32>(wl.scene.INPUT_FLOATS, 0.0)
+        reset(mut st, 1.0)
+        assert st[wl.scene.H_EV_COUNT] == 0.0
+        let i: u64 = 0
+        while i < 6000u64 && st[wl.scene.H_ALIVE] > 0.5 {
+            let _ = step(mut st, inp, 0.0167)
+            i += 1u64
+        }
+        assert st[wl.scene.H_ALIVE] < 0.5
+        assert st[wl.scene.H_EV_COUNT] >= 1.0
+        assert st[wl.scene.EVENTS_BASE] == EV_COLLISION
     }
 }

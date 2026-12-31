@@ -1,0 +1,14 @@
+{
+  "name": "@weblood/core",
+  "version": "0.7.0",
+  "description": "weblood engine host: thin WebGL2 host + zero-import Blood wasm kernel (ABI v7)",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": { "types": "./index.d.ts", "import": "./index.js" }
+  },
+  "files": ["index.js", "index.d.ts", "wl.js", "wl.wasm", "README.md"],
+  "keywords": ["weblood", "blood", "wasm", "webgl2", "game-engine", "instancing"],
+  "license": "MIT"
+}

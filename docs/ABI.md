@@ -1,10 +1,10 @@
-# weblood ABI v6
+# weblood ABI v7
 
 The complete host ↔ kernel contract. Three sources must stay in sync:
 `kernel/scene/caps.blood` (source of truth), `host/web/wl.js` (`ABI` object), this file.
 Bump `wl_version()` on any change (v1 → v2: lights block, geo registry, mesh-grouped commands; v2 → v3: dense active list, static per-slot region, 4-float instance records; v3 → v4: glTF loader, wl_hero, geo region 1M floats, MAX_MESH 16; v4 → v5: vertex stride 8 (uv2), material texture slot, wl_spawn static props;
 v5 → v6: per-mesh bounding radius (MESH_RADIUS), wl_render gains the geo slice,
-glTF node hierarchy transforms).
+glTF node hierarchy transforms; v6 → v7: kernel→host event ring in the state region).
 
 Everything crossing the ABI is **f32** in flat linear memory. Numbers only — no strings,
 no objects, no callbacks. The kernel has zero host imports.
@@ -13,7 +13,7 @@ no objects, no callbacks. The kernel has zero host imports.
 
 | export | JS call | returns |
 |---|---|---|
-| `wl_version` | `wl_version()` | ABI version (6) |
+| `wl_version` | `wl_version()` | ABI version (7) |
 | `wl_reset` | `wl_reset(statePtr, stateLen, seed)` | — |
 | `wl_step` | `wl_step(statePtr, stateLen, inputPtr, inputLen, dt)` | substeps run |
 | `wl_render` | `wl_render(statePtr, stateLen, viewPtr, viewLen, dlPtr, dlLen, geoPtr, geoLen)` | instance count (geo slice supplies per-mesh cull radius) |
@@ -27,7 +27,7 @@ Host allocates all five regions once with `blood_alloc(bytes, 16)` after `__wasm
 
 ## Regions
 
-### state — 294 944 f32
+### state — 295 200 f32
 
 | offset | field |
 |---|---|
@@ -49,12 +49,14 @@ Host allocates all five regions once with `blood_alloc(bytes, 16)` after `__wasm
 | 17 | `DENSE_N` (live entity count; dense list length) |
 | 18 | `DIRTY_MIN` (static dirty range start; ENT_CAP = empty) |
 | 19 | `DIRTY_MAX` (static dirty range end, exclusive) |
+| 20 | `EV_COUNT` (kernel→host event ring count; host clears after draining) |
 | 32 .. 163 872 | entity records: 8192 × stride 20 |
 | 163 872 .. 172 064 | entity alive flags: 8192 × f32 (1.0 = alive) |
 | 172 064 .. 180 256 | visible-slot scratch: 8192 × f32 (slot*8 + mesh, written by emit) |
 | 180 256 .. 188 448 | dense active slot ids: 8192 × f32 |
 | 188 448 .. 196 640 | dense slot→index map: 8192 × f32 |
 | 196 640 .. 294 944 | static per-slot GPU data: 8192 × stride 12 |
+| 294 944 .. 295 200 | event ring: 64 × stride 4 `[type, a, b, 0]` (type 1 = collision, a = player x, b = obstacle z) |
 
 Entity record (stride 20): `0..2` pos xyz · `10` mesh_id (0 cube, 1 pyramid, 2 quad) ·
 `11` kind (0 none, 1 obstacle, 2 player, 3 static prop) · `16..19` aux (obstacle: lane,
@@ -71,7 +73,7 @@ Positions stay dynamic and cross every frame in the instance buffer.
 
 `0` key bitmask (LEFT=1, RIGHT=2, RESTART=4, ESC=8, UP=16, DOWN=32), `1` ptr x,
 `2` ptr y, `3` wheel, `4` pad x, `5` pad y. Level-triggered: the host writes the held
-mask each frame; the kernel edge-detects presses itself.
+mask each frame (keyboard + gamepad merged by the host); the kernel edge-detects presses itself.
 
 ### view — 96 f32
 

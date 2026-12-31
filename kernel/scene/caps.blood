@@ -17,7 +17,13 @@ pub const DENSE_POS: u64 = DENSE_SLOTS + ENT_CAP             // 188448  slot -> 
 pub const STATIC_BASE: u64 = DENSE_POS + ENT_CAP             // 196640
 /// Per-slot static GPU data, 12 floats = 3 RGBA texels (quat4, scale3+pad, tint3+pad)
 pub const STATIC_STRIDE: u64 = 12
-pub const STATE_FLOATS: u64 = STATIC_BASE + ENT_CAP * STATIC_STRIDE  // 294944
+pub const STATE_STATIC_END: u64 = STATIC_BASE + ENT_CAP * STATIC_STRIDE  // 294944
+// ── kernel -> host event ring (ABI v7) ──────────────────────────────────────
+pub const H_EV_COUNT: u64 = 20
+pub const EVENTS_BASE: u64 = STATE_STATIC_END                      // 294944
+pub const EV_MAX: u64 = 64
+pub const EV_STRIDE: u64 = 4
+pub const STATE_FLOATS: u64 = EVENTS_BASE + EV_MAX * EV_STRIDE      // 295200
 
 // state header offsets (absolute in the state slice)
 pub const H_DIST: u64 = 0
