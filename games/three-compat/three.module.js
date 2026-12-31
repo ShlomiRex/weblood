@@ -1052,10 +1052,31 @@ export class WebGLRenderer {
       if (k !== this._camKey) { this._camKey = k; w.setCamera([e.x, e.y, e.z], [tgt.x, tgt.y, tgt.z], [0, 1, 0], camera.fov * Math.PI / 180, camera.near, camera.far); }
       window.__threeCompat.cam = { eye: [e.x, e.y, e.z], tgt: [tgt.x, tgt.y, tgt.z], fov: camera.fov, near: camera.near, far: camera.far };
     }
+    // sky backdrop: a ShaderMaterial dome (name 'sky' / renderOrder <= -999) maps to the host setSky()
+    let skyCfg = null;
+    scene.traverse((o) => {
+      if (skyCfg || !o.isMesh || !o.material || !o.material.isShaderMaterial) return;
+      if (!(o.name === 'sky' || o.renderOrder <= -999)) return;
+      const U = o.material.uniforms || {};
+      const col = (u, d) => (u && u.value && u.value.isColor) ? [u.value.r, u.value.g, u.value.b] : d;
+      const v3u = (u, d) => (u && u.value && u.value.isVector3) ? [u.value.x, u.value.y, u.value.z] : d;
+      const num = (u, d) => (u && typeof u.value === 'number') ? u.value : d;
+      skyCfg = {
+        top: col(U.uTop, [0.435, 0.659, 0.878]),
+        horizon: col(U.uHorizon, [0.902, 0.925, 0.949]),
+        ground: col(U.uHorizon, [0.35, 0.35, 0.36]),
+        sunDir: v3u(U.uSunDir, [0.3, 0.6, 0.3]),
+        sunColor: col(U.uSunColor, [1.0, 0.95, 0.85]),
+        sunSize: Math.min(0.9999, Math.max(0.5, num(U.uSunSize, 0.998))),
+      };
+    });
+    const skyKey = skyCfg ? JSON.stringify(skyCfg) : 'null';
+    if (skyKey !== this._skyKey) { this._skyKey = skyKey; try { w.setSky(skyCfg); } catch (e) { this._gap('setSky: ' + (e && e.message)); } }
     // objects
     const seen = new Set();
     scene.traverse((o) => {
       if (o === scene || o.isLight || o.isCamera) return;
+      if (o.isMesh && (o.name === 'sky' || o.renderOrder <= -999)) return;
       if (o.isMesh) this._syncMesh(o, seen);
       else if (o.isPoints) this._syncPoints(o, seen);
     });
@@ -1066,6 +1087,7 @@ export class WebGLRenderer {
   }
   _syncMesh(o, seen) {
     const w = this._engine;
+    if (o.name === 'sky' || o.renderOrder <= -999) return;
     o._syncWorld();
     let ent = this._objects.get(o);
     if (o.visible === false) { if (ent !== undefined) w.setScale(ent, 0); return; }
