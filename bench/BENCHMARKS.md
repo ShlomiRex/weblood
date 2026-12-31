@@ -597,3 +597,19 @@ Capacity: weblood cannot exceed 4096 entities per scene (kernel ENT_CAP), so its
 - Host setLights cap 4 -> 16; u_pointPos/u_pointCol uploaded as [16] arrays (64 floats); shader declaration widened to [16].
   Campaign probe: applied 8/8 and 16 (64 requested), CPU 0.0-0.1 ms median.
 - Legacy u_ld light block (3 shader variants) and WGSL host remain at 4 lights; WGSL parity for >4 is open.
+
+
+### Post-optimization full-suite snapshot (2027-01-01, R=1, headless ANGLE Metal M1)
+Raw JSON: bench/results/2027-01-01-postopt-{blood,three}.json
+| metric | three r160 | weblood |
+|---|---|---|
+| load / TTF | 24.1 / 58.7 ms | 46.5 / 59.5 ms (initGL 32, afterGL 5.6, fetch 7, inst 0.9) |
+| 500 meshes CPU / calls | 0.3 ms / 416 | 0.1 ms / 2 |
+| 2000 meshes CPU / calls | 0.9 ms / 1029 | 0.2 ms / 3 |
+| dynamic 4096 rewrite (per-entity setPos API) | — | 0.3 ms |
+| lights applied (8 requested) | 8 (up to 256) | 8 (cap 16) |
+| WebGL proxy init / end | 10.55 / 72.19 MB* | 11.36 / 11.58 MB |
+| JS heap init / end | 10.03 / 74.25 MB | 3.04 / 3.42 MB |
+| soak resident (4 samples) | — | 0.31 MB flat |
+| GPU timer query (instanced) | 0.464 ms @10k | 0.234 ms @2048 |
+*three end includes its 64 MB 1M-instance test buffer. TTF is now a tie (was 1.08x weblood faster before the 77.6 MB state / cap raises).
