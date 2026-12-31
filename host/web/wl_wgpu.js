@@ -940,18 +940,52 @@ export class WeBloodWgpu {
 
   /** Golden-image hash — async (WebGPU readback needs mapAsync). Same scene as
    *  the WebGL2 host: seed 1, 60 steps, 256x256, FNV-1a over RGBA (bottom-up). */
+  /** G15-rem (WGSL): bloom chain — bright-pass (reduced scale) -> separable Gaussian blur (H+V) -> additive
+   *  composite. Params { threshold=0.8, intensity=0.6, radius=1.0, scale=0.5, target }. */
+  renderBloom(srcRt, opts = {}) {
+    const th = opts.threshold !== undefined ? opts.threshold : 0.8;
+    const inten = opts.intensity !== undefined ? opts.intensity : 0.6;
+    const rad = opts.radius !== undefined ? opts.radius : 1.0;
+    const sc = opts.scale !== undefined ? opts.scale : 0.5;
+    const bw = Math.max(1, Math.round(srcRt.w * sc)), bh = Math.max(1, Math.round(srcRt.h * sc));
+    if (!this._bloomRt) this._bloomRt = {};
+    const pool = this._bloomRt;
+    const getRT = (k) => { let r = pool[k]; if (!r || r.w !== bw || r.h !== bh) { r = pool[k] = this.addRenderTarget(bw, bh); } return r; };
+    const rBright = getRT('bright'), rA = getRT('a'), rB = getRT('b');
+    const brightF = `@fragment fn pfs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {\n` +
+      `  let uv = p.xy / vec2<f32>(textureDimensions(t));\n  let c = textureSample(t, s, uv).rgb;\n` +
+      `  let l = dot(c, vec3<f32>(0.299, 0.587, 0.114));\n  let k = clamp((l - ${th.toFixed(5)}) * 4.0, 0.0, 1.0);\n  return vec4<f32>(c * k, 1.0);\n}\n`;
+    const blurF = (dx, dy) => `@fragment fn pfs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {\n` +
+      `  let uv = p.xy / vec2<f32>(textureDimensions(t));\n  let tx = 1.0 / vec2<f32>(textureDimensions(t));\n` +
+      `  let d = vec2<f32>(${dx.toFixed(5)}, ${dy.toFixed(5)}) * tx * ${(rad * 1.0).toFixed(5)};\n` +
+      `  var c = textureSample(t, s, uv).rgb * 0.316;\n` +
+      `  c = c + (textureSample(t, s, uv + d).rgb + textureSample(t, s, uv - d).rgb) * 0.227;\n` +
+      `  c = c + (textureSample(t, s, uv + d * 2.0).rgb + textureSample(t, s, uv - d * 2.0).rgb) * 0.070;\n` +
+      `  return vec4<f32>(c, 1.0);\n}\n`;
+    const compF = `@fragment fn pfs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {\n` +
+      `  let uv = p.xy / vec2<f32>(textureDimensions(t));\n` +
+      `  let c = textureSample(t, s, uv).rgb;\n  let b = textureSample(t2, s, uv).rgb;\n` +
+      `  return vec4<f32>(c + b * ${inten.toFixed(5)}, 1.0);\n}\n`;
+    this.renderPost(srcRt, { target: rBright, fragment: brightF });
+    this.renderPost(rBright, { target: rA, fragment: blurF(1, 0) });
+    this.renderPost(rA, { target: rB, fragment: blurF(0, 1) });
+    this.renderPost(srcRt, { target: opts.target || null, fragment: compF, src2: rB });
+    return this;
+  }
+
   /** G15-rem (WGSL): fullscreen post pass. Draws srcRt (or the bound target via renderTo) to `opts.target`
    *  (an RT) or the canvas, with the default passthrough fragment or a custom WGSL `opts.fragment`
    *  (source for `@fragment fn pfs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32>`, free to use `t`, `s`, `textureDimensions(t)`). */
   renderPost(srcRt, opts = {}) {
     const device = this.device;
     if (!this._postHdr) {
-      this._postHdr = `@group(0) @binding(0) var t: texture_2d<f32>;\n@group(0) @binding(1) var s: sampler;\n@vertex fn pvs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {\n  var p = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));\n  return vec4<f32>(p[i], 0.0, 1.0);\n}\n`;
+      this._postHdr = `@group(0) @binding(0) var t: texture_2d<f32>;\n@group(0) @binding(1) var s: sampler;\n@group(0) @binding(2) var t2: texture_2d<f32>;\n@vertex fn pvs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {\n  var p = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));\n  return vec4<f32>(p[i], 0.0, 1.0);\n}\n`;
       this._postDefFrag = `@fragment fn pfs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {\n  let uv = p.xy / vec2<f32>(textureDimensions(t));\n  return textureSample(t, s, uv);\n}\n`;
       this._postSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
       this._postBgl = device.createBindGroupLayout({ entries: [
         { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+        { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       ]});
       this._postLayout = device.createPipelineLayout({ bindGroupLayouts: [this._postBgl] });
       this._postCache = new Map();
@@ -973,6 +1007,7 @@ export class WeBloodWgpu {
     const bindGroup = device.createBindGroup({ layout: this._postBgl, entries: [
       { binding: 0, resource: srcRt.view },
       { binding: 1, resource: this._postSampler },
+      { binding: 2, resource: (opts.src2 || srcRt).view },
     ]});
     const out = opts.target || null;
     const target = out ? out.tex : (this._rt ? this._rt.tex : (this._target || this.ctx.getCurrentTexture()));
