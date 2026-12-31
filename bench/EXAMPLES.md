@@ -105,3 +105,33 @@ defaults) and make the geo region's growth reclaimable.
   lines/custom shaders/skinning >32 joints/GLB container): webgl_buffergeometry
   (160k tris → too big for the JSON loader path), webgl_geometry_minecraft
   (98k verts, ~10 MB glTF JSON), animation examples with >32 joint skins.
+
+
+## Fair memory metric (v11 + three.js JS heap)
+
+three's "data" column counts geometry arrays + instance matrices + texture
+estimates only — it excludes three's JS heap (scene objects, loaders, library).
+The suite now also reports `performance.memory` heap growth for three's scenes:
+
+| scenario | weblood (wasm+GL) | three data | three JS heap* | three total | RAM vs three (total) |
+|---|---|---|---|---|---|
+| instancing_performance 1 000 | 0.88 MB | 0.08 MB | 1.72 MB | 1.80 MB | **2.0× less** |
+| instancing_performance 4 000 | 0.88 MB | 0.26 MB | 3.38 MB | 3.64 MB | **4.1× less** |
+| instancing_dynamic 1 000 / 3 375 | 0.88 MB | 0.08 / 0.22 MB | (not captured) | — | — |
+| loader_gltf DamagedHelmet | 23.75 MB | 106.93 MB | 4.42 MB | 111.35 MB | **4.7× less** |
+| geometry_terrain 256 | 10.95 MB | 8.81 MB | 17.91 MB | 26.72 MB | **2.4× less** |
+| geometries 12 | 6.51 MB | 5.48 MB | 22.44 MB | 27.92 MB | **4.3× less** |
+| geometry_extrude_shapes | 1.75 MB | 0.43 MB | 25.13 MB | 25.56 MB | **14.6× less** |
+
+*heap is cumulative from page start (scenes are cached across scenarios) and
+coarse (Chrome quantises usedJSHeapSize) — an upper bound, not a clean per-scene
+figure; instancing_dynamic rows missed the heap probe (measurement gap).
+
+Reading: against bare scene buffers, weblood is larger on small scenes (0.88 MB
+fixed engine footprint vs three's 0.08 MB of arrays), but once three's JS heap
+is counted weblood uses less RAM in every example that was measured.
+
+Note: an ENT_CAP 2048 resize (state 0.59 → 0.29 MB) was attempted and reverted:
+after the resize the native test checksum diverged from the wasm one
+(16700982940700059144 vs 5983276141713307400) — target-dependent numeric
+difference to investigate; tree kept at v11 green.
