@@ -307,16 +307,19 @@ export class Weblood {
   // ── per-entity transform writes (for dynamic scenes): straight into the
   //    state entity record, dirty-marked so the static GPU texture re-uploads ──
   _entBase(id) { return ABI.ENT_DATA + (id - 1) * ABI.ENT_STRIDE; }
+  _markScene() { this.state[ABI.H_SCENE_GEN] += 1; }   // kernel drawlist cache key
   _dirtySlot(slot) {
     const s = this.state;
     if (slot < s[ABI.H_DIRTY_MIN]) s[ABI.H_DIRTY_MIN] = slot;
     if (slot + 1 > s[ABI.H_DIRTY_MAX]) s[ABI.H_DIRTY_MAX] = slot + 1;
-    s[ABI.H_SCENE_GEN] += 1;   // kernel drawlist cache keys on scene gen: must re-emit
+    s[ABI.H_SCENE_GEN] += 1;
   }
   setPos(id, x, y, z) {
+    // position lives in the drawlist instance record (uploaded every fresh frame)
+    // -> no static-texture band upload needed
     const b = this._entBase(id);
     this.state[b] = x; this.state[b + 1] = y; this.state[b + 2] = z;
-    this._dirtySlot(id - 1);
+    this._markScene();
   }
   setQuat(id, x, y, z, w) {
     const b = this._entBase(id) + ABI.E_QUAT_X;
@@ -328,7 +331,7 @@ export class Weblood {
     this.state[b] = sx; this.state[b + 1] = sy; this.state[b + 2] = sz;
     this._dirtySlot(id - 1);
   }
-  setMesh(id, mesh) { this.state[this._entBase(id) + ABI.E_MESH] = mesh; this._dirtySlot(id - 1); }
+  setMesh(id, mesh) { this.state[this._entBase(id) + ABI.E_MESH] = mesh; this._markScene(); }
   /** M7 raycast picking: screen point (canvas px, origin top-left) -> nearest
    *  alive entity whose bounding sphere the view ray hits (null when none).
    *  Uses the entity record pos/scale, mesh header radius and ENT_FLAGS liveness. */

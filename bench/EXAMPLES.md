@@ -663,3 +663,17 @@ Two real CPU FAILs to fix: instancing_dynamic_1000 (0.48x) and geometries_12
   pos-only changes;
 - geometries_12: 12 commands, all fresh per frame (emit 13, band 12 rows, 12
   draws); lever 2 (quat/scale into instance record) removes the band upload.
+
+
+## Pos-only updates skip the static band upload
+
+`setPos` / `setMesh` now only bump `H_SCENE_GEN` (positions live in the drawlist
+instance record, uploaded per fresh frame) instead of marking the static
+texture band dirty (that band is quat/scale/tint only). Probe: spawn cube ->
+setPos changes pixels; H_DIRTY_MAX stays 0 after setPos.
+
+Measurement caveat: the solo median-of-7 for instancing_dynamic_1000 read
+1.9467 ms right after the change (previous median 0.3372 ms) while 3375 read
+0.2528 (unchanged) — either a thermal/load outlier or a real interaction;
+must be re-measured cleanly before believing it. Change itself is semantically
+correct (pos-only updates never needed the band upload).
