@@ -204,3 +204,11 @@ terrain renders green+lit. So the pale disc filling the screenshot is another dr
 ShaderMaterial or one of the 58 MeshBasicMaterial objects) covering the view.
 Next: identify occluder by toggling mesh groups (skip ShaderMaterial [wl_nosky], skip MeshBasicMaterial,
 skip terrain) and screenshot each.
+
+
+### Open: pale octagon persists (2026-12-31)
+Passed vertexColors via opts.mat at addGeometry time (instead of post-hoc setMaterial); rebuilt colour
+VBO. Visual unchanged: pale octagon ~ centred + player dot, identical with wl_nosky=1 (sky skipped) and
+without -> the blob is not the sky dome and not affected by vertex-colour flag. Terrain data verified
+green in geometry/meshColors/colVbo earlier. Next diagnostic: read back the framebuffer and isolate by
+disabling groups (terrain, MeshBasicMaterial, MeshStandardMaterial) one at a time; also verify uMatD.w.
