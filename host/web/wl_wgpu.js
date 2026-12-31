@@ -868,6 +868,18 @@ export class WeBloodWgpu {
     const device = this.device, q = device.queue;
     this.gf.set(this.view.subarray(ABI.V_VP, ABI.V_VP + 16), 0);
     this.gf.set(this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS), 16);
+    if (this.pointLights !== undefined) {
+      const pl = this.pointLights || [];
+      this.gf[24] = Math.min(4, pl.length); this.gf[25] = 0; this.gf[26] = 0; this.gf[27] = 0;
+      for (let k = 0; k < 4; k++) {
+        const o = 28 + k * 8, l = pl[k];
+        if (l) {
+          const p = l.pos || [0, 0, 0], c = l.color || [1, 1, 1];
+          this.gf[o] = p[0]; this.gf[o + 1] = p[1]; this.gf[o + 2] = p[2]; this.gf[o + 3] = l.range !== undefined ? l.range : 10;
+          this.gf[o + 4] = c[0]; this.gf[o + 5] = c[1]; this.gf[o + 6] = c[2]; this.gf[o + 7] = l.intensity !== undefined ? l.intensity : 1;
+        } else { this.gf[o] = 0; this.gf[o + 1] = 0; this.gf[o + 2] = 0; this.gf[o + 3] = 1; this.gf[o + 4] = 0; this.gf[o + 5] = 0; this.gf[o + 6] = 0; this.gf[o + 7] = 0; }
+      }
+    }
     this.gf[60] = this.ambient[0]; this.gf[61] = this.ambient[1]; this.gf[62] = this.ambient[2]; this.gf[63] = 0;
     this.gf[64] = this.toneOn ? 1 : 0; this.gf[65] = this.toneExposure; this.gf[66] = this.toneMode || 1; this.gf[67] = 0;
     this.gf[68] = this.envTop[0]; this.gf[69] = this.envTop[1]; this.gf[70] = this.envTop[2]; this.gf[71] = this.envOn ? 1 : 0;
@@ -1189,6 +1201,12 @@ struct SkyU { invVP: mat4x4<f32>, top: vec4<f32>, hor: vec4<f32>, gnd: vec4<f32>
     return this;
   }
 
+  /** G15-rem: point lights (up to 4) written into G.ld[2..10] (count, pos+range, colour+intensity). */
+  setLights(cfg = {}) {
+    this.pointLights = (cfg.points || []).slice(0, 4);
+    return this;
+  }
+  setAmbient(r, g, b) { this.ambient = [r, g, b]; return this; }
   /** G15-rem: logarithmic depth (separate FS entrypoint writing gl_FragDepth + VS z remap). far = 0 disables. */
   setLogarithmicDepth(far) {
     this.logDepthFar = far || 0;
