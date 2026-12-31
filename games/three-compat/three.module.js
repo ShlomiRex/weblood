@@ -394,7 +394,7 @@ function geoOf(g) {
   bg.attributes.position = new BufferAttribute(new Float32Array(g.positions), 3);
   bg.attributes.normal = new BufferAttribute(new Float32Array(g.normals), 3);
   bg.attributes.uv = new BufferAttribute(new Float32Array(g.uvs || new Float32Array(g.positions.length / 3 * 2)), 2);
-  bg.index = g.indices ? { array: g.indices, itemSize: 1, count: g.indices.length } : null;
+  bg.index = g.indices ? { array: g.indices, itemSize: 1, count: g.indices.length, getX(i) { return this.array[i]; } } : null;
   bg._wlGeo = g;
   return bg;
 }
