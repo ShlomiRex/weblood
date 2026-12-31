@@ -32,6 +32,9 @@ const HELMET_GLTF = GH + 'gltf/DamagedHelmet/glTF/DamagedHelmet.gltf';
 const HELMET_BIN = GH + 'gltf/DamagedHelmet/glTF/DamagedHelmet.bin';
 const W = 1024, H = 640;
 
+const Q = new URLSearchParams(location.search);
+const SOLO = Q.get('solo');            // 'blood' | 'three' -> measure one side only (no interleaving)
+const ONLY = Q.get('only');            // scenario id filter (debugging)
 let engine = null, results = [];
 const bloodCanvas = document.createElement('canvas');
 const threeCanvas = document.createElement('canvas');
@@ -745,7 +748,10 @@ async function runScenarioInner(s) {
   mount('blood');
   await tick();
   if (window.__exProf) { engine.profOn = true; engine.prof = { k: 0, g: 0 }; }
-  const pair = await benchPair(frames.bloodFrame, frames.threeFrame, frames.glSync);
+  let pair;
+  if (SOLO === 'blood') { const b = await bench(frames.bloodFrame); pair = { blood: b, three: NaN, bAll: [b], tAll: [] }; }
+  else if (SOLO === 'three') { const t = await bench(frames.threeFrame); pair = { blood: NaN, three: t, bAll: [], tAll: [t] }; }
+  else pair = await benchPair(frames.bloodFrame, frames.threeFrame, frames.glSync);
   const prof = window.__exProf ? { kMs: +(engine.prof.k / 3400).toFixed(4), gMs: +(engine.prof.g / 3400).toFixed(4), bloodMs: +pair.blood.toFixed(4) } : null;
   if (window.__exProf) { engine.profOn = false; }
   const bloodMs = pair.blood, threeMs = pair.three;
@@ -756,7 +762,7 @@ async function runScenarioInner(s) {
   render();
 }
 window.__EX = { get scenarios() { return scenarios; }, get engine() { return engine; }, get bench() { return bench; }, runScenario, runScenarioInner };
-async function runAll() { window.__exErr = null; for (const s of scenarios) await runScenario(s); if (!window.__exErr) status('done'); }
+async function runAll() { window.__exErr = null; for (const s of scenarios) { if (ONLY && s.id !== ONLY) continue; await runScenario(s); } if (!window.__exErr) status('done'); }
 
 // ── UI ──────────────────────────────────────────────────────────────────────
 function status(t) { document.getElementById('status').textContent = t; }

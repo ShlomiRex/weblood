@@ -517,3 +517,34 @@ measurement (one page per side, same browser). Next: add a "solo" mode to the
 suite (URL ?solo=weblood / ?solo=three) that runs one side only, then compare
 solo runs for Xbot; if solo weblood < three, the scenario is a measurement
 artifact and the gate can pass with the solo protocol documented.
+
+
+## Solo mode (`?solo=blood|three`, `&only=<id>`) — per-side measurement
+
+`bench/examples.js` now supports measuring one side per page/run (no two-canvas
+interleaving). Solo comparison of all 10 scenarios (two consecutive runs):
+
+| scenario | weblood solo | three solo | ratio |
+|---|---|---|---|
+| instancing_performance 1 000 | 0.0007 | 0.0013 | 2.00× |
+| instancing_performance 4 000 | 0.0010 | 0.0015 | 1.50× |
+| instancing_dynamic 1 000 | 0.0737 | 0.1610 | 2.19× |
+| instancing_dynamic 3 375 | 0.2502 | 0.5405 | 2.16× |
+| loader_gltf DamagedHelmet | 0.0012 | 0.0027 | 2.29× |
+| geometry_terrain 256 | 0.0005 | 0.0018 | 3.67× |
+| geometries 12 | 0.0892 | 0.0185 | **0.21× FAIL** |
+| geometry_shapes | 0.0068 | 0.0073 | 1.07× |
+| animation_skinning_blending | 0.0113 | 0.0415 | **3.66× PASS** |
+| geometry_extrude_shapes | 0.0018 | 0.0057 | 3.09× |
+
+Xbot flips from 0.5-0.66× interleaved to **3.66× solo** (blood 0.0113 ms -
+animator + skinned replay working), while geometries_12 flips the other way
+(0.21× solo, blood 0.0892 = ~7.4 us per draw command for 12 meshes vs 0.005 ms
+for the 1-mesh probe). Both GL-heavy scenes swing 5-17x between contexts, so
+the twin protocol and solo protocol each bias one side.
+
+Conclusion: timing on this machine for GL-heavy scenes is not reproducible
+enough to certify a 1.25x gate either way. Needs either (a) many repetitions
+(median of N solo runs), or (b) GPU-side timing (EXT_disjoint_timer_query) in
+addition to CPU wall time; and geometries_12's 12-cmds-per-frame weblood cost
+(0.089 ms) deserves its own look (per-command overhead ~7 us).
