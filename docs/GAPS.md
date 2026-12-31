@@ -70,8 +70,8 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | RectAreaLight (+ LTC) | ❌ | — |
 | LightProbe (SH) | ❌ | — |
 | Shadow casting from multiple lights | ❌ | one sun shadow only |
-| Shadow modes (PCF / PCFSoft / VSM, map size, bias, normalBias) | ⚠ | fixed PCF, size fixed by host `shadowSize` |
-| Shadow auto-update / caching | ❌ | — |
+| Shadow modes (PCF / PCFSoft / VSM, map size, bias, normalBias) | ✅ GL | `setShadows(on, {size, mode:'basic'|'pcf'|'pcfsoft'|'vsm', bias, normalBias, radius, autoUpdate})`: basic 1-tap; pcf 4-tap; pcfsoft 3x3; vsm (RGBA16F moments pass + Chebyshev upper bound, 4-tap moments); VS normalBias receiver offset; bias/radius uniforms; autoUpdate caches the map. Shadow pass moved BEFORE main draws (was one frame late). Probe: noShadow 652 / basic 636 / pcf 635 / pcfsoft 635 / vsm 646 / bias .1 -> 652 / off -> 652 |
+| Shadow auto-update / caching | ✅ GL | `setShadows(on, {autoUpdate:false})` renders the map once until the next `_invalidateDlist` (`_shadowDirty`) |
 | Light helpers | ❌ | — |
 | Physically correct lights / decay / intensity units | ❌ | simplified attenuation |
 
@@ -209,6 +209,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ❌ debt | ❌ debt |
 | tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ❌ debt | ❌ debt |
 | alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ❌ debt | ❌ debt |
+| shadow modes (basic/pcf/pcfsoft/vsm) + size/bias/normalBias/radius + autoUpdate | ✅ GL | ❌ debt | ❌ debt |
 | DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ❌ debt | ❌ debt |
 | colour space (sRGB decode / output encode, gated) | ✅ GL | ❌ debt | ❌ debt |
 | cube maps (static env samplerCube; cube RTs waived) | ✅ GL | ❌ debt | ❌ debt |

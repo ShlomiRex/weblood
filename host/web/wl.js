@@ -495,6 +495,37 @@ export class Weblood {
     o.mode = this.gl.POINTS;
     return o;
   }
+  /** Build (or reuse) the per-command VAO: vertex stream + EBO + instance slice from this.ibo. */
+  _ensureCmdVao(c, meshIx, first, count, mesh) {
+    const gl = this.gl;
+    let cv = this._cmdVaos[c];
+    if (cv && cv.meshIx === meshIx && cv.first === first && cv.count === count) return cv;
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
+    gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 32, 24);
+    if (mesh.skinVbo) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.skinVbo);
+      gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, 0);
+      gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 32, 16);
+    }
+    if (mesh.colVbo) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.colVbo);
+      gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 4, gl.FLOAT, false, 16, 0);
+    }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ebo);
+    const base = first * 16;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 16, base + 0); gl.vertexAttribDivisor(2, 1);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 16, base + 12); gl.vertexAttribDivisor(3, 1);
+    const matIx = this.geo[ABI.G_MESH_TBL + meshIx * ABI.MESH_HDR + 4] | 0;
+    cv = { vao, meshIx, first, count, matIx, idxCount: mesh.idxCount };
+    this._cmdVaos[c] = cv;
+    return cv;
+  }
+
   /** G4: transparent pass — back-to-front sorted per command, blend modes, no depth write. */
   _drawTransparent(dl) {
     const gl = this.gl;
@@ -1122,12 +1153,29 @@ export class Weblood {
 
   /** Sun shadow map (Phase 4.2): depth-only FBO rendered from the kernel's
    *  light-space VP (view[76..91]); the main pass samples it with 2x2 PCF. */
-  setShadows(on, size = 1024) {
+  /** Sun shadow map with modes: setShadows(on, size|opts), opts = {size=1024, mode:'basic'|'pcf'|'pcfsoft'|'vsm',
+   *  bias=0.004, normalBias=0, radius=1, autoUpdate=true}. Rendered from the kernel's light-space VP (view[76..91]). */
+  setShadows(on, optsOrSize = 1024) {
     if (!on) { this.shadows = false; this._invalidateDlist(); return this; }
     const gl = this.gl;
+    const o = (typeof optsOrSize === 'object' && optsOrSize) ? optsOrSize : { size: optsOrSize };
+    const MODES = { basic: 0, pcf: 1, pcfsoft: 2, vsm: 3 };
     this.shadows = true;
-    this.shadowSize = size;
+    this.shadowSize = o.size || 1024;
+    this.shadowMode = MODES[o.mode || 'pcf'] !== undefined ? MODES[o.mode || 'pcf'] : 1;
+    this.shadowBias = o.bias !== undefined ? o.bias : 0.004;
+    this.shadowNormalBias = o.normalBias !== undefined ? o.normalBias : 0;
+    this.shadowRadius = o.radius !== undefined ? o.radius : 1.0;
+    this.shadowAutoUpdate = o.autoUpdate !== false;
+    this._shadowDirty = true;
+    if (this.shadowTex && this._shadowTexSize !== this.shadowSize) {
+      gl.deleteTexture(this.shadowTex); gl.deleteFramebuffer(this.shadowFbo);
+      this.shadowTex = null;
+      if (this.shadowMomTex) { gl.deleteTexture(this.shadowMomTex); gl.deleteFramebuffer(this.shadowMomFbo); gl.deleteRenderbuffer(this.shadowMomRb); this.shadowMomTex = null; }
+    }
     if (!this.shadowTex) {
+      const size = this.shadowSize;
+      this._shadowTexSize = size;
       this.shadowTex = gl.createTexture();
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
@@ -1157,7 +1205,11 @@ export class Weblood {
           vec3 wp = qrot(q, a_pos * sc).xyz + a_ipos;
           gl_Position = u_shadowVp * vec4(wp, 1.0);
         }`;
-      const fs = `#version 300 es\n precision highp float; void main() {}`;
+      const fs = `#version 300 es
+        precision highp float;
+        uniform float u_vsm;
+        out vec4 o;
+        void main() { if (u_vsm > 0.5) { float z = gl_FragCoord.z; o = vec4(z, z * z, 0.0, 1.0); } else o = vec4(0.0); }`;
       const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
         if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
       this.depthProg = gl.createProgram();
@@ -1166,11 +1218,34 @@ export class Weblood {
       gl.linkProgram(this.depthProg);
       if (!gl.getProgramParameter(this.depthProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(this.depthProg));
       this.depthVp = gl.getUniformLocation(this.depthProg, 'u_shadowVp');
+      this.depthVsm = gl.getUniformLocation(this.depthProg, 'u_vsm');
       gl.useProgram(this.depthProg); gl.uniform1i(gl.getUniformLocation(this.depthProg, 'u_static'), 0);
       gl.useProgram(this.prog);
     }
     this._invalidateDlist();
     return this;
+  }
+  /** VSM moment target: RGBA16F (r=depth, g=depth^2) + depth renderbuffer. */
+  _makeShadowMoments(size) {
+    const gl = this.gl;
+    if (!this._cbf) this._cbf = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float');
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, size, size, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, size, size);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('VSM FBO incomplete');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.shadowMomTex = tex; this.shadowMomRb = rb; this.shadowMomFbo = fbo; this.shadowMomSize = size;
   }
 
   /** Phase 4.3: decode occlusion + emissive maps on the next glTF loads and
@@ -1410,9 +1485,13 @@ export class Weblood {
         gl.uniformMatrix4fv(this.uShadowVp, false, this.view.subarray(76, 92));
         gl.uniform2f(this.uShadowTexel, 1 / this.shadowSize, 1 / this.shadowSize);
         gl.uniform1i(this.uShadowMap, 3);
+        gl.uniform1f(this.uShadowMode, this.shadowMode !== undefined ? this.shadowMode : 1);
+        gl.uniform1f(this.uShadowBias, this.shadowBias !== undefined ? this.shadowBias : 0.004);
+        gl.uniform1f(this.uShadowRadius, this.shadowRadius !== undefined ? this.shadowRadius : 1.0);
+        gl.uniform1f(this.uShadowNormalBias, this.shadowNormalBias || 0);
         gl.uniform1f(this.uShadowOn, 1.0);
         _uc.shOn = 1.0;
-        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, (this.shadowMode === 3 && this.shadowMomTex) ? this.shadowMomTex : this.shadowTex);
         gl.activeTexture(gl.TEXTURE0);
       } else { if (_uc.shOn !== 0.0) { _uc.shOn = 0.0; gl.uniform1f(this.uShadowOn, 0.0); } }
       // static texture: upload only the band that changed since the last frame
@@ -1428,66 +1507,55 @@ export class Weblood {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, dl.subarray(ABI.D_INST, ABI.D_INST + n * ABI.INST_STRIDE));
       this._lastMat = -1;
+      // Phase A: per-command VAOs (must exist before the shadow pass draws them)
       for (let c = 0; c < cmds; c++) {
         const o = ABI.D_CMDS + c * ABI.CMD_STRIDE;
         const meshIx = dl[o + 1] | 0, first = dl[o + 3] | 0, count = dl[o + 4] | 0;
         const mesh = this.meshes[meshIx];
         if (!mesh || count <= 0) continue;
-        let cv = this._cmdVaos[c];
-        if (!cv || cv.meshIx !== meshIx || cv.first !== first || cv.count !== count) {
-          // per-command VAO: vertex stream + element buffer + instance slice baked in
-          const vao = gl.createVertexArray();
-          gl.bindVertexArray(vao);
-          gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
-          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
-          gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
-          gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 32, 24);
-          if (mesh.skinVbo) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, mesh.skinVbo);
-            gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, 0);
-            gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 32, 16);
-          }
-          if (mesh.colVbo) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, mesh.colVbo);
-            gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 4, gl.FLOAT, false, 16, 0);
-          }
-          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ebo);
-          const base = first * 16;
-          gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
-          gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 16, base + 0); gl.vertexAttribDivisor(2, 1);
-          gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 16, base + 12); gl.vertexAttribDivisor(3, 1);
-          const matIx = this.geo[ABI.G_MESH_TBL + meshIx * ABI.MESH_HDR + 4] | 0;
-          cv = { vao, meshIx, first, count, matIx, idxCount: mesh.idxCount };
-          this._cmdVaos[c] = cv;
-        } else {
-          gl.bindVertexArray(cv.vao);
-        }
-        if (this._mat(cv.matIx).transparent) continue;
-        if (cv.matIx !== this._lastMat) { this._bindMaterial(cv.matIx); this._lastMat = cv.matIx; }
-        gl.drawElementsInstanced(gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
+        this._ensureCmdVao(c, meshIx, first, count, mesh);
       }
-      gl.bindVertexArray(null);
-      if (this.shadows) {
-        // shadow depth pass over the same command VAOs (sun light-space VP)
-        gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
+      if (this.shadows && (this.shadowAutoUpdate !== false || this._shadowDirty)) {
+        const vsm = (this.shadowMode | 0) === 3;
+        if (vsm && (!this.shadowMomFbo || this.shadowMomSize !== this.shadowSize)) this._makeShadowMoments(this.shadowSize);
+        if (vsm) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowMomFbo);
+          gl.clearColor(1, 1, 0, 1);
+          gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        } else {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
+          gl.clear(gl.DEPTH_BUFFER_BIT);
+        }
         gl.viewport(0, 0, this.shadowSize, this.shadowSize);
         gl.useProgram(this.depthProg);
         gl.uniformMatrix4fv(this.depthVp, false, this.view.subarray(76, 92));
+        if (this.depthVsm) gl.uniform1f(this.depthVsm, vsm ? 1.0 : 0.0);
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex);
-        gl.clear(gl.DEPTH_BUFFER_BIT);
-        gl.colorMask(false, false, false, false);
+        if (!vsm) gl.colorMask(false, false, false, false);
         for (let c = 0; c < cmds; c++) {
           const cv = this._cmdVaos[c];
           if (!cv) continue;
           gl.bindVertexArray(cv.vao);
           gl.drawElementsInstanced(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
         }
-        gl.colorMask(true, true, true, true);
+        if (!vsm) gl.colorMask(true, true, true, true);
         gl.bindVertexArray(null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, this.canvas.width, this.canvas.height);
         gl.useProgram(this.prog);
+        this._shadowDirty = false;
       }
+      // Phase C: opaque draws (after the shadow pass so the map is current this frame)
+      this._lastMat = -1;
+      for (let c = 0; c < cmds; c++) {
+        const cv = this._cmdVaos[c];
+        if (!cv) continue;
+        if (this._mat(cv.matIx).transparent) continue;
+        gl.bindVertexArray(cv.vao);
+        if (cv.matIx !== this._lastMat) { this._bindMaterial(cv.matIx); this._lastMat = cv.matIx; }
+        gl.drawElementsInstanced(gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
+      }
+      gl.bindVertexArray(null);
     } else {
       // cached replay: same drawlist + view as the last frame — reuse GL state;
       // skinned docs only need the bone palette re-uploaded
@@ -1535,7 +1603,7 @@ export class Weblood {
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, frag));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc','u_toneMode','u_fogExp2','u_opacity'];
+    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc','u_toneMode','u_fogExp2','u_opacity','u_shadowMode','u_shadowBias','u_shadowRadius','u_shadowNormalBias'];
     const L = {};
     for (const n of names) L[n] = gl.getUniformLocation(prog, n);
     const samplers = { u_static: 0, u_tex: 1, u_shadowMap: 3, u_aoMap: 4, u_emisMap: 5, u_nrmMap: 6, u_bumpMap: 8, u_alphaMap: 9, u_matcapMap: 10, u_dispMap: 11, u_matEnvMap: 12 };
@@ -1771,6 +1839,7 @@ export class Weblood {
       uniform vec4 u_matA;     // albedo rgb, spec power
       uniform vec4 u_matB;     // spec intensity, -, -, -
       uniform float u_dispScale; uniform sampler2D u_dispMap;   // G1 displacement (VS height sample, default off)
+      uniform float u_shadowNormalBias;   // G5 shadow normal bias (VS receiver offset)
       out vec3 v_col;
       out float v_fog;
       out vec4 v_shadow;
@@ -1804,7 +1873,7 @@ export class Weblood {
         vec3 wp = qrot(q, lp * sc) + a_ipos;
         vec3 wn = normalize(qrot(q, ln));
         if (u_dispScale != 0.0) wp += wn * (textureLod(u_dispMap, a_uv, 0.0).r * u_dispScale);
-        v_shadow = u_shadowVp * vec4(wp, 1.0);
+        v_shadow = u_shadowVp * vec4(wp + wn * u_shadowNormalBias, 1.0);
         v_wp = wp; v_wn = wn; v_tint = tn; v_colv = a_col.rgb;
         gl_Position = u_vp * vec4(wp, 1.0);
         vec2 envUV = vec2(atan(wn.z, wn.x) * 0.15915494 + 0.5, acos(clamp(wn.y, -1.0, 1.0)) * 0.31830989);
@@ -1836,6 +1905,9 @@ export class Weblood {
       uniform sampler2D u_shadowMap;
       uniform float u_shadowOn;
       uniform vec2 u_shadowTexel;
+      uniform float u_shadowMode;   // 0 basic | 1 pcf | 2 pcfsoft | 3 vsm
+      uniform float u_shadowBias;
+      uniform float u_shadowRadius;
       uniform sampler2D u_aoMap; uniform sampler2D u_emisMap;
       uniform sampler2D u_nrmMap;
       uniform float u_nrmOn;    // 4.3b: normal-map path (FS lighting + derivative TBN)
@@ -2056,13 +2128,37 @@ export class Weblood {
         if (u_shadowOn > 0.5) {
           vec3 sc = v_shadow.xyz * 0.5 + 0.5;
           if (sc.x > 0.0 && sc.x < 1.0 && sc.y > 0.0 && sc.y < 1.0 && sc.z < 1.0) {
-            float d = sc.z - 0.004;
-            float sum = 0.0;
-            sum += step(d, texture(u_shadowMap, sc.xy).r);
-            sum += step(d, texture(u_shadowMap, sc.xy + vec2(u_shadowTexel.x, 0.0)).r);
-            sum += step(d, texture(u_shadowMap, sc.xy + vec2(0.0, u_shadowTexel.y)).r);
-            sum += step(d, texture(u_shadowMap, sc.xy + u_shadowTexel)).r;
-            sh = sum * 0.25;
+            int sm = int(u_shadowMode + 0.5);
+            if (sm == 3) {
+              vec2 px = u_shadowTexel * u_shadowRadius;
+              vec4 m = texture(u_shadowMap, sc.xy).rgba;
+              m += texture(u_shadowMap, sc.xy + vec2(px.x, 0.0)).rgba;
+              m += texture(u_shadowMap, sc.xy + vec2(0.0, px.y)).rgba;
+              m += texture(u_shadowMap, sc.xy + px).rgba;
+              float mu = m.r * 0.25, mu2 = m.g * 0.25;
+              float var = max(mu2 - mu * mu, 1e-5);
+              float dd = sc.z - u_shadowBias;
+              sh = dd <= mu ? 1.0 : clamp(var / (var + (dd - mu) * (dd - mu)), 0.0, 1.0);
+            } else {
+              float d = sc.z - u_shadowBias;
+              float sum = 0.0;
+              if (sm == 0) {
+                sum = step(d, texture(u_shadowMap, sc.xy).r);
+              } else if (sm == 2) {
+                vec2 px = u_shadowTexel * u_shadowRadius;
+                for (int yy = -1; yy <= 1; yy++) for (int xx = -1; xx <= 1; xx++)
+                  sum += step(d, texture(u_shadowMap, sc.xy + vec2(float(xx), float(yy)) * px).r);
+                sum /= 9.0;
+              } else {
+                vec2 px = u_shadowTexel * u_shadowRadius;
+                sum += step(d, texture(u_shadowMap, sc.xy).r);
+                sum += step(d, texture(u_shadowMap, sc.xy + vec2(px.x, 0.0)).r);
+                sum += step(d, texture(u_shadowMap, sc.xy + vec2(0.0, px.y)).r);
+                sum += step(d, texture(u_shadowMap, sc.xy + px).r);
+                sum *= 0.25;
+              }
+              sh = sum;
+            }
           } else { sh = 1.0; }
         }
         if (u_kind == 0 || u_kind == 2 || u_kind == 3 || u_kind == 7 || u_kind == 8) c *= mix(0.5, 1.0, sh);
@@ -2150,6 +2246,10 @@ export class Weblood {
     this.uFogExp2 = gl.getUniformLocation(prog, 'u_fogExp2');
     this.uExposure = gl.getUniformLocation(prog, 'u_exposure');
     this.uOutEnc = gl.getUniformLocation(prog, 'u_outEnc');
+    this.uShadowMode = gl.getUniformLocation(prog, 'u_shadowMode');
+    this.uShadowBias = gl.getUniformLocation(prog, 'u_shadowBias');
+    this.uShadowRadius = gl.getUniformLocation(prog, 'u_shadowRadius');
+    this.uShadowNormalBias = gl.getUniformLocation(prog, 'u_shadowNormalBias');
     if (this.mapsEnabled === undefined) this.mapsEnabled = false;
     if (this.toneMapping === undefined) this.toneMapping = false;
     if (this.exposure === undefined) this.exposure = 1.0;
