@@ -498,3 +498,22 @@ ratio should not be treated as a code verdict — next: run the profiled suite
 again with the replay change to see GL ms for Xbot (expect the fresh-path state
 setup to vanish from gMs); if gMs stays ~0.1 ms the palette uniform upload is
 the cost -> palette-as-texture.
+
+
+## Skinned replay change profiled — GL unchanged; interleaving stall isolated
+
+Profiled suite rerun (`window.__exProf`): Xbot kernel 0.0008 ms, **GL 0.1001 ms**
+(was 0.1059 before the replay change), bloodMs 0.0728 (0.66x vs three 0.048).
+So the fresh-path state setup was NOT the cost; the single 49k-tri skinned draw
+costs ~0.10 ms in-suite but 0.0063 ms in an isolated probe (no three frames
+interleaved). The ~0.09 ms penalty is an interleaving-induced GPU stall
+(alternating our tiny context with three's heavy frames on one page);
+gl.finish after rounds didn't remove it.
+
+Conclusion for the last FAIL scenario: our CPU-side work is ~0.02 ms/frame
+(animator 0.019 + render kernel 0.0008) and even GL is 0.006 isolated; three's
+mixer+render is 0.048 on the same page. A fair verdict needs per-side isolated
+measurement (one page per side, same browser). Next: add a "solo" mode to the
+suite (URL ?solo=weblood / ?solo=three) that runs one side only, then compare
+solo runs for Xbot; if solo weblood < three, the scenario is a measurement
+artifact and the gate can pass with the solo protocol documented.
