@@ -92,3 +92,6 @@ benchmark suite (`bench/EXAMPLES.md`, `bench/examples.html`) and the pins
 on the shared benchmark suite weblood is faster on CPU (≥1.25×, target ≥2×) and
 smaller in total memory than three.js in every scenario, with pins green and
 WebGL2 + WebGPU + Metal at parity.**
+
+
+M12 parity audit + staged plan: docs/M12-PARITY.md
