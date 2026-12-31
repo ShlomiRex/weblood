@@ -437,3 +437,29 @@ instancing_performance_1000 0.015/0.035 (2.3x), instancing_performance_4000 0.02
 0.315/0.520 (1.65x), instancing_dynamic_3375 0.965/1.565 (1.62x), loader_gltf_helmet 0.010/0.015 (1.5x), terrain 2.0x,
 shadow_directional_pcf 4.3x, post_bloom 1.8x, animation_mixer_crossfade 2.2x, animation_skinning_blending 2.6x.
 NOTE: run bench/examples.html from :8132 (the :8131 SW shim would replace `three` with the compat shim and break the three side).
+
+
+## T3 — external OSS cross-engine baseline, run locally: KilledByAPixel/webgl-engine-bench (MIT)
+Run on this machine (Apple M1, Playwright **headed** Chromium 153, vsync on, 1280x720), quick mode (`node tools/run.mjs --quick --tests cubes|sprites --repeats 1`).
+This suite measures **max N @ 60 fps** by binary search on the object count with a shared deterministic sim (rAF-driven) — the only place we could measure a true "max N at 60 fps" number on this machine.
+Raw JSON: bench/results/oss-webgl-engine-bench-{cubes,sprites}-quick.json. QUICK MODE = coarse search, rough numbers; a full run (3 repeats, finer search) is needed for publishable figures.
+
+### cubes (max N @ 60 fps / render CPU ms @ ref N=5000 / sim ms)
+| engine scene | max N @60fps | render CPU ms | sim ms |
+|---|---|---|---|
+| playcanvas-instanced | 576,000 | 1.50 | 0.40 |
+| littlejs-instanced | 288,000 | 1.10 | 0.65 |
+| three-instanced (r186 InstancedMesh) | 288,000 | 1.60 | 0.40 |
+| littlejs | 80,000 | 1.20 | 1.90 |
+| three-mesh (r186, one Mesh per cube) | 13,000 | 10.20 | 0.05 |
+
+### sprites (max N @ 60 fps / render CPU ms @ ref N=20000 / sim ms)
+| engine scene | max N @60fps | render CPU ms | sim ms |
+|---|---|---|---|
+| littlejs / littlejs-gldraw | 480,000 | 2.90 / 1.60 | 0.40 / 0.50 |
+| pixi-particle (WebGL/WebGPU) | 416,000 | 1.00 / 1.70 | 0.45 / 0.30 |
+| pixi-sprite | 88,000 | 5.65 | 0.10 |
+
+### weblood in this suite
+NOT YET — needs a `scenes/cubes/weblood.js` (and sprites) implementing the shared deterministic sim (sim.js fields: x,y,z,rx,ry,rz,r,g,b; atlas cell 63 + per-instance tint; reference-model lighting) on weblood's entity API, registered in harness/manifest.js, plus a `verify` screenshot check.
+Known structural fit gaps: weblood entity cap 4096 (kernel ENT_CAP) vs 288k-576k instanced counts in this suite; per-entity tint + uv-transform atlas cell + Euler YXZ rotation must be reproduced through the host API (`setQuat`/`setTint`, material uvTransform). Until that scene exists, weblood has no max-N figure in this table — do not compare its other numbers to these.

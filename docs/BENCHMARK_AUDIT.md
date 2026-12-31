@@ -245,3 +245,10 @@ stress tests (perf canaries). Live: https://threejs.org/examples/ · https://git
 ### Suite health check (2026-12-31)
 bench/examples.html?proto=paired&rounds=3&blocks=20 from :8132: all 25 scenarios done, 0 errors (~16 s). Run the paired suite from :8132
 (not :8131 — the SW there would swap `three` for the compat shim). Official gate still uses blocks=200 rounds=20 (small scenes 800/12).
+
+
+### T3 progress (2027-01-01)
+- KilledByAPixel/webgl-engine-bench cloned + npm install + Playwright chromium installed in /tmp; quick local runs done for cubes and sprites
+  (headed Chromium 153, vsync on) → local reference baselines archived in bench/results/oss-webgl-engine-bench-*.json and table in bench/BENCHMARKS.md.
+- Next for weblood: add scenes/cubes/weblood.js + scenes/sprites/weblood.js (shared sim.js, atlas cell 63, tint, reference lighting) and run npm run verify + bench.
+- endel K1-K9 and mvaligursky boxes curve: not run yet.

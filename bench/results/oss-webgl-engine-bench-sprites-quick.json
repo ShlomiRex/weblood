@@ -1,0 +1,777 @@
+{
+  "mode": "vsync",
+  "quick": true,
+  "extended": false,
+  "channel": "chrome",
+  "browser": "153.0.8010.54",
+  "startedAt": "2026-12-31T22:49:10.567Z",
+  "repeats": 1,
+  "tests": [
+    "sprites"
+  ],
+  "host": {
+    "cpu": "Apple M1",
+    "cores": 8,
+    "ramGB": 16,
+    "os": "Darwin 27.3.0 (Darwin Kernel Version 27.3.0: Sat Nov 14 16:55:23 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T8103)",
+    "node": "v22.23.1"
+  },
+  "env": {
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+    "webgpu": {
+      "vendor": "apple",
+      "architecture": "metal-3",
+      "description": "",
+      "fallback": false
+    },
+    "dpr": 1,
+    "versions": {
+      "littlejs": {
+        "version": "1.31.0",
+        "commit": "47bdb56e",
+        "distDirty": true
+      },
+      "pixi": "8.23.0",
+      "pixi3d": "0.1.0",
+      "three": "0.187.0",
+      "phaser": "4.2.1",
+      "playcanvas": "2.22.6",
+      "babylon": "9.28.0"
+    },
+    "refreshMs": 18.150000000000034
+  },
+  "date": "2026-12-31T22:51:12.872Z",
+  "runs": [
+    {
+      "repeat": 0,
+      "test": "sprites",
+      "scene": "littlejs",
+      "mode": "ramp",
+      "quick": true,
+      "env": {
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+        "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+        "webgpu": {
+          "vendor": "apple",
+          "architecture": "metal-3",
+          "description": "",
+          "fallback": false
+        },
+        "dpr": 1,
+        "versions": {
+          "littlejs": {
+            "version": "1.31.0",
+            "commit": "47bdb56e",
+            "distDirty": true
+          },
+          "pixi": "8.23.0",
+          "pixi3d": "0.1.0",
+          "three": "0.187.0",
+          "phaser": "4.2.1",
+          "playcanvas": "2.22.6",
+          "babylon": "9.28.0"
+        },
+        "refreshMs": 18.150000000000034
+      },
+      "engine": "littlejs",
+      "variant": "drawTile",
+      "levels": [
+        {
+          "n": 1000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18.100000000000364,
+          "cpuMs": 0.4000000059604645,
+          "pass": true,
+          "simMs": 0
+        },
+        {
+          "n": 2000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 17.800000000000182,
+          "cpuMs": 0.5,
+          "pass": true,
+          "simMs": 0
+        },
+        {
+          "n": 4000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18.399999999999636,
+          "cpuMs": 0.7999999970197678,
+          "pass": true,
+          "simMs": 0.09999999403953552
+        },
+        {
+          "n": 8000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 18.399999999999636,
+          "cpuMs": 1.300000011920929,
+          "pass": true,
+          "simMs": 0.10000002384185791
+        },
+        {
+          "n": 16000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18.100000000000364,
+          "cpuMs": 2.25,
+          "pass": true,
+          "simMs": 0.29999998211860657
+        },
+        {
+          "n": 32000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 18.30000000000109,
+          "cpuMs": 3.2000000029802322,
+          "pass": true,
+          "simMs": 0.5
+        },
+        {
+          "n": 64000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 16.80000000000109,
+          "cpuMs": 4.199999988079071,
+          "pass": true,
+          "simMs": 0.4000000059604645
+        },
+        {
+          "n": 128000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 17.5,
+          "cpuMs": 5.699999988079071,
+          "pass": true,
+          "simMs": 0.5999999940395355
+        },
+        {
+          "n": 256000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 17.5,
+          "cpuMs": 10.300000011920929,
+          "pass": true,
+          "simMs": 1.0999999940395355
+        },
+        {
+          "n": 512000,
+          "medianMs": 31.799999999999272,
+          "p95Ms": 35,
+          "cpuMs": 22.5,
+          "pass": false,
+          "simMs": 2.0999999940395355
+        },
+        {
+          "n": 384000,
+          "medianMs": 16.700000000000728,
+          "p95Ms": 33.39999999999782,
+          "cpuMs": 17.5,
+          "pass": true,
+          "simMs": 1.5999999940395355
+        },
+        {
+          "n": 448000,
+          "medianMs": 17.700000000000728,
+          "p95Ms": 33.39999999999782,
+          "cpuMs": 20.100000008940697,
+          "pass": true,
+          "simMs": 1.9000000059604645
+        },
+        {
+          "n": 480000,
+          "medianMs": 17.700000000000728,
+          "p95Ms": 33.70000000000073,
+          "cpuMs": 21.25,
+          "pass": true,
+          "simMs": 2
+        }
+      ],
+      "maxN": 480000,
+      "capped": false,
+      "ref": {
+        "n": 20000,
+        "medianMs": 16.600000000002183,
+        "p95Ms": 18.5,
+        "cpuMs": 2.9000000059604645,
+        "simMs": 0.4000000059604645
+      }
+    },
+    {
+      "repeat": 0,
+      "test": "sprites",
+      "scene": "littlejs-gldraw",
+      "mode": "ramp",
+      "quick": true,
+      "env": {
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+        "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+        "webgpu": {
+          "vendor": "apple",
+          "architecture": "metal-3",
+          "description": "",
+          "fallback": false
+        },
+        "dpr": 1,
+        "versions": {
+          "littlejs": {
+            "version": "1.31.0",
+            "commit": "47bdb56e",
+            "distDirty": true
+          },
+          "pixi": "8.23.0",
+          "pixi3d": "0.1.0",
+          "three": "0.187.0",
+          "phaser": "4.2.1",
+          "playcanvas": "2.22.6",
+          "babylon": "9.28.0"
+        },
+        "refreshMs": 16.799999999999727
+      },
+      "engine": "littlejs",
+      "variant": "glDraw",
+      "levels": [
+        {
+          "n": 1000,
+          "medianMs": 16.700000000000045,
+          "p95Ms": 18.299999999999727,
+          "cpuMs": 0.29999998211860657,
+          "pass": true,
+          "simMs": 0
+        },
+        {
+          "n": 2000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18,
+          "cpuMs": 0.29999998211860657,
+          "pass": true,
+          "simMs": 0
+        },
+        {
+          "n": 4000,
+          "medianMs": 16.600000000000364,
+          "p95Ms": 18.5,
+          "cpuMs": 0.3499999940395355,
+          "pass": true,
+          "simMs": 0.09999999403953552
+        },
+        {
+          "n": 8000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18.100000000000364,
+          "cpuMs": 0.5,
+          "pass": true,
+          "simMs": 0.10000000894069672
+        },
+        {
+          "n": 16000,
+          "medianMs": 16.700000000000728,
+          "p95Ms": 18.200000000000728,
+          "cpuMs": 1,
+          "pass": true,
+          "simMs": 0.29999998211860657
+        },
+        {
+          "n": 32000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 18.099999999998545,
+          "cpuMs": 1.699999988079071,
+          "pass": true,
+          "simMs": 0.5
+        },
+        {
+          "n": 64000,
+          "medianMs": 16.700000000000728,
+          "p95Ms": 17.899999999999636,
+          "cpuMs": 2.3500000089406967,
+          "pass": true,
+          "simMs": 0.800000011920929
+        },
+        {
+          "n": 128000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 17.700000000000728,
+          "cpuMs": 3.6500000059604645,
+          "pass": true,
+          "simMs": 0.9000000059604645
+        },
+        {
+          "n": 256000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 17.799999999999272,
+          "cpuMs": 5,
+          "pass": true,
+          "simMs": 1.2999999821186066
+        },
+        {
+          "n": 512000,
+          "medianMs": 32.00000000000091,
+          "p95Ms": 34.400000000001455,
+          "cpuMs": 22.400000005960464,
+          "pass": false,
+          "simMs": 2.4000000059604645
+        },
+        {
+          "n": 384000,
+          "medianMs": 16.700000000000728,
+          "p95Ms": 33.39999999999782,
+          "cpuMs": 17.299999982118607,
+          "pass": true,
+          "simMs": 1.800000011920929
+        },
+        {
+          "n": 448000,
+          "medianMs": 17.799999999999272,
+          "p95Ms": 33.80000000000291,
+          "cpuMs": 18.899999991059303,
+          "pass": true,
+          "simMs": 2.100000023841858
+        },
+        {
+          "n": 480000,
+          "medianMs": 17.799999999999272,
+          "p95Ms": 34.69999999999709,
+          "cpuMs": 20.450000002980232,
+          "pass": true,
+          "simMs": 2.2999999821186066
+        }
+      ],
+      "maxN": 480000,
+      "capped": false,
+      "ref": {
+        "n": 20000,
+        "medianMs": 16.69999999999709,
+        "p95Ms": 18.100000000002183,
+        "cpuMs": 1.5999999940395355,
+        "simMs": 0.5
+      }
+    },
+    {
+      "repeat": 0,
+      "test": "sprites",
+      "scene": "pixi-sprite",
+      "mode": "ramp",
+      "quick": true,
+      "env": {
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+        "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+        "webgpu": {
+          "vendor": "apple",
+          "architecture": "metal-3",
+          "description": "",
+          "fallback": false
+        },
+        "dpr": 1,
+        "versions": {
+          "littlejs": {
+            "version": "1.31.0",
+            "commit": "47bdb56e",
+            "distDirty": true
+          },
+          "pixi": "8.23.0",
+          "pixi3d": "0.1.0",
+          "three": "0.187.0",
+          "phaser": "4.2.1",
+          "playcanvas": "2.22.6",
+          "babylon": "9.28.0"
+        },
+        "refreshMs": 16.700000000000045
+      },
+      "engine": "pixi",
+      "variant": "sprite",
+      "levels": [
+        {
+          "n": 1000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18.299999999999727,
+          "cpuMs": 0.9000000059604645,
+          "pass": true,
+          "simMs": 0
+        },
+        {
+          "n": 2000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18.399999999999636,
+          "cpuMs": 1.7000000178813934,
+          "pass": true,
+          "simMs": 0
+        },
+        {
+          "n": 4000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18.300000000000182,
+          "cpuMs": 3.1500000059604645,
+          "pass": true,
+          "simMs": 0.09999999403953552
+        },
+        {
+          "n": 8000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18.30000000000109,
+          "cpuMs": 3.8499999940395355,
+          "pass": true,
+          "simMs": 0.09999999403953552
+        },
+        {
+          "n": 16000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 18.399999999999636,
+          "cpuMs": 5.25,
+          "pass": true,
+          "simMs": 0.09999999403953552
+        },
+        {
+          "n": 32000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 18.399999999999636,
+          "cpuMs": 8.399999991059303,
+          "pass": true,
+          "simMs": 0.19999998807907104
+        },
+        {
+          "n": 64000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 18.5,
+          "cpuMs": 16.400000005960464,
+          "pass": true,
+          "simMs": 0.30000001192092896
+        },
+        {
+          "n": 128000,
+          "medianMs": 33.399999999999636,
+          "p95Ms": 50,
+          "cpuMs": 34,
+          "pass": false,
+          "simMs": 0.5999999940395355
+        },
+        {
+          "n": 96000,
+          "medianMs": 33.29999999999927,
+          "p95Ms": 34.5,
+          "cpuMs": 25.75,
+          "pass": false,
+          "simMs": 0.5
+        },
+        {
+          "n": 80000,
+          "medianMs": 16.700000000000728,
+          "p95Ms": 35.20000000000073,
+          "cpuMs": 21.950000002980232,
+          "pass": true,
+          "simMs": 0.4000000059604645
+        },
+        {
+          "n": 88000,
+          "medianMs": 16.700000000000728,
+          "p95Ms": 33.400000000001455,
+          "cpuMs": 23.600000023841858,
+          "pass": true,
+          "simMs": 0.4000000059604645
+        }
+      ],
+      "maxN": 88000,
+      "capped": false,
+      "ref": {
+        "n": 20000,
+        "medianMs": 16.700000000000728,
+        "p95Ms": 16.80000000000291,
+        "cpuMs": 5.6500000059604645,
+        "simMs": 0.09999999403953552
+      }
+    },
+    {
+      "repeat": 0,
+      "test": "sprites",
+      "scene": "pixi-particle",
+      "mode": "ramp",
+      "quick": true,
+      "env": {
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+        "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+        "webgpu": {
+          "vendor": "apple",
+          "architecture": "metal-3",
+          "description": "",
+          "fallback": false
+        },
+        "dpr": 1,
+        "versions": {
+          "littlejs": {
+            "version": "1.31.0",
+            "commit": "47bdb56e",
+            "distDirty": true
+          },
+          "pixi": "8.23.0",
+          "pixi3d": "0.1.0",
+          "three": "0.187.0",
+          "phaser": "4.2.1",
+          "playcanvas": "2.22.6",
+          "babylon": "9.28.0"
+        },
+        "refreshMs": 16.700000000000045
+      },
+      "engine": "pixi",
+      "variant": "particle",
+      "levels": [
+        {
+          "n": 1000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18.100000000000364,
+          "cpuMs": 0.30000001192092896,
+          "pass": true,
+          "simMs": 0
+        },
+        {
+          "n": 2000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 17.899999999999636,
+          "cpuMs": 0.5,
+          "pass": true,
+          "simMs": 0.09999999403953552
+        },
+        {
+          "n": 4000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18.100000000000364,
+          "cpuMs": 0.800000011920929,
+          "pass": true,
+          "simMs": 0.09999999403953552
+        },
+        {
+          "n": 8000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18.299999999999272,
+          "cpuMs": 1.699999988079071,
+          "pass": true,
+          "simMs": 0.19999998807907104
+        },
+        {
+          "n": 16000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 18,
+          "cpuMs": 1,
+          "pass": true,
+          "simMs": 0.30000001192092896
+        },
+        {
+          "n": 32000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 18.30000000000109,
+          "cpuMs": 3,
+          "pass": true,
+          "simMs": 0.5
+        },
+        {
+          "n": 64000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 18.5,
+          "cpuMs": 2.6000000089406967,
+          "pass": true,
+          "simMs": 0.8999999761581421
+        },
+        {
+          "n": 128000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 17.100000000000364,
+          "cpuMs": 3.5999999940395355,
+          "pass": true,
+          "simMs": 1.2999999821186066
+        },
+        {
+          "n": 256000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "cpuMs": 4.699999988079071,
+          "pass": true,
+          "simMs": 1.300000011920929
+        },
+        {
+          "n": 512000,
+          "medianMs": 33.29999999999927,
+          "p95Ms": 34.400000000001455,
+          "cpuMs": 25.600000008940697,
+          "pass": false,
+          "simMs": 2.5
+        },
+        {
+          "n": 384000,
+          "medianMs": 16.700000000000728,
+          "p95Ms": 33.39999999999782,
+          "cpuMs": 18.400000005960464,
+          "pass": true,
+          "simMs": 1.800000011920929
+        },
+        {
+          "n": 448000,
+          "medianMs": 31.799999999999272,
+          "p95Ms": 33.900000000001455,
+          "cpuMs": 22.899999991059303,
+          "pass": false,
+          "simMs": 2.100000023841858
+        },
+        {
+          "n": 416000,
+          "medianMs": 16.80000000000109,
+          "p95Ms": 33.400000000001455,
+          "cpuMs": 21.799999997019768,
+          "pass": true,
+          "simMs": 2
+        }
+      ],
+      "maxN": 416000,
+      "capped": false,
+      "ref": {
+        "n": 20000,
+        "medianMs": 16.69999999999891,
+        "p95Ms": 17.30000000000291,
+        "cpuMs": 1,
+        "simMs": 0.45000000298023224
+      }
+    },
+    {
+      "repeat": 0,
+      "test": "sprites",
+      "scene": "pixi-particle-webgpu",
+      "mode": "ramp",
+      "quick": true,
+      "env": {
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+        "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+        "webgpu": {
+          "vendor": "apple",
+          "architecture": "metal-3",
+          "description": "",
+          "fallback": false
+        },
+        "dpr": 1,
+        "versions": {
+          "littlejs": {
+            "version": "1.31.0",
+            "commit": "47bdb56e",
+            "distDirty": true
+          },
+          "pixi": "8.23.0",
+          "pixi3d": "0.1.0",
+          "three": "0.187.0",
+          "phaser": "4.2.1",
+          "playcanvas": "2.22.6",
+          "babylon": "9.28.0"
+        },
+        "refreshMs": 16.750000000000114
+      },
+      "engine": "pixi",
+      "variant": "particle-webgpu",
+      "levels": [
+        {
+          "n": 1000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18,
+          "cpuMs": 0.4000000059604645,
+          "pass": true,
+          "simMs": 0
+        },
+        {
+          "n": 2000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18.5,
+          "cpuMs": 0.4000000059604645,
+          "pass": true,
+          "simMs": 0
+        },
+        {
+          "n": 4000,
+          "medianMs": 16.699999999999818,
+          "p95Ms": 18.099999999999454,
+          "cpuMs": 0.5,
+          "pass": true,
+          "simMs": 0.09999999403953552
+        },
+        {
+          "n": 8000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 18.199999999999818,
+          "cpuMs": 0.9000000059604645,
+          "pass": true,
+          "simMs": 0.19999998807907104
+        },
+        {
+          "n": 16000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 18.299999999999272,
+          "cpuMs": 1.5999999940395355,
+          "pass": true,
+          "simMs": 0.20000001788139343
+        },
+        {
+          "n": 32000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 18.30000000000109,
+          "cpuMs": 3.0999999940395355,
+          "pass": true,
+          "simMs": 0.5
+        },
+        {
+          "n": 64000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 17.80000000000109,
+          "cpuMs": 4.300000011920929,
+          "pass": true,
+          "simMs": 0.6000000089406967
+        },
+        {
+          "n": 128000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 17,
+          "cpuMs": 3,
+          "pass": true,
+          "simMs": 0.8999999761581421
+        },
+        {
+          "n": 256000,
+          "medianMs": 16.69999999999891,
+          "p95Ms": 17.700000000000728,
+          "cpuMs": 7.5,
+          "pass": true,
+          "simMs": 1.199999988079071
+        },
+        {
+          "n": 512000,
+          "medianMs": 33.29999999999927,
+          "p95Ms": 35.30000000000291,
+          "cpuMs": 19.149999991059303,
+          "pass": false,
+          "simMs": 2.4000000059604645
+        },
+        {
+          "n": 384000,
+          "medianMs": 16.700000000000728,
+          "p95Ms": 33.400000000001455,
+          "cpuMs": 14.599999994039536,
+          "pass": true,
+          "simMs": 1.800000011920929
+        },
+        {
+          "n": 448000,
+          "medianMs": 31.649999999999636,
+          "p95Ms": 33.599999999998545,
+          "cpuMs": 16.5,
+          "pass": false,
+          "simMs": 2.199999988079071
+        },
+        {
+          "n": 416000,
+          "medianMs": 16.700000000000728,
+          "p95Ms": 33.400000000001455,
+          "cpuMs": 15.599999994039536,
+          "pass": true,
+          "simMs": 2
+        }
+      ],
+      "maxN": 416000,
+      "capped": false,
+      "ref": {
+        "n": 20000,
+        "medianMs": 16.69999999999709,
+        "p95Ms": 18,
+        "cpuMs": 1.7000000029802322,
+        "simMs": 0.29999998211860657
+      }
+    }
+  ],
+  "complete": true
+}
