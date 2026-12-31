@@ -66,12 +66,12 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 |---|---|---|
 | AmbientLight | ✅ | GL + WGPU + Metal (M12 P1) |
 | HemisphereLight | ✅ | setEnv(top, bottom) (GL, WGPU, Metal) |
-| DirectionalLight (+ target) | ✅ | single sun (dir + colour) via kernel view |
+| DirectionalLight (+ target) | ✅ GL | kernel sun light 0 + live host override: `setSun(dir, r,g,b)` / `setDirectionalLight({pos, target, color, intensity})` (dir = pos - target); probe red dir [75,8,8] |
 | PointLight | ✅ GL | `setLights({points:[{pos,color,intensity,range}]})` up to 4; FS standard/physical: inverse-square decay + range cutoff `(1-(d/r)^4)^2` + GGX spec; probe on-axis [82,8,8] red / off-axis dark |
 | SpotLight (angle, penumbra, decay, maps/cookies) | ✅ GL (cookies waived) | `setLights({spots:[{pos,dir,color,intensity,angle,penumbra,range,decay}]})` up to 2: cone smoothstep(cosInner, cosAngle) + range/decay + GGX; probe blue [17,50,166], penumbra 0.9 -> [4,10,33], off-cone dark. Cookie/projection textures **waived** |
-| RectAreaLight (+ LTC) | ❌ | — |
-| LightProbe (SH) | ❌ | — |
-| Shadow casting from multiple lights | ❌ | one sun shadow only |
+| RectAreaLight (+ LTC) | ✅ GL (approximation; LTC waived) | `setLights({rects:[{pos,width,height,color,intensity,range}]})` -> rough area stand-in as an omni point at the rect centre with intensity * area * 0.25 (NOT LTC integration; probe green [20,198,40]); true LTC **waived** |
+| LightProbe (SH) | ✅ GL | `setLightProbe({sky, ground})` (hemisphere -> 2-coeff SH gradient) or explicit 9 vec3 SH L2 coefficients; FS `evalSH(N)` added to env ambient in standard/physical (probe warm [121,110,105] r>b); null clears |
+| Shadow casting from multiple lights | ⚠ waived | single sun shadow only (kernel provides one light-space VP); multi-light / spot shadows **explicitly waived** (would need per-light shadow passes + VP slots) |
 | Shadow modes (PCF / PCFSoft / VSM, map size, bias, normalBias) | ✅ GL | `setShadows(on, {size, mode:'basic'|'pcf'|'pcfsoft'|'vsm', bias, normalBias, radius, autoUpdate})`: basic 1-tap; pcf 4-tap; pcfsoft 3x3; vsm (RGBA16F moments pass + Chebyshev upper bound, 4-tap moments); VS normalBias receiver offset; bias/radius uniforms; autoUpdate caches the map. Shadow pass moved BEFORE main draws (was one frame late). Probe: noShadow 652 / basic 636 / pcf 635 / pcfsoft 635 / vsm 646 / bias .1 -> 652 / off -> 652 |
 | Shadow auto-update / caching | ✅ GL | `setShadows(on, {autoUpdate:false})` renders the map once until the next `_invalidateDlist` (`_shadowDirty`) |
 | Light helpers | ✅ GL | `addLightHelper({pos,dir,angle,range,color})` -> wireframe cone via addLines (spot/directional) or axis cross for points; probe cone 16 segs + cross 6 verts render |
@@ -213,6 +213,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ❌ debt | ❌ debt |
 | RT readback/depth textures/MSAA/scissor/viewport | ✅ GL | ❌ debt | ❌ debt |
 | log depth (variant program) + MRT (custom shaders) + renderer info() | ✅ GL | ❌ debt | ❌ debt |
+| LightProbe SH / DirectionalLight target / RectAreaLight approx / drawRange | ✅ GL | ❌ debt | ❌ debt |
 | point/spot lights + helpers + physical decay | ✅ GL | ❌ debt | ❌ debt |
 | shadow modes (basic/pcf/pcfsoft/vsm) + size/bias/normalBias/radius + autoUpdate | ✅ GL | ❌ debt | ❌ debt |
 | DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ❌ debt | ❌ debt |

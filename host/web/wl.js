@@ -177,6 +177,8 @@ export class Weblood {
     this.uClipPlanes = ul('u_clipPlanes');
     this.uClipCount = gl.getUniformLocation(prog, 'u_clipCount');
     this.uLogDepthFC = gl.getUniformLocation(prog, 'u_logDepthFC');
+    this.uProbeSH = ul('u_probeSH');
+    this.uProbeOn = gl.getUniformLocation(prog, 'u_probeOn');
     if (this.mapsEnabled === undefined) this.mapsEnabled = false;
     if (this.toneMapping === undefined) this.toneMapping = false;
     if (this.exposure === undefined) this.exposure = 1.0;
@@ -748,7 +750,12 @@ export class Weblood {
       else if (B === 'multiply') gl.blendFunc(gl.DST_COLOR, gl.ZERO);
       else if (B === 'subtract') { gl.blendEquation(gl.FUNC_REVERSE_SUBTRACT); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); }
       else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      this._countDraw(mat.wire ? gl.LINES : gl.TRIANGLES, mesh.idxCount, count); gl.drawElementsInstanced(mat.wire ? gl.LINES : gl.TRIANGLES, mesh.idxCount, gl.UNSIGNED_SHORT, 0, count);
+      {
+        const dr = mat.drawRange;
+        const ic = dr ? Math.max(0, Math.min(mesh.idxCount - dr.start, dr.count)) : mesh.idxCount;
+        const io = dr ? dr.start * 2 : 0;
+        this._countDraw(mat.wire ? gl.LINES : gl.TRIANGLES, ic, count); gl.drawElementsInstanced(mat.wire ? gl.LINES : gl.TRIANGLES, ic, gl.UNSIGNED_SHORT, io, count);
+      }
       gl.depthMask(true);
       gl.disable(gl.BLEND);
       gl.blendEquation(gl.FUNC_ADD);
@@ -1563,8 +1570,39 @@ export class Weblood {
   }
 
   /** G5: dynamic lights — points (<=4): {pos, color, intensity, range}; spots (<=2): {pos, dir, color, intensity, angle, penumbra, range, decay}. */
+  /** G5: LightProbe — SH L2 ambient. Pass {sky, ground} (hemisphere colors -> 2-coeff gradient) or 9 vec3 coeffs; null clears. */
+  setLightProbe(p) {
+    if (!p) { this.probeSH = null; this._invalidateDlist(); return this; }
+    if (p.sky && p.ground) {
+      const A = [0, 1, 2].map(i => (p.sky[i] + p.ground[i]) * 0.5);
+      const B = [0, 1, 2].map(i => (p.sky[i] - p.ground[i]) * 0.5);
+      const c = new Float32Array(27);
+      for (let i = 0; i < 3; i++) { c[i] = A[i] / 0.282095; c[3 + i] = B[i] / 0.488603; }   // Y00 const + Y10(y) gradient
+      this.probeSH = c;
+    } else if (Array.isArray(p) && p.length === 9) {
+      const c = new Float32Array(27);
+      for (let i = 0; i < 9; i++) for (let k = 0; k < 3; k++) c[i * 3 + k] = typeof p[i] === 'number' ? p[i] : (p[i][k] || 0);
+      this.probeSH = c;
+    } else throw new Error('setLightProbe: pass {sky, ground} or 9 vec3 coefficients');
+    this._invalidateDlist();
+    return this;
+  }
+  /** G5: DirectionalLight with position/target (dir = pos - target) and colour*intensity -> live sun override. */
+  setDirectionalLight(l) {
+    const p = l.pos || [0, 1, 0], t = l.target || [0, 0, 0];
+    const c = l.color || [1, 1, 1], k = l.intensity !== undefined ? l.intensity : 1;
+    return this.setSun(p[0] - t[0], p[1] - t[1], p[2] - t[2], c[0] * k, c[1] * k, c[2] * k);
+  }
   setLights(cfg = {}) {
-    this.pointLights = cfg.points || [];
+    this.pointLights = (cfg.points || []).slice();
+    // G5: RectAreaLight approximation (NOT LTC): area-light rough stand-in as an omni point at the rect centre,
+    // intensity scaled by rect area * 0.25 (LTC integration explicitly waived).
+    for (const r of (cfg.rects || [])) {
+      const w = r.width !== undefined ? r.width : 1, h = r.height !== undefined ? r.height : 1;
+      const k = (r.intensity !== undefined ? r.intensity : 1) * w * h * 0.25;
+      this.pointLights.push({ pos: r.pos, color: r.color || [1, 1, 1], intensity: k, range: r.range !== undefined ? r.range : 12 });
+    }
+    if (this.pointLights.length > 4) this.pointLights = this.pointLights.slice(0, 4);
     this.spotLights = cfg.spots || [];
     this._invalidateDlist();
     return this;
@@ -1821,6 +1859,10 @@ export class Weblood {
         }
       }
       if (this.uLogDepthFC) gl.uniform1f(this.uLogDepthFC, this.logDepthFC || 0);
+      if (this.uProbeOn) {
+        gl.uniform1f(this.uProbeOn, this.probeSH ? 1 : 0);
+        if (this.probeSH) gl.uniform3fv(this.uProbeSH, this.probeSH);
+      }
       if (this.sun) {
         const arr = ldD.slice();
         const d = this.sun.dir, dl = Math.hypot(d[0], d[1], d[2]) || 1;
@@ -1909,7 +1951,12 @@ export class Weblood {
           const cv = this._cmdVaos[c];
           gl.bindVertexArray(cv.vao);
           if (cv.matIx !== this._lastMat) { this._bindMaterial(cv.matIx); this._lastMat = cv.matIx; }
-          this._countDraw(gl.TRIANGLES, cv.idxCount, cv.count); gl.drawElementsInstanced(gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
+          {
+            const dr = this._mat(cv.matIx).drawRange;
+            const ic = dr ? Math.max(0, Math.min(cv.idxCount - dr.start, dr.count)) : cv.idxCount;
+            const io = dr ? dr.start * 2 : 0;
+            this._countDraw(gl.TRIANGLES, ic, cv.count); gl.drawElementsInstanced(gl.TRIANGLES, ic, gl.UNSIGNED_SHORT, io, cv.count);
+          }
         }
       }
       gl.bindVertexArray(null);
@@ -1923,7 +1970,12 @@ export class Weblood {
         if (this._mat(cv.matIx).transparent || !this._matVisible(this._mat(cv.matIx))) continue;
         gl.bindVertexArray(cv.vao);
         if (cv.matIx !== this._lastMat) { this._bindMaterial(cv.matIx); this._lastMat = cv.matIx; }
-        this._countDraw(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, cv.idxCount, cv.count); gl.drawElementsInstanced(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
+        {
+          const dr = this._mat(cv.matIx).drawRange;
+          const ic = dr ? Math.max(0, Math.min(cv.idxCount - dr.start, dr.count)) : cv.idxCount;
+          const io = dr ? dr.start * 2 : 0;
+          this._countDraw(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, ic, cv.count); gl.drawElementsInstanced(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, ic, gl.UNSIGNED_SHORT, io, cv.count);
+        }
       }
       gl.bindVertexArray(null);
     }
@@ -1961,7 +2013,7 @@ export class Weblood {
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, frag));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc','u_toneMode','u_fogExp2','u_opacity','u_shadowMode','u_shadowBias','u_shadowRadius','u_shadowNormalBias','u_pointPos','u_pointCol','u_spotPos','u_spotDir','u_spotCol','u_spotAtt','u_lightCounts','u_clipPlanes','u_clipCount','u_logDepthFC'];
+    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc','u_toneMode','u_fogExp2','u_opacity','u_shadowMode','u_shadowBias','u_shadowRadius','u_shadowNormalBias','u_pointPos','u_pointCol','u_spotPos','u_spotDir','u_spotCol','u_spotAtt','u_lightCounts','u_clipPlanes','u_clipCount','u_logDepthFC','u_probeSH','u_probeOn'];
     const L = {};
     for (const n of names) L[n] = gl.getUniformLocation(prog, n);
     const samplers = { u_static: 0, u_tex: 1, u_shadowMap: 3, u_aoMap: 4, u_emisMap: 5, u_nrmMap: 6, u_bumpMap: 8, u_alphaMap: 9, u_matcapMap: 10, u_dispMap: 11, u_matEnvMap: 12 };
@@ -1984,7 +2036,7 @@ export class Weblood {
         kind: 0, r: base.r, g: base.g, b: base.b, specPow: base.specPow, specInt: base.specInt,
         metal: ex.metal || 0, rough: ex.rough !== undefined ? ex.rough : 1,
         emis: [1, 1, 1], emisInt: 0, aoInt: 0.8, alphaTest: 0, side: 2, wire: false, polyOff: [0, 0],
-        envInt: 1, matcapInt: 1, bumpScale: 1, dispScale: 0, custom: null, customSrc: null, vcol: false, coat: 0, coatRough: 0.1, sheen: 0, uvX: null, transparent: false, opacity: 1.0, blending: 'normal', visible: true, renderOrder: 0, layers: 0xffffffff,
+        envInt: 1, matcapInt: 1, bumpScale: 1, dispScale: 0, custom: null, customSrc: null, vcol: false, coat: 0, coatRough: 0.1, sheen: 0, uvX: null, transparent: false, opacity: 1.0, blending: 'normal', visible: true, renderOrder: 0, layers: 0xffffffff, drawRange: null,
         maps: { ao: ex.aoSlot || 0, emis: ex.emisSlot || 0, nrm: ex.nrmSlot || 0, bump: 0, alpha: 0, matcap: 0, disp: 0, env: 0, mr: ex.mrSlot || 0 },
       };
     }
@@ -2024,6 +2076,7 @@ export class Weblood {
     if (opts.visible !== undefined) d.visible = !!opts.visible;
     if (opts.renderOrder !== undefined) d.renderOrder = opts.renderOrder | 0;
     if (opts.layers !== undefined) d.layers = opts.layers >>> 0;
+    if (opts.drawRange !== undefined) { const r = opts.drawRange; if (!r) d.drawRange = null; else if (Array.isArray(r)) d.drawRange = { start: r[0] | 0, count: r[1] | 0 }; else d.drawRange = { start: (r.start || 0) | 0, count: (r.count !== undefined ? r.count : 1e9) | 0 }; }
     this._invalidateDlist();
     return this;
   }
@@ -2284,6 +2337,19 @@ export class Weblood {
       uniform highp vec4 u_spotCol[2]; uniform highp vec4 u_spotAtt[2];     // (rgb+w intensity; range, decay, 0, 0)
       uniform highp vec2 u_lightCounts;
       uniform highp vec4 u_clipPlanes[4]; uniform highp float u_clipCount;   // G4 world-space clipping planes (n.xyz, d): discard if n.p + d < 0
+      uniform highp vec3 u_probeSH[9]; uniform highp float u_probeOn;   // G5 LightProbe (SH L2, 9 vec3 coefficients)
+      vec3 evalSH(vec3 n) {
+        vec3 c = u_probeSH[0] * 0.282095;
+        c += u_probeSH[1] * (0.488603 * n.y);
+        c += u_probeSH[2] * (0.488603 * n.z);
+        c += u_probeSH[3] * (0.488603 * n.x);
+        c += u_probeSH[4] * (1.092548 * n.x * n.y);
+        c += u_probeSH[5] * (1.092548 * n.y * n.z);
+        c += u_probeSH[6] * (0.315392 * (3.0 * n.z * n.z - 1.0));
+        c += u_probeSH[7] * (1.092548 * n.x * n.z);
+        c += u_probeSH[8] * (0.546274 * (n.x * n.x - n.y * n.y));
+        return max(c, vec3(0.0));
+      }
       uniform highp vec3 u_envTop; uniform highp vec3 u_envBot; uniform highp float u_envOn;
       uniform highp sampler2D u_envMap; uniform highp float u_envMapOn;
       uniform highp samplerCube u_envCube; uniform highp float u_envCubeOn;   // G2 cube env (samplerCube, unit 14)
@@ -2509,6 +2575,7 @@ export class Weblood {
             if (u_envCubeOn > 0.5) envMapC += textureLod(u_envCube, N, clamp(rough, 0.0, 1.0) * 5.0).rgb * 2.0;
             if (u_matEnvOn > 0.5) envMapC += textureLod(u_matEnvMap, euv, clamp(rough, 0.0, 1.0) * 5.0).rgb * 2.0;
             vec3 envC = u_ambient + u_envOn * mix(u_envBot, u_envTop, N.y * 0.5 + 0.5) + envMapC * (1.0 + u_matD.z);
+            if (u_probeOn > 0.5) envC += evalSH(N);
             vec3 ambD = envC * albedo * (1.0 - metal) * 0.9;
             vec3 ambS = envC * F0 * (1.0 - rough * 0.6) * u_matD.z;
             c = direct + ambD + ambS + emisC;
