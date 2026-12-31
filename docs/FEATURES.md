@@ -329,3 +329,26 @@ three-adapter}.js, index.html (playable ?engine=), bench.html (comparison).
 - **P6a hemisphere env** — `Globals env/envBot` (304 B globals); `setEnv(top,bottom)`; env off keeps the pin.
 - Open stages: equirect env map (§12 `setEnvMap`), normal-map sampling in FS, emissive map, shadows,
   post/overlays/KTX2 in backends, skinning parity or waiver. Backlog: GAPS.md §13.
+
+
+## G1 — Materials & shading (in progress, GL host)
+
+- **Material DB + API** (`host/web/wl.js`): per-material record (`_mat(m)`, `material(m)`,
+  `setMaterial(m, opts)`) with kind, colour, specPow/specInt, metalness, roughness,
+  emissive+intensity, alphaTest, side, wireframe, polygonOffset, envIntensity,
+  matcapIntensity, map slots (ao/emis/nrm/bump/alpha/matcap) + `mapsEnabled` gating.
+  Defaults preserve the legacy Phong path bit-exactly (GL golden `0xd6939835f4fba2af` held).
+- **Material models** (one uber-FS, `u_kind`): 0 phong (legacy), 1 basic (unlit),
+  2 lambert (diffuse-only), 3 toon (4-step ramp + hard spec), 4 matcap (N.xy lookup),
+  5 normal (N*0.5+0.5), 6 depth (gl_FragCoord.z), 7 standard (GGX metal/rough + env/ambient
+  approx, view from u_camPos), 8 physical (aliases standard for now).
+- **Per-material render state**: side (front/back/double via cull state), wireframe (LINES
+  draw of the index buffer), polygonOffset, cached to avoid redundant GL calls.
+- **Emissive colour** for all kinds (`emissive` + `emissiveIntensity`), emissive-map slot,
+  **alphaTest** (+alphaMap slot) discard; new sampler units 8/9/10 (bump/alpha/matcap).
+- Verified: golden pin unchanged; kinds probe shows distinct shading (phong/lambert/basic/
+  toon/matcap/normal/depth/standard/physical), emissive 617->743->617 reversible,
+  wireframe/front-side change pixels, GL error 0.
+- Pending in G1: bump map math, displacement, vertex colours (COLOR_0 loader), per-material
+  env/PMREM IBL, main-pass custom shader hook, glTF alphaMode/occlusion/emissive texture
+  parsing, demo + bench scenario. WGPU/Metal parity debt recorded in GAPS §12.

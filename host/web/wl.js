@@ -83,6 +83,7 @@ export class Weblood {
   }
 
   setCamera(eye, target, up, fov, near, far) {
+    this.camEye = [eye[0], eye[1], eye[2]];
     const v = this.view;
     v[ABI.V_EYE] = eye[0]; v[ABI.V_EYE + 1] = eye[1]; v[ABI.V_EYE + 2] = eye[2];
     v[ABI.V_TARGET] = target[0]; v[ABI.V_TARGET + 1] = target[1]; v[ABI.V_TARGET + 2] = target[2];
@@ -826,7 +827,7 @@ export class Weblood {
       const vpD = this.view.subarray(ABI.V_VP, ABI.V_VP + 16);
       let _ch = false;
       for (let i = 0; i < 16; i++) if (_uc.vp[i] !== vpD[i]) { _ch = true; break; }
-      if (_ch) { _uc.vp.set(vpD); gl.uniformMatrix4fv(this.uVp, false, vpD); }
+      if (_ch) { _uc.vp.set(vpD); gl.uniformMatrix4fv(this.uVp, false, vpD); gl.uniform3fv(this.uCamPos, this.camEye); }
       const ldD = this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS);
       _ch = false;
       for (let i = 0; i < ABI.LIGHTS_FLOATS; i++) if (_uc.ld[i] !== ldD[i]) { _ch = true; break; }
@@ -929,7 +930,7 @@ export class Weblood {
           const cv = this._cmdVaos[c];
           if (!cv) continue;
           gl.bindVertexArray(cv.vao);
-          gl.drawElementsInstanced(gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
+          gl.drawElementsInstanced(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
         }
         gl.colorMask(true, true, true, true);
         gl.bindVertexArray(null);
@@ -946,7 +947,7 @@ export class Weblood {
         if (!cv) continue;
         gl.bindVertexArray(cv.vao);
         if (cv.matIx !== this._lastMat) { this._bindMaterial(cv.matIx); this._lastMat = cv.matIx; }
-        gl.drawElementsInstanced(gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
+        gl.drawElementsInstanced(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
       }
       gl.bindVertexArray(null);
     }
@@ -955,30 +956,85 @@ export class Weblood {
     return n;
   }
 
+  _mat(m) {
+    this.matDB = this.matDB || [];
+    let d = this.matDB[m];
+    if (!d) {
+      const base = (this.materials && this.materials[m]) || (this.materials && this.materials[0]) || { r: 1, g: 1, b: 1, specPow: 32, specInt: 0.2 };
+      const ex = (this.matExtra && this.matExtra[m]) || {};
+      d = this.matDB[m] = {
+        kind: 0, r: base.r, g: base.g, b: base.b, specPow: base.specPow, specInt: base.specInt,
+        metal: ex.metal || 0, rough: ex.rough !== undefined ? ex.rough : 1,
+        emis: [1, 1, 1], emisInt: 0, aoInt: 0.8, alphaTest: 0, side: 2, wire: false, polyOff: [0, 0],
+        envInt: 1, matcapInt: 1,
+        maps: { ao: ex.aoSlot || 0, emis: ex.emisSlot || 0, nrm: ex.nrmSlot || 0, bump: 0, alpha: 0, matcap: 0 },
+      };
+    }
+    return d;
+  }
+  setMaterial(m, opts = {}) {
+    const d = this._mat(m);
+    if (opts.kind !== undefined) {
+      const K = { phong: 0, basic: 1, lambert: 2, toon: 3, matcap: 4, normal: 5, depth: 6, standard: 7, physical: 8 };
+      d.kind = typeof opts.kind === 'string' ? (K[opts.kind] ?? 0) : opts.kind | 0;
+    }
+    if (opts.color) { d.r = opts.color[0]; d.g = opts.color[1]; d.b = opts.color[2]; }
+    if (opts.specPow !== undefined) d.specPow = opts.specPow;
+    if (opts.specInt !== undefined) d.specInt = opts.specInt;
+    if (opts.metalness !== undefined) d.metal = opts.metalness;
+    if (opts.roughness !== undefined) d.rough = opts.roughness;
+    if (opts.emissive) d.emis = [opts.emissive[0], opts.emissive[1], opts.emissive[2]];
+    if (opts.emissiveIntensity !== undefined) { d.emisInt = opts.emissiveIntensity; if (opts.emissiveIntensity > 0 && !opts.emissive && d.emis[0] + d.emis[1] + d.emis[2] === 0) d.emis = [1, 1, 1]; }
+    if (opts.aoIntensity !== undefined) d.aoInt = opts.aoIntensity;
+    if (opts.alphaTest !== undefined) d.alphaTest = opts.alphaTest;
+    if (opts.side !== undefined) d.side = typeof opts.side === 'string' ? { front: 0, back: 1, double: 2 }[opts.side] : opts.side | 0;
+    if (opts.wireframe !== undefined) d.wire = !!opts.wireframe;
+    if (opts.polygonOffset !== undefined) d.polyOff = [opts.polygonOffset[0] || 0, opts.polygonOffset[1] || 0];
+    if (opts.envIntensity !== undefined) d.envInt = opts.envIntensity;
+    if (opts.matcapIntensity !== undefined) d.matcapInt = opts.matcapIntensity;
+    if (opts.maps) for (const k of Object.keys(opts.maps)) if (d.maps[k] !== undefined) d.maps[k] = opts.maps[k] | 0;
+    this._invalidateDlist();
+    return this;
+  }
+  material(m) { return this._mat(m); }
+
   _bindMaterial(matIx) {
     const gl = this.gl;
-    const mat = this.materials[matIx] || this.materials[0];
+    const mat = this._mat(matIx);
     gl.uniform4f(this.uMatA, mat.r, mat.g, mat.b, mat.specPow);
     gl.uniform4f(this.uMatB, mat.specInt, 0, 0, 0);
+    gl.uniform1i(this.uKind, mat.kind);
+    gl.uniform4f(this.uMatC, mat.metal, mat.rough, mat.matcapInt, mat.alphaTest);
+    gl.uniform4f(this.uMatD, mat.emisInt, mat.aoInt, mat.envInt, 0);
+    gl.uniform3f(this.uEmis, mat.emis[0], mat.emis[1], mat.emis[2]);
     const texIx = this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + ABI.MAT_TEX] | 0;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.textures[texIx] || this.textures[0]);
-    const ex = this.matExtra[matIx];
-    if (ex && this.mapsEnabled) {
-      gl.uniform4f(this.uMapB, ex.aoSlot ? 1 : 0, ex.metal, ex.rough, ex.emisSlot ? 1 : 0);
-      gl.uniform1i(this.uAoMap, 4);
-      gl.uniform1i(this.uEmisMap, 5);
-      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.textures[ex.aoSlot || 0] || this.textures[0]);
-      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, (ex.emisSlot && this.textures[ex.emisSlot]) || this.textures[0]);
-      if (ex.nrmSlot) {
-        gl.uniform1f(this.uNrmOn, 1.0);
-        gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.textures[ex.nrmSlot] || this.textures[0]);
-      } else { gl.uniform1f(this.uNrmOn, 0.0); }
-      gl.activeTexture(gl.TEXTURE1);
-    } else {
-      gl.uniform4f(this.uMapB, 0, 0, 1, 0);
-      gl.uniform1f(this.uNrmOn, 0.0);
+    const m = mat.maps;
+    const white = this.textures[0];
+    const useMaps = this.mapsEnabled;
+    const aoOn = useMaps && m.ao ? 1 : 0, emisOn = useMaps && m.emis ? 1 : 0, nrmOn = useMaps && m.nrm ? 1 : 0;
+    gl.uniform4f(this.uMapB, useMaps ? aoOn : 0, useMaps ? mat.metal : 0, useMaps ? mat.rough : 1, useMaps ? emisOn : 0);
+    gl.uniform4f(this.uMapOn, m.bump ? 1 : 0, m.alpha ? 1 : 0, 0, 0);
+    gl.uniform1i(this.uAoMap, 4);
+    gl.uniform1i(this.uEmisMap, 5);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.ao] || white);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.emis] || white);
+    gl.uniform1f(this.uNrmOn, nrmOn ? 1.0 : 0.0);
+    if (nrmOn) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.nrm] || white); }
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.bump] || white);
+    gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.alpha] || white);
+    gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.matcap] || white);
+    gl.activeTexture(gl.TEXTURE1);
+    const side = mat.side | 0;
+    if (side === 2) { if (this._cullOn) { gl.disable(gl.CULL_FACE); this._cullOn = false; } }
+    else {
+      if (!this._cullOn) { gl.enable(gl.CULL_FACE); this._cullOn = true; }
+      gl.cullFace(side === 1 ? gl.FRONT : gl.BACK);
     }
+    const pf = mat.polyOff[0], pu = mat.polyOff[1];
+    if (pf !== 0 || pu !== 0) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(pf, pu); this._polyOn = true; }
+    else if (this._polyOn) { gl.disable(gl.POLYGON_OFFSET_FILL); this._polyOn = false; }
   }
 
   /**
@@ -1145,26 +1201,121 @@ export class Weblood {
       }
       uniform vec4 u_mapB;      // x aoOn | y metallic | z roughness | w emisOn
       uniform vec3 u_emis;      // emissive colour
+      uniform int u_kind;       // G1: 0 phong | 1 basic | 2 lambert | 3 toon | 4 matcap | 5 normal | 6 depth | 7 standard | 8 physical
+      uniform highp vec4 u_matC;   // x metalness | y roughness | z matcap int | w alphaTest
+      uniform highp vec4 u_matD;   // x emissiveIntensity | y aoIntensity | z envIntensity | w vertexColours
+      uniform vec4 u_mapOn;        // x bumpOn | y alphaMapOn | z -
+      uniform highp vec3 u_camPos; // camera world position (PBR view vector)
+      uniform sampler2D u_bumpMap; uniform sampler2D u_alphaMap; uniform sampler2D u_matcapMap;
+      vec3 lightDiffuse(vec3 wn) {
+        vec2 envUV = vec2(atan(wn.z, wn.x) * 0.15915494 + 0.5, acos(clamp(wn.y, -1.0, 1.0)) * 0.31830989);
+        vec3 lit = u_ambient + u_envOn * mix(u_envBot, u_envTop, wn.y * 0.5 + 0.5) + u_envMapOn * texture(u_envMap, envUV).rgb + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
+        int cnt = int(u_ld[2].x);
+        for (int i = 0; i < 4; i++) {
+          if (i >= cnt) break;
+          vec4 lp = u_ld[3 + 2 * i];
+          vec4 lc = u_ld[4 + 2 * i];
+          vec3 d = lp.xyz - v_wp;
+          float dist = max(length(d), 0.0001);
+          float att = clamp(1.0 - dist / lp.w, 0.0, 1.0);
+          att *= att;
+          lit += lc.rgb * lc.w * att * max(dot(wn, d / dist), 0.0);
+        }
+        return lit;
+      }
       uniform float u_tone; uniform float u_exposure;
       in vec2 v_uv;
       uniform sampler2D u_tex;      // material baseColor texture (unit 1); 1x1 white default
       out vec4 o;
       void main() {
-        vec3 c = v_col;
-        if (u_nrmOn > 0.5) {
+        vec3 c;
+        if (u_kind == 0) {
+          c = v_col;
+          if (u_nrmOn > 0.5) {
+            vec3 N = normalize(v_wn);
+            vec3 dpdx = dFdx(v_wp), dpdy = dFdy(v_wp);
+            vec2 duvx = dFdx(v_uv), duvy = dFdy(v_uv);
+            vec3 T = normalize(dpdx * duvy.y - dpdy * duvx.y);
+            vec3 B = normalize(cross(N, T));
+            vec3 nm = texture(u_nrmMap, v_uv).xyz * 2.0 - 1.0;
+            N = normalize(T * nm.x + B * nm.y + N * nm.z);
+            c = litFS(v_wp, N);
+          }
+          c *= texture(u_tex, v_uv).rgb;
+          if (u_mapB.x > 0.5) { float ao = texture(u_aoMap, v_uv).r; c *= mix(1.0, ao, 0.8); }
+          if (u_mapB.w > 0.5) { c += texture(u_emisMap, v_uv).rgb * u_emis; }
+          c *= mix(1.0, 0.8, u_mapB.y);
+          if (u_matD.x > 0.0) c += u_emis * u_matD.x;
+          if (u_matC.w > 0.0) {
+            float alphaV = texture(u_tex, v_uv).a;
+            if (u_mapOn.y > 0.5) alphaV *= texture(u_alphaMap, v_uv).r;
+            if (alphaV < u_matC.w) discard;
+          }
+        } else {
+          vec4 texS = texture(u_tex, v_uv);
+          float alphaV = texS.a;
+          if (u_mapOn.y > 0.5) alphaV *= texture(u_alphaMap, v_uv).r;
+          if (u_matC.w > 0.0 && alphaV < u_matC.w) discard;
           vec3 N = normalize(v_wn);
-          vec3 dpdx = dFdx(v_wp), dpdy = dFdy(v_wp);
-          vec2 duvx = dFdx(v_uv), duvy = dFdy(v_uv);
-          vec3 T = normalize(dpdx * duvy.y - dpdy * duvx.y);
-          vec3 B = normalize(cross(N, T));
-          vec3 nm = texture(u_nrmMap, v_uv).xyz * 2.0 - 1.0;
-          N = normalize(T * nm.x + B * nm.y + N * nm.z);
-          c = litFS(v_wp, N);
+          if (u_nrmOn > 0.5) {
+            vec3 dpdx = dFdx(v_wp), dpdy = dFdy(v_wp);
+            vec2 duvx = dFdx(v_uv), duvy = dFdy(v_uv);
+            vec3 T = normalize(dpdx * duvy.y - dpdy * duvx.y);
+            vec3 B = normalize(cross(N, T));
+            vec3 nm = texture(u_nrmMap, v_uv).xyz * 2.0 - 1.0;
+            N = normalize(T * nm.x + B * nm.y + N * nm.z);
+          }
+          vec3 emisC = vec3(0.0);
+          if (u_mapB.w > 0.5) emisC = texture(u_emisMap, v_uv).rgb * (u_matD.x > 0.0 ? u_emis * u_matD.x : vec3(1.0));
+          else if (u_matD.x > 0.0) emisC = u_emis * u_matD.x;
+          vec3 base = v_tint * u_matA.rgb * texS.rgb;
+          if (u_kind == 1) {
+            c = base + emisC;
+          } else if (u_kind == 5) {
+            c = N * 0.5 + 0.5;
+          } else if (u_kind == 6) {
+            c = vec3(gl_FragCoord.z);
+          } else if (u_kind == 4) {
+            c = texture(u_matcapMap, N.xy * 0.5 + 0.5).rgb;
+          } else if (u_kind == 2) {
+            c = base * lightDiffuse(N) + emisC;
+          } else if (u_kind == 3) {
+            vec3 L = normalize(u_ld[0].xyz);
+            float ndl = max(dot(N, L), 0.0);
+            float q = floor(ndl * 4.0 + 0.5) / 4.0;
+            vec3 amb3 = u_ambient + u_envOn * mix(u_envBot, u_envTop, N.y * 0.5 + 0.5);
+            float specT = step(0.92, ndl) * u_matB.x;
+            c = base * (amb3 + u_ld[1].rgb * q) + u_ld[1].rgb * specT + emisC;
+          } else if (u_kind == 7 || u_kind == 8) {
+            float metal = clamp(u_matC.x, 0.0, 1.0);
+            float rough = clamp(u_matC.y, 0.02, 1.0);
+            vec3 albedo = base;
+            vec3 F0 = mix(vec3(0.04), albedo, metal);
+            vec3 L = normalize(u_ld[0].xyz);
+            vec3 V = normalize(u_camPos - v_wp);
+            vec3 H = normalize(L + V);
+            float ndl = max(dot(N, L), 0.0);
+            float ndv = max(dot(N, V), 1e-4);
+            float ndh = max(dot(N, H), 0.0);
+            float vdh = max(dot(V, H), 0.0);
+            float a = rough * rough, a2 = a * a;
+            float dd = ndh * ndh * (a2 - 1.0) + 1.0;
+            float D = a2 / (3.14159 * dd * dd);
+            float k = (rough + 1.0) * (rough + 1.0) / 8.0;
+            float G = (ndv / (ndv * (1.0 - k) + k)) * (ndl / (ndl * (1.0 - k) + k));
+            vec3 F = F0 + (1.0 - F0) * pow(1.0 - vdh, 5.0);
+            vec3 specP = (D * G * F) / (4.0 * ndv * ndl + 1e-4);
+            vec3 kD = (1.0 - F) * (1.0 - metal);
+            vec3 direct = (kD * albedo / 3.14159 + specP) * u_ld[1].rgb * ndl;
+            vec2 euv = vec2(atan(N.z, N.x) * 0.15915494 + 0.5, acos(clamp(N.y, -1.0, 1.0)) * 0.31830989);
+            vec3 envC = u_ambient + u_envOn * mix(u_envBot, u_envTop, N.y * 0.5 + 0.5) + u_envMapOn * texture(u_envMap, euv).rgb * (1.0 + u_matD.z);
+            vec3 ambD = envC * albedo * (1.0 - metal) * 0.9;
+            vec3 ambS = envC * F0 * (1.0 - rough * 0.6) * u_matD.z;
+            c = direct + ambD + ambS + emisC;
+          } else {
+            c = base * lightDiffuse(N) + emisC;
+          }
         }
-        c *= texture(u_tex, v_uv).rgb;
-        if (u_mapB.x > 0.5) { float ao = texture(u_aoMap, v_uv).r; c *= mix(1.0, ao, 0.8); }
-        if (u_mapB.w > 0.5) { c += texture(u_emisMap, v_uv).rgb * u_emis; }
-        c *= mix(1.0, 0.8, u_mapB.y);                 // metallic: diffuse fade (approx)
         float sh = 1.0;
         if (u_shadowOn > 0.5) {
           vec3 sc = v_shadow.xyz * 0.5 + 0.5;
@@ -1178,7 +1329,7 @@ export class Weblood {
             sh = sum * 0.25;
           } else { sh = 1.0; }
         }
-        c *= mix(0.5, 1.0, sh);
+        if (u_kind == 0 || u_kind == 2 || u_kind == 3 || u_kind == 7 || u_kind == 8) c *= mix(0.5, 1.0, sh);
         c = mix(u_fogCol, c, v_fog);
         if (u_tone > 0.5) {
           c *= u_exposure;
@@ -1220,6 +1371,15 @@ export class Weblood {
     this.uEmisMap = gl.getUniformLocation(prog, 'u_emisMap');
     this.uMapB = gl.getUniformLocation(prog, 'u_mapB');
     this.uEmis = gl.getUniformLocation(prog, 'u_emis');
+    this.uKind = gl.getUniformLocation(prog, 'u_kind');
+    this.uMatC = gl.getUniformLocation(prog, 'u_matC');
+    this.uMatD = gl.getUniformLocation(prog, 'u_matD');
+    this.uMapOn = gl.getUniformLocation(prog, 'u_mapOn');
+    this.uCamPos = gl.getUniformLocation(prog, 'u_camPos');
+    this.uBumpMap = gl.getUniformLocation(prog, 'u_bumpMap');
+    this.uAlphaMap = gl.getUniformLocation(prog, 'u_alphaMap');
+    this.uMatcapMap = gl.getUniformLocation(prog, 'u_matcapMap');
+    gl.uniform1i(this.uBumpMap, 8); gl.uniform1i(this.uAlphaMap, 9); gl.uniform1i(this.uMatcapMap, 10);
     this.uNrmMap = gl.getUniformLocation(prog, 'u_nrmMap');
     gl.uniform1i(this.uNrmMap, 6);
     this.uNrmOn = gl.getUniformLocation(prog, 'u_nrmOn');
@@ -1230,6 +1390,9 @@ export class Weblood {
     this.exposure = 1.0;
     this.matExtra = [];
     this.ambient = [0, 0, 0];
+    this.camEye = [0, 0, 0];
+    this.matDB = [];
+    this._cullOn = false; this._polyOn = false;
     this.envTop = [0, 0, 0]; this.envBot = [0, 0, 0]; this.envOn = 0;
     this.envMapSlot = -1; this.envMapOn = 0;
     this.uFogCol = gl.getUniformLocation(prog, 'u_fogCol');

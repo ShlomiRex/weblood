@@ -37,24 +37,24 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 
 | three.js capability | weblood | notes |
 |---|---|---|
-| MeshStandardMaterial (metal/rough PBR) | ❌ | Blinn-Phong-style lighting; no metalness/roughness maps |
-| MeshPhysicalMaterial (clearcoat, transmission, sheen, iridescence, volume) | ❌ | — |
-| MeshBasic / Lambert / Toon / Matcap / Depth / Normal / Distance materials | ❌ | one lit material model |
-| ShaderMaterial / RawShaderMaterial (custom main-pass shaders) | ❌ | M8 partial: custom **post** shader hook (`setPostShader`) only |
+| MeshStandardMaterial (metal/rough PBR) | ⚠ GL | kind 7 `standard`: GGX metal/rough direct light + env/ambient approx, GL only; metalnessMap/roughnessMap not yet |
+| MeshPhysicalMaterial (clearcoat, transmission, sheen, iridescence, volume) | ⚠ GL | kind 8 `physical` aliases standard today; clearcoat/sheen subset pending |
+| MeshBasic / Lambert / Toon / Matcap / Normal / Depth materials | ✅ GL | `setMaterial(m, {kind:'basic'|'lambert'|'toon'|'matcap'|'normal'|'depth'})`; matcap uses `maps.matcap` sampled by N.xy; distance material missing |
+| ShaderMaterial / RawShaderMaterial (custom main-pass shaders) | ⚠ GL | only the custom **post** shader hook (`setPostShader`); main-pass ShaderMaterial + onBeforeCompile-style hook still missing |
 | onBeforeCompile / shader chunk overrides | ❌ | no shader hooking |
 | Normal map (tangent-space) | ✅ | 4.3b: per-pixel FS lighting + derivative TBN (GL only, §12) |
-| Emissive colour / emissive map | ⚠ | uniforms exist; emissive texture not surfaced to material API, not in WGPU/Metal |
-| Bump map | ❌ | — |
-| Displacement / vertex shaders maps | ❌ | — |
+| Emissive colour / emissive map | ✅ GL | `setMaterial(m, {emissive:[r,g,b], emissiveIntensity})` works for all kinds; `maps.emis` slot bound; needs `mapsEnabled`; not in WGPU/Metal |
+| Bump map | ❌ | u_bumpMap slot bound (`kinds != 0`) but no bump→normal math yet (G1 pending) |
+| Displacement / vertex shaders maps | ❌ | G1 pending |
 | Light map (`lightMap`, `lightMapIntensity`, UV2) | ❌ | — |
-| AO map | ⚠ | uniform slot exists in GL FS; loader does not parse occlusionTexture |
-| Alpha map / alphaTest | ❌ | — |
-| Vertex colours | ❌ | colors attribute ignored by loader / shaders |
+| AO map | ⚠ GL | `maps.ao` slot + aoIntensity work; loader still does not parse occlusionTexture |
+| Alpha map / alphaTest | ⚠ GL | `setMaterial(m,{alphaTest, maps:{alpha}})` works (discard); loader does not parse alphaMode/alphaCutoff yet |
+| Vertex colours | ❌ | COLOR_0 still ignored by loader / shaders (G1 pending) |
 | Per-instance colour (InstancedMesh.instanceColor) | ✅ | host setTint (⚠ renders pale in Star Swarm) |
-| Wireframe / polygon offset / flatShading controls | ⚠ | flat shading only via baked normals; no wireframe/offset |
-| Material `side` (FrontSide/BackSide/DoubleSide) | ✅ | DoubleSide only? (GL) — no per-material culling control |
+| Wireframe / polygon offset / flatShading controls | ✅ GL | `setMaterial(m,{wireframe, polygonOffset:[f,u]})` (wire = LINES draw of the index buffer); flatShading only via baked normals |
+| Material `side` (FrontSide/BackSide/DoubleSide) | ✅ GL | `setMaterial(m,{side:'front'|'back'|'double'})` per material (cull state cached) |
 | Texture transform (offset/repeat/rotation, KHR_texture_transform) | ❌ | UVs used as authored |
-| envMap on materials (cube/equirect, PMREM IBL) | ⚠ | env is scene-wide hemisphere + optional equirect sample (§12), no per-material env/PMREM |
+| envMap on materials (cube/equirect, PMREM IBL) | ⚠ GL | PBR kinds use scene env (setEnv/setEnvMap) + envIntensity; no per-material env map / PMREM prefilter yet |
 | Morph targets (position/normal/colour) | ❌ | not in loader or shaders (Flamingo.glb is morph-only → unusable) |
 | Skinning weights (4 per vertex, 8 in new pipelines) | ⚠ | 4 weights, GL only |
 
@@ -198,6 +198,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | ambient + sun + point lights | ✅ | ✅ (P1) | ✅ (P1) |
 | tone mapping + exposure (ACES) | ✅ | ✅ (P2) | ✅ (P2) |
 | per-pixel FS lighting | ✅ | ✅ (P3 base) | ✅ (P3 base) |
+| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset | ✅ GL | ❌ debt | ❌ debt |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ❌ | ❌ |
 | normal map (derivative TBN) | ✅ | ❌ | ❌ |
