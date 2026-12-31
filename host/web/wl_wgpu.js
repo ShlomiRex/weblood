@@ -276,7 +276,7 @@ fn tmNeutral(c: vec3<f32>) -> vec3<f32> {
     else { col = aces(col); }
     col = pow(max(col, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
   }
-  return vec4<f32>(col, 1.0);
+  return vec4<f32>(col, clamp(M.mapF.w, 0.0, 1.0));
 }
 `;
 
@@ -709,8 +709,8 @@ export class WeBloodWgpu {
   }
 
   /** G14.6: pipeline variant cache — cull mode ('none'|'back'|'front') + depth bias (polygonOffset). */
-  getPipeline(cull = 'none', bias = 0, slope = 0) {
-    const key = cull + ':' + bias + ':' + slope;
+  getPipeline(cull = 'none', bias = 0, slope = 0, blend = false) {
+    const key = cull + ':' + bias + ':' + slope + (blend ? ':b' : '');
     let pl = this._pipeCache.get(key);
     if (pl) return pl;
     const device = this.device;
@@ -718,6 +718,10 @@ export class WeBloodWgpu {
     pl = device.createRenderPipeline(Object.assign({}, base, {
       primitive: { topology: 'triangle-list', cullMode: cull },
       depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal', depthBias: bias, depthBiasSlopeScale: slope },
+      ...(blend ? { fragment: Object.assign({}, base.fragment, { targets: [{ format: this.format, blend: {
+        color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+        alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+      } }] }) } : {}),
     }));
     this._pipeCache.set(key, pl);
     return pl;
@@ -738,6 +742,7 @@ export class WeBloodWgpu {
         u[3] = this.geo[o + ABI.MAT_SPEC_POW];
         u[4] = this.geo[o + ABI.MAT_SPEC_INT];
         u[18] = 1; u[19] = 1; u[20] = 1;   // matD repeat = (1,1), matE = (cos 1, sin 0) -> identity
+      u[27] = 1;                        // mapF.w = opacity default 1
       }
       this.matU[m] = u;
       const buf = device.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -803,6 +808,8 @@ export class WeBloodWgpu {
     if (opts.envIntensity !== undefined) u[7] = opts.envIntensity;
     if (opts.roughness !== undefined) u[6] = opts.roughness;
     if (opts.alphaTest !== undefined) u[9] = opts.alphaTest;
+    if (opts.opacity !== undefined) u[27] = opts.opacity;
+    if (opts.transparent !== undefined) { this.matTransp = this.matTransp || []; this.matTransp[m] = !!opts.transparent; }
     if (opts.clearcoat !== undefined) u[10] = opts.clearcoat;
     if (opts.sheen !== undefined) u[11] = opts.sheen;
     if (opts.maps !== undefined) {
@@ -831,7 +838,7 @@ export class WeBloodWgpu {
     const u = this.matU && this.matU[m];
     if (!u) return null;
     const kind = ['phong', 'basic', 'lambert', 'toon', 'matcap', 'normal', 'depth', 'standard', 'physical'][u[8] | 0] || 'phong';
-    return { kind: kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15], metalness: u[5], roughness: u[6], alphaTest: u[9], clearcoat: u[10], sheen: u[11], uvTransform: { offset: [u[16], u[17]], repeat: [u[18], u[19]], rotation: Math.atan2(u[21], u[20]) }, maps: { mr: u[24] > 0.5, ao: u[25] > 0.5, emis: u[26] > 0.5, nrm: u[28] > 0.5, env: u[29] > 0.5 }, envIntensity: u[7], side: (this.matSide && this.matSide[m]) || 'none', polygonOffset: (this.matBias && this.matBias[m]) || [0, 0] };
+    return { kind: kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15], metalness: u[5], roughness: u[6], alphaTest: u[9], clearcoat: u[10], sheen: u[11], opacity: u[27], transparent: !!(this.matTransp && this.matTransp[m]), uvTransform: { offset: [u[16], u[17]], repeat: [u[18], u[19]], rotation: Math.atan2(u[21], u[20]) }, maps: { mr: u[24] > 0.5, ao: u[25] > 0.5, emis: u[26] > 0.5, nrm: u[28] > 0.5, env: u[29] > 0.5 }, envIntensity: u[7], side: (this.matSide && this.matSide[m]) || 'none', polygonOffset: (this.matBias && this.matBias[m]) || [0, 0] };
   }
 
   /** Cull + emit in the kernel, then record one instanced drawIndexed per command. */
@@ -931,12 +938,14 @@ export class WeBloodWgpu {
       this._curPipe = this.pipeline;
       pass.setBindGroup(0, this.group0);
       const cmds = this.dl[ABI.D_CMD_COUNT] | 0;
+      const tr = [];
       for (let c = 0; c < cmds; c++) {
         const o = ABI.D_CMDS + c * ABI.CMD_STRIDE;
         const meshIx = this.dl[o + 1] | 0, first = this.dl[o + 3] | 0, count = this.dl[o + 4] | 0;
         const mesh = this.meshes[meshIx];
         if (!mesh || count <= 0) continue;
         const matIx = this.geo[ABI.G_MESH_TBL + meshIx * ABI.MESH_HDR + ABI.MESH_MAT] | 0;
+        if (this.matTransp && this.matTransp[matIx]) { tr.push({ o, meshIx, first, count, matIx }); continue; }
         {
           const cull = (this.matSide && this.matSide[matIx]) || 'none';
           const po = (this.matBias && this.matBias[matIx]) || null;
@@ -949,6 +958,28 @@ export class WeBloodWgpu {
         pass.setVertexBuffer(2, mesh.colVbo || this.whiteColBuf, 0, mesh.vcount * 16);
         pass.setIndexBuffer(mesh.ibo, 'uint16');
         pass.drawIndexed(mesh.idxCount, count);
+      }
+      if (tr.length) {
+        // G15-rem: alpha-blended pass, back-to-front by instance distance from the camera
+        const ce = this.camEye || [0, 0, 0];
+        for (const t of tr) {
+          const io = ABI.D_INST + t.first * ABI.INST_STRIDE;
+          const dx = this.dl[io] - ce[0], dy = this.dl[io + 1] - ce[1], dz = this.dl[io + 2] - ce[2];
+          t.d = dx * dx + dy * dy + dz * dz;
+        }
+        tr.sort((a, b) => b.d - a.d);
+        for (const t of tr) {
+          const mesh = this.meshes[t.meshIx];
+          const cull = (this.matSide && this.matSide[t.matIx]) || 'none';
+          const pl = this.getPipeline(cull, 0, 0, true);
+          if (pl !== this._curPipe) { pass.setPipeline(pl); this._curPipe = pl; }
+          pass.setBindGroup(1, this.matGroups[t.matIx] || this.matGroups[0]);
+          pass.setVertexBuffer(0, mesh.vbo);
+          pass.setVertexBuffer(1, this.instanceBuf, t.first * 16);
+          pass.setVertexBuffer(2, mesh.colVbo || this.whiteColBuf, 0, mesh.vcount * 16);
+          pass.setIndexBuffer(mesh.ibo, 'uint16');
+          pass.drawIndexed(mesh.idxCount, t.count);
+        }
       }
     }
     pass.end();

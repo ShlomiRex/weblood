@@ -567,7 +567,7 @@ already exists on WGSL+MSL; the following remain **DEFERRED (not done)** with re
 - overlays (lines/points), sprites/billboards: ⏳ deferred 2026-12-31 (G15-rem) — GL-only pipelines.
 - HDR RGBE / compressed textures / cube maps / DDS: ⏳ deferred 2026-12-31 (G14-rem).
 - morph targets: ⏳ deferred 2026-12-31 (G15-rem) — morph attribute stream GL-only.
-- alpha blending sorted pass: ⏳ deferred 2026-12-31 (G15-rem).
+- alpha blending sorted pass: ✅ PARTIAL 2026-12-31 (WGSL): `setMaterial(m,{transparent,opacity})` → alpha blend pipeline variant (src-alpha/one-minus-src-alpha, alpha one/one-minus-src-alpha), FS returns `clamp(mapF.w,0,1)`, opaque loop skips transparent materials and a second pass draws them back-to-front by instance distance; probe: transparent 0.35 → 2 px blended in default scene, getter reports, no errors, pin 0x92cd3d0bb5ac71bd held. Still ⏳: depth-sorted by tri centroid (uses instance origin), MSL alpha blend.
 
 Goldens held: GL 0xd6939835f4fba2af; WGPU/Metal 0x92cd3d0bb5ac71bd (native match=YES).
 
