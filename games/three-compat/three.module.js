@@ -410,7 +410,7 @@ export class LatheGeometry extends BufferGeometry {
     }
     this.attributes.position = new BufferAttribute(new Float32Array(pos), 3);
     this.attributes.uv = new BufferAttribute(new Float32Array(uv), 2);
-    this.index = { array: new Uint32Array(idx), itemSize: 1, count: idx.length };
+    this.setIndex(new Uint32Array(idx));
     this.computeVertexNormals();
     return this;
   }
