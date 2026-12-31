@@ -417,6 +417,12 @@ export class Weblood {
       ageo[mo + ABI.MAT_TEX] = opts.texSlot || 0;
       ageo[ABI.G_MAT_COUNT] = matIx + 1;
     }
+    // keep the host material snapshot in sync (initGL used to rebuild it on every addGeometry; the fast path doesn't)
+    if (this.materials) { const _mo = ABI.G_MAT_TBL + matIx * ABI.MAT_HDR;
+      this.materials[matIx] = { r: ageo[_mo + ABI.MAT_R], g: ageo[_mo + ABI.MAT_G], b: ageo[_mo + ABI.MAT_B], specPow: ageo[_mo + ABI.MAT_SPEC_POW], specInt: ageo[_mo + ABI.MAT_SPEC_INT] };
+      if (this.matDB) delete this.matDB[matIx];
+      if (this._matCache) delete this._matCache[matIx];
+    }
     let r2 = 0;
     for (let i = 0; i < vcount; i++) { const d = pos[i * 3] * pos[i * 3] + pos[i * 3 + 1] * pos[i * 3 + 1] + pos[i * 3 + 2] * pos[i * 3 + 2]; if (d > r2) r2 = d; }
     const ho = ABI.G_MESH_TBL + meshIx * ABI.MESH_HDR;
@@ -2450,6 +2456,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
    *     emit, no uniform / attribute / instance-buffer work.
    *   - the 512-float bone palette is uploaded only for skinned documents. */
   render() {
+    this._lastMat = -1;   // rebind per frame: material uniform uploads must not be skipped across frames
     if (this.contextLost) return 0;
     this._info = { calls: 0, triangles: 0, lines: 0 };
     this._frame = (this._frame || 0) + 1;
@@ -2756,6 +2763,8 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
   }
   setMaterial(m, opts = {}) {
     const d = this._mat(m);
+    if (this._matCache) this._matCache[m] = null;   // invalidate uniform signature cache (was ignoring runtime edits)
+    if (this._matSig) this._matSig.last = null;
     if (opts.kind !== undefined) {
       const K = { phong: 0, basic: 1, lambert: 2, toon: 3, matcap: 4, normal: 5, depth: 6, standard: 7, physical: 8, distance: 9 };
       d.kind = typeof opts.kind === 'string' ? (K[opts.kind] ?? 0) : opts.kind | 0;
@@ -2849,7 +2858,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     if (cprev !== undefined && cprev === sig) {
       // still apply cheap GL state guards (cull / polygon offset) only when needed
     }
-    if (cprev !== sig) {
+    if (true) {   // per-bind upload: GL uniform state is shared, other materials overwrite it between binds
       mc[matIx] = sig;
     if (cp) {
       const L = cp.L;
@@ -3133,7 +3142,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         float spec = pow(max(dot(wn, H), 0.0), u_matA.w) * u_matB.x;
         vec3 col = tn * u_matA.rgb * lit + u_ld[1].rgb * vec3(spec);
         v_fog = clamp(1.0 - wp.z / u_fog, 0.0, 1.0);
-        if (u_fogLin > 0.0) v_fog = clamp((length(wp - u_camPos) - u_fogNear) / max(u_fog - u_fogNear, 1e-3), 0.0, 1.0);
+        if (u_fogLin > 0.0) v_fog = clamp((u_fog - length(wp - u_camPos)) / max(u_fog - u_fogNear, 1e-3), 0.0, 1.0);   // v_fog = clear amount (1 near, 0 at far)
         v_col = col;
       }`;
     const fs = `#version 300 es

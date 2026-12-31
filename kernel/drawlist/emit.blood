@@ -51,7 +51,7 @@ pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32], geo: [f32]) -> u3
         if v > 0u64 {
             let mm = v - 1u64
             counts[mm] += 1u64
-            state[wl.scene.VIS_BASE + n] = (slot * 16u64 + mm).to_f32()
+            state[wl.scene.VIS_BASE + n] = (slot * 4096u64 + mm).to_f32()   // 12 bits mesh id (MAX_MESH 4096)
             n += 1u64
         }
         i += 1
@@ -70,8 +70,8 @@ pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32], geo: [f32]) -> u3
     let k: u64 = 0
     while k < n {
         let packed = state[wl.scene.VIS_BASE + k].to_u64()
-        let slot = packed / 16u64
-        let mm = packed % 16u64
+        let slot = packed / 4096u64
+        let mm = packed % 4096u64
         let at = first[mm] + cursor[mm]
         cursor[mm] += 1u64
         let w = wl.scene.D_INST + at * wl.scene.INST_STRIDE
@@ -90,7 +90,9 @@ pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32], geo: [f32]) -> u3
             let c = wl.scene.D_CMDS + cmd * wl.scene.CMD_STRIDE
             dl[c] = 0.0                                  // op: draw_instanced
             dl[c + 1] = m.to_f32()                       // mesh id
-            dl[c + 2] = mesh_material(m)                 // material id
+            let matf: f32 = if m == wl.scene.MESH_PYRAMID { 1.0 } else { 0.0 }
+            if m >= 3u64 { matf = geo[wl.scene.G_MESH_TBL + m * wl.scene.MESH_HDR + wl.scene.MESH_MAT] }
+            dl[c + 2] = matf                             // material id (host-added meshes read from geo table)
             dl[c + 3] = first[m].to_f32()                // first instance
             dl[c + 4] = counts[m].to_f32()               // instance count
             dl[c + 5] = geo[wl.scene.G_MESH_TBL + m * wl.scene.MESH_HDR + wl.scene.MESH_SKIN]   // skinned? 

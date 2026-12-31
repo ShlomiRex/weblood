@@ -519,3 +519,18 @@ must be the string 'repeat'). Fix in shim: wrap 'repeat'/'clamp' string; Texture
 uvTransform passed in opts.mat (and set on late-bound materials via d.uvX).
 Result: Catapult-Blade wave-1 frame on weblood now matches the three.js reference (stone floor, green
 knight, textured banner, boulders, HUD); 284 frames, 534 calls, 34,984 tris, 0 JS errors.
+
+
+### ROOT CAUSES FOUND & FIXED: kernel mesh_material stub + 4-bit visible-list packing (2026-12-31)
+Two kernel bugs caused Catapult-Blade's scrambled scene (ground drawn as tiny boulder, swapped colours,
+missing knight):
+1. kernel/drawlist/geo.blood `mesh_material(mesh)` was a stub: 1.0 for builtin pyramid, 0.0 otherwise.
+   Every host-added mesh's draw command carried material 0. Fixed in emit.blood: meshes >= 3 read the
+   material from the geo table (builtins keep the old rule so goldens/tests stay identical).
+2. emit.blood packed the visible list as `slot*16 + mm` and decoded `slot = packed/16; mm = packed%16`
+   -> mesh ids >= 16 wrapped modulo 16 (mesh 3 bucket collected meshes 19,35,51...), scrambling
+   counts/first/cursor -> instances drawn with other entities' transforms. Fixed: pack 12+12 bits
+   (`slot*4096 + mm`, max 16.7M < 2^24 float-exact); decode /4096, %4096.
+Verified: pins 55/55, checksum unchanged, native golden match=YES; Catapult-Blade wave 1 frame on
+weblood now matches the three.js reference (knight from behind, textured ground + red line, banners,
+crates, boulders, sky), 226 frames, 542 calls, 35,464 tris, 0 JS errors.
