@@ -71,7 +71,8 @@ export class Weblood {
     w.meshCount = w.e.wl_geo_build(w.gp, w.geoCap);
     const _t3 = performance.now();
     w.initGL(canvas);
-    w.loadTiming = { fetchMs: +(_t1 - _t0).toFixed(1), instantiateMs: +(_t2 - _t1).toFixed(1), preGLMs: +(_t3 - _t2).toFixed(1), initGLMs: +(performance.now() - _t3).toFixed(1) };
+    w._tGL0 = _t3; w._tGL3 = performance.now();
+    w.loadTiming = { fetchMs: +(_t1 - _t0).toFixed(1), instantiateMs: +(_t2 - _t1).toFixed(1), preGLMs: +(_t3 - _t2).toFixed(1), initGLMs: 0, afterGLMs: 0 };
     w.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); w.contextLost = true; });
     w.canvas.addEventListener('webglcontextrestored', () => {
       w.contextLost = false;
@@ -79,6 +80,7 @@ export class Weblood {
       w.initGL(w.canvas);   // rebuild program, buffers, VAOs from the same geo region
     });
     w.reset(opts.seed ?? 1);
+    if (w.loadTiming) { w.loadTiming.initGLMs = +(w._tGL3 - w._tGL0).toFixed(1); w.loadTiming.afterGLMs = +(performance.now() - w._tGL3).toFixed(1); delete w._tGL3; delete w._tGL0; }
     return w;
   }
 

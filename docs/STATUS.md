@@ -124,3 +124,9 @@ resident 0.25 MB, memBytes.total 83.06 MB (77.6 MB is wasm state), WebGL 42.55 M
 Static TEXTURE_2D_ARRAY now uses immutable texStorage3D with no eager 25 MB upload; live slots arrive via the dirty-band path
 before first draw (kernel marks dirty on spawn). initGL 72.6 -> 36.1 ms (load breakdown: fetch 7.2, instantiate 0.9, preGL 0.7,
 initGL 36.1), rendering unchanged (16384 probe 2 calls / 41454 tris). Remaining load cost after initGL is host init/reset (~35 ms).
+
+
+## Load breakdown extended (2027-01-01)
+add afterGLMs: load 69.7 = fetch 7.6 + wasm instantiate 0.7 + preGL 0.6 + initGL 37.9 + afterGL 22.6.
+afterGL = listeners + wl_reset; wl_reset zeroes the whole state slice (19,400,480 f32 = 77.6 MB) -> ~20 ms.
+Next: fast reset (host state.fill(0) or host zero of only header/dense/flags + kernel reset without full-state loop) keeping checksum pin.
