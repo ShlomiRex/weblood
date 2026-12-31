@@ -413,6 +413,31 @@ export class ExtrudeGeometry extends BufferGeometry {
   constructor(shape, opts = {}) { super(); try { const g = G.extrude(Array.isArray(shape) ? shape.map((p) => [p.x !== undefined ? p.x : p[0], p.y !== undefined ? p.y : p[1]]) : shape, opts || {}); Object.assign(this, geoOf(g)); return this; } catch (e) { const pad = (window.__threeCompat && window.__threeCompat.renderer); if (pad) pad._gap('ExtrudeGeometry: ' + (e && e.message)); return this; } }
 }
 export class ShapeGeometry extends ExtrudeGeometry { constructor(shape, segs = 12) { super(shape, { depth: 0.0001 }); } }
+export class CatmullRomCurve3 {
+  constructor(points = [], closed = false, curveType = 'centripetal', tension = 0.5) { this.points = points; this.closed = closed; this.curveType = curveType; this.tension = tension; }
+  _at(i) { const p = this.points, n = p.length; if (this.closed) i = ((i % n) + n) % n; else i = Math.max(0, Math.min(n - 1, i)); return p[i] || p[0]; }
+  getPoint(t, tgt = new Vector3()) {
+    const p = this.points, n = p.length; if (!n) return tgt; if (n === 1) return tgt.copy(p[0]);
+    const f = t * (this.closed ? n : n - 1), i = Math.floor(f), u = f - i;
+    const p0 = this._at(i - 1), p1 = this._at(i), p2 = this._at(i + 1), p3 = this._at(i + 2);
+    const cr = (a, b, c, d) => 0.5 * ((2 * b) + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (-a + 3 * b - 3 * c + d) * u * u * u);
+    return tgt.set(cr(p0.x, p1.x, p2.x, p3.x), cr(p0.y, p1.y, p2.y, p3.y), cr(p0.z, p1.z, p2.z, p3.z));
+  }
+  getPoints(n = 5) { const out = []; for (let i = 0; i <= n; i++) out.push(this.getPoint(i / n)); return out; }
+  getTangent(t) { const a = this.getPoint(Math.max(0, t - 0.001)), b = this.getPoint(Math.min(1, t + 0.001)); return b.sub(a).normalize(); }
+  getLength() { let l = 0, prev = this.getPoint(0); for (let i = 1; i <= 32; i++) { const c = this.getPoint(i / 32); l += c.distanceTo(prev); prev = c; } return l; }
+}
+export class TubeGeometry extends BufferGeometry {
+  constructor(path, tubularSegments = 64, radius = 0.4, radialSegments = 8, closed = false) {
+    super();
+    try {
+      const pts = (path && path.points) ? path.points.map((p) => [p.x, p.y, p.z]) : (Array.isArray(path) ? path.map((p) => [p.x, p.y, p.z]) : []);
+      if (pts.length < 2) return this;
+      Object.assign(this, geoOf(G.tube(pts, radius, tubularSegments, radialSegments, closed)));
+    } catch (e) { const r = window.__threeCompat && window.__threeCompat.renderer; if (r) r._gap('TubeGeometry: ' + (e && e.message)); }
+    return this;
+  }
+}
 export class LatheGeometry extends BufferGeometry {
   constructor(points = [], segments = 12, phiStart = 0, phiLength = Math.PI * 2) {
     super();
