@@ -76,7 +76,7 @@
 static const char *kMSL =
 "#include <metal_stdlib>\n"
 "using namespace metal;\n"
-"struct Vertex { packed_float3 pos; packed_float3 nrm; packed_float2 uv; float4 j; float4 w; };\n"
+"struct Vertex { packed_float3 pos; packed_float3 nrm; packed_float2 uv; };\n"
 "struct Inst { packed_float3 ipos; float slot; };\n"
 "struct StaticSlot { float4 q; float4 sc; float4 tn; };\n"
 "struct Globals { float4x4 vp; float4 ld[11]; };\n"
@@ -86,27 +86,13 @@ static const char *kMSL =
 "vertex VOut vs(uint vid [[vertex_id]], uint iid [[instance_id]],\n"
 "               constant Vertex *verts [[buffer(0)]], constant Inst *insts [[buffer(1)]],\n"
 "               constant Globals &G [[buffer(2)]], constant MatU &M [[buffer(3)]],\n"
-"               constant StaticSlot *S [[buffer(4)]], constant float4 *BP [[buffer(5)]]) {\n"
+"               constant StaticSlot *S [[buffer(4)]]) {\n"
 "  Vertex v = verts[vid];\n"
 "  Inst in = insts[iid];\n"
 "  int slot = int(in.slot + 0.5);\n"
 "  StaticSlot s = S[slot];\n"
 "  float3 lp = float3(v.pos);\n"
 "  float3 ln = float3(v.nrm);\n"
-"  float wsum = v.w.x + v.w.y + v.w.z + v.w.w;\n"
-"  if (wsum > 0.0001) {\n"
-"    float3 sp = float3(0.0); float3 sn = float3(0.0);\n"
-"    for (int k = 0; k < 4; k++) {\n"
-"      int ji = int(v.j[k] + 0.5); float wt = v.w[k];\n"
-"      if (wt > 0.0) {\n"
-"        int b = ji * 4;\n"
-"        float4 p4 = float4(lp, 1.0);\n"
-"        sp += wt * (BP[b] * p4.x + BP[b+1] * p4.y + BP[b+2] * p4.z + BP[b+3] * p4.w).xyz;\n"
-"        sn += wt * (BP[b].xyz * ln.x + BP[b+1].xyz * ln.y + BP[b+2].xyz * ln.z);\n"
-"      }\n"
-"    }\n"
-"    lp = sp; ln = normalize(sn);\n"
-"  }\n"
 "  float3 wp = qrot(s.q, lp * s.sc.xyz) + float3(in.ipos);\n"
 "  float3 wn = normalize(qrot(s.q, ln));\n"
 "  VOut o;\n"
@@ -201,7 +187,7 @@ static float *g_state, *g_input, *g_view, *g_dl, *g_geo;
     int ho = G_MESH_TBL + m * MESH_HDR;
     int voff = (int)g_geo[ho + MESH_VOFF], vcount = (int)g_geo[ho + MESH_VCOUNT];
     int ioff = (int)g_geo[ho + MESH_IOFF], icount = (int)g_geo[ho + MESH_ICOUNT];
-    meshVerts[m] = [dev newBufferWithBytes:g_geo + voff length:vcount * 64 options:MTLResourceStorageModeShared];
+    meshVerts[m] = [dev newBufferWithBytes:g_geo + voff length:vcount * 32 options:MTLResourceStorageModeShared];
     uint16_t *idx = malloc(icount * 2);
     for (int k = 0; k < icount; k++) idx[k] = (uint16_t)g_geo[ioff + k];
     meshIdx[m] = [dev newBufferWithBytes:idx length:icount * 2 options:MTLResourceStorageModeShared];

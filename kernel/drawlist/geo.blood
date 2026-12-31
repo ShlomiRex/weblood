@@ -19,11 +19,6 @@ fn put_v_uv(mut geo: [f32], d: u64, x: f32, y: f32, z: f32, nx: f32, ny: f32, nz
     geo[d + 5] = nz
     geo[d + 6] = u
     geo[d + 7] = v
-    let k: u64 = 8
-    while k < wl.scene.VERT_STRIDE {
-        geo[d + k] = 0.0
-        k += 1
-    }
     d + wl.scene.VERT_STRIDE
 }
 

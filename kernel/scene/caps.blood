@@ -143,8 +143,11 @@ pub const MESH_HDR: u64 = 8
 pub const MAX_MESH: u64 = 16
 pub const G_MAT_TBL: u64 = G_MESH_TBL + MAX_MESH * MESH_HDR    // 72
 pub const MAT_HDR: u64 = 8
-/// Vertex layout v8: pos3 + nrm3 + uv2 + joints4 + weights4, interleaved.
-pub const VERT_STRIDE: u64 = 16
+/// Vertex layout v10: pos3 + nrm3 + uv2 = 8 floats (32 B) — skinning lives in a
+/// separate per-mesh skin block (SKIN_STRIDE floats per vertex, offset in the
+/// mesh header MESH_SKIN_OFF), so unskinned meshes pay nothing for skin data.
+pub const VERT_STRIDE: u64 = 8
+pub const SKIN_STRIDE: u64 = 8
 pub const MAX_MAT: u64 = 8
 pub const G_DATA: u64 = G_MAT_TBL + MAX_MAT * MAT_HDR          // 136
 
@@ -158,6 +161,8 @@ pub const MESH_MAT: u64 = 4
 pub const MESH_RADIUS: u64 = 5
 /// 1.0 when the mesh is skinned (draw commands carry the skinned flag).
 pub const MESH_SKIN: u64 = 6
+/// Offset of the per-vertex skin block (joints4 + weights4) in geo; 0 = none.
+pub const MESH_SKIN_OFF: u64 = 7
 
 // material header fields: [albedo r, albedo g, albedo b, spec_power, spec_intensity, 0,0,0]
 pub const MAT_R: u64 = 0

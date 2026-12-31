@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: ABI v9.4 — RAM pass: ENT_CAP 8192→4096 (state 1.18→0.59 MB, drawlist 0.53→0.07 MB), default geo 256 KiB, one-shot sizing, bitmaps released → baseline 3.69→1.94 MB, terrain 25.0→17.3 MB. CPU still 2.1×–9.7× on all 8 official three.js examples (bench/EXAMPLES.md). RAM still larger than three.js on every scene (textures dominate helmet; duplicate kernel geometry copy + 64B vertex remain). Checksum `9040862241124165128`, goldens: webgl2 `0xd6939835f4fba2af`, webgpu/metal `0x57c67b4fd2a0fbf`.
+**Status: ABI v10 — RAM pass 2: 32-byte vertices (skin block moved out of the vertex, second VBO only when skinned), one-shot geo sizing at 8 f32/vertex → terrain RAM 25.0 → 13.3 MB, helmet 113.6 → 110.4 MB, baseline 1.94 MB; CPU still 2.07×–10× on all 8 official three.js examples (bench/EXAMPLES.md). Checksum `9040862241124165128`, goldens unchanged, 55 tests.
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

@@ -8,7 +8,7 @@
 // The numbers below mirror kernel/scene/caps.blood — keep all three in sync
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 export const ABI = {
-  VERSION: 9,
+  VERSION: 10,
   STATE_FLOATS: 148256, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 16912,
   GEO_FLOATS: 2097152, MAX_GEO_FLOATS: 2097152, DEFAULT_GEO_FLOATS: 65536,
   // state header (absolute f32 offsets)
@@ -34,7 +34,8 @@ export const ABI = {
   // geo registry
   G_MESH_COUNT: 0, G_MAT_COUNT: 1, G_MESH_TBL: 8, MESH_HDR: 8,
   G_MAT_TBL: 136, MAT_HDR: 8, G_DATA: 200,
-  MESH_VOFF: 0, MESH_VCOUNT: 1, MESH_IOFF: 2, MESH_ICOUNT: 3, MESH_MAT: 4, MESH_RADIUS: 5, MESH_SKIN: 6,
+  MESH_VOFF: 0, MESH_VCOUNT: 1, MESH_IOFF: 2, MESH_ICOUNT: 3, MESH_MAT: 4, MESH_RADIUS: 5, MESH_SKIN: 6, MESH_SKIN_OFF: 7,
+  VERT_STRIDE: 8, SKIN_STRIDE: 8,
   MAT_R: 0, MAT_G: 1, MAT_B: 2, MAT_SPEC_POW: 3, MAT_SPEC_INT: 4, MAT_TEX: 5,
 };
 
@@ -145,7 +146,9 @@ export class Weblood {
       let floats = 0;
       for (const m of (doc.meshes || [])) for (const p of (m.primitives || [])) {
         const pa = accs[(p.attributes || {}).POSITION];
-        floats += (pa ? pa.count | 0 : 0) * 16;
+        const vc = pa ? pa.count | 0 : 0;
+        floats += vc * 8;                                   // pos3+nrm3+uv2 (32 B)
+        if ((p.attributes || {}).JOINTS_0 != null) floats += vc * 8;   // skin block
         if (p.indices != null && accs[p.indices]) floats += accs[p.indices].count | 0;
       }
       const dataEnd = (this.geo[2] | 0) + 4096 + floats;
@@ -467,11 +470,14 @@ export class Weblood {
           const vao = gl.createVertexArray();
           gl.bindVertexArray(vao);
           gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
-          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 64, 0);
-          gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 64, 12);
-          gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 64, 24);
-          gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 64, 32);
-          gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 64, 48);
+          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+          gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
+          gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 32, 24);
+          if (mesh.skinVbo) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, mesh.skinVbo);
+            gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, 0);
+            gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 32, 16);
+          }
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ebo);
           const base = first * 16;
           gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
@@ -711,25 +717,36 @@ export class Weblood {
       const vcount = this.geo[ho + ABI.MESH_VCOUNT] | 0;
       const ioff = this.geo[ho + ABI.MESH_IOFF] | 0;
       const icount = this.geo[ho + ABI.MESH_ICOUNT] | 0;
+      const skinned = (this.geo[ho + ABI.MESH_SKIN] | 0) !== 0;
+      const soff = this.geo[ho + ABI.MESH_SKIN_OFF] | 0;
       const vao = gl.createVertexArray();
       gl.bindVertexArray(vao);
       const vbo = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      gl.bufferData(gl.ARRAY_BUFFER, this.geo.subarray(voff, voff + vcount * 16), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 64, 0);
-      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 64, 12);
-      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 64, 24);
-      gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 64, 32);
-      gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 64, 48);
+      gl.bufferData(gl.ARRAY_BUFFER, this.geo.subarray(voff, voff + vcount * 8), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
+      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 32, 24);
+      let skinVbo = null;
+      if (skinned && soff > 0) {
+        skinVbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, skinVbo);
+        gl.bufferData(gl.ARRAY_BUFFER, this.geo.subarray(soff, soff + vcount * 8), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, 0);
+        gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 32, 16);
+      }
       const idx = new Uint16Array(icount);
       for (let k = 0; k < icount; k++) idx[k] = this.geo[ioff + k];
       const ebo = gl.createBuffer();
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
       gl.bindVertexArray(null);
-      this.glMem.mesh += vcount * 64 + icount * 2;
-      this.meshes.push({ vao, vbo, ebo, idxCount: icount, matId: this.geo[ho + ABI.MESH_MAT] | 0 });
+      this.glMem.mesh += vcount * 32 + icount * 2 + (skinVbo ? vcount * 32 : 0);
+      this.meshes.push({ vao, vbo, ebo, skinVbo, idxCount: icount, matId: this.geo[ho + ABI.MESH_MAT] | 0 });
     }
+    // disabled skin attributes read the generic value: zero weights -> unskinned
+    gl.vertexAttrib4f(5, 0, 0, 0, 0);
+    gl.vertexAttrib4f(6, 0, 0, 0, 0);
     this._cmdVaos = [];
     this._lastMat = -1;
     this._invalidateDlist();

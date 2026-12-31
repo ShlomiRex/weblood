@@ -183,31 +183,6 @@ fn build_primitive(j: [u8], bin: [u8], mut geo: [f32], accessors: u64, bvs: u64,
             geo[vo + 6] = 0.0
             geo[vo + 7] = 0.0
         }
-        if skinned {
-            let jo = j_off + k * j_stride
-            let wo = w_off + k * w_stride
-            if j_ct == 5123u64 {
-                geo[vo + 8] = rd_u16(bin, jo).to_u32().to_f32()
-                geo[vo + 9] = rd_u16(bin, jo + 2u64).to_u32().to_f32()
-                geo[vo + 10] = rd_u16(bin, jo + 4u64).to_u32().to_f32()
-                geo[vo + 11] = rd_u16(bin, jo + 6u64).to_u32().to_f32()
-            } else {
-                geo[vo + 8] = bin[jo].to_u32().to_f32()
-                geo[vo + 9] = bin[jo + 1u64].to_u32().to_f32()
-                geo[vo + 10] = bin[jo + 2u64].to_u32().to_f32()
-                geo[vo + 11] = bin[jo + 3u64].to_u32().to_f32()
-            }
-            geo[vo + 12] = rd_f32(bin, wo)
-            geo[vo + 13] = rd_f32(bin, wo + 4u64)
-            geo[vo + 14] = rd_f32(bin, wo + 8u64)
-            geo[vo + 15] = rd_f32(bin, wo + 12u64)
-        } else {
-            let zz: u64 = 8u64
-            while zz < wl.scene.VERT_STRIDE {
-                geo[vo + zz] = 0.0
-                zz += 1u64
-            }
-        }
         let r2: f32 = px * px + py * py + pz * pz
         if r2 > maxr2 { maxr2 = r2 }
         k += 1
@@ -245,6 +220,37 @@ fn build_primitive(j: [u8], bin: [u8], mut geo: [f32], accessors: u64, bvs: u64,
             c += 1
         }
         d2 = i_off + count
+    }
+
+    // skin block (skinned meshes only): count x [joints4, weights4] after the indices
+    let s_off: u64 = 0u64
+    if skinned {
+        s_off = d2
+        let ss = wl.scene.SKIN_STRIDE
+        if s_off + count * ss > geo.len { return 0u64 }
+        let k: u64 = 0
+        while k < count {
+            let jo = j_off + k * j_stride
+            let wo = w_off + k * w_stride
+            let so = s_off + k * ss
+            if j_ct == 5123u64 {
+                geo[so] = rd_u16(bin, jo).to_u32().to_f32()
+                geo[so + 1u64] = rd_u16(bin, jo + 2u64).to_u32().to_f32()
+                geo[so + 2u64] = rd_u16(bin, jo + 4u64).to_u32().to_f32()
+                geo[so + 3u64] = rd_u16(bin, jo + 6u64).to_u32().to_f32()
+            } else {
+                geo[so] = bin[jo].to_u32().to_f32()
+                geo[so + 1u64] = bin[jo + 1u64].to_u32().to_f32()
+                geo[so + 2u64] = bin[jo + 2u64].to_u32().to_f32()
+                geo[so + 3u64] = bin[jo + 3u64].to_u32().to_f32()
+            }
+            geo[so + 4u64] = rd_f32(bin, wo)
+            geo[so + 5u64] = rd_f32(bin, wo + 4u64)
+            geo[so + 6u64] = rd_f32(bin, wo + 8u64)
+            geo[so + 7u64] = rd_f32(bin, wo + 12u64)
+            k += 1u64
+        }
+        d2 = s_off + count * ss
     }
 
     // material: glTF pbrMetallicRoughness -> engine record (appended)
@@ -287,6 +293,7 @@ fn build_primitive(j: [u8], bin: [u8], mut geo: [f32], accessors: u64, bvs: u64,
     geo[hb + wl.scene.MESH_MAT] = mat_id.to_f32()
     geo[hb + wl.scene.MESH_RADIUS] = maxr2.sqrt()
     geo[hb + wl.scene.MESH_SKIN] = if skinned { 1.0 } else { 0.0 }
+    geo[hb + wl.scene.MESH_SKIN_OFF] = s_off.to_f32()
     d2
 }
 
@@ -565,13 +572,12 @@ test "gltf loader appends a mesh and material from a triangle" {
         assert geo[hb + wl.scene.MESH_VCOUNT] == 3.0
         assert geo[hb + wl.scene.MESH_ICOUNT] == 3.0
         assert geo[hb + wl.scene.MESH_MAT] == 2.0        // appended material id
-        // vertex 1 = (1, 0, 0), default normal +y, default uv (0, 0), unskinned
-        assert geo[v_off + 16u64] == 1.0 && geo[v_off + 17u64] == 0.0 && geo[v_off + 18u64] == 0.0
-        assert geo[v_off + 19u64] == 0.0 && geo[v_off + 20u64] == 1.0
-        assert geo[v_off + 22u64] == 0.0 && geo[v_off + 23u64] == 0.0
-        assert geo[v_off + 24u64] == 0.0 && geo[v_off + 28u64] == 0.0      // joints 0, weights 0
+        // vertex 1 = (1, 0, 0), default normal +y, default uv (0, 0) — 8-float stride
+        assert geo[v_off + 8u64] == 1.0 && geo[v_off + 9u64] == 0.0 && geo[v_off + 10u64] == 0.0
+        assert geo[v_off + 11u64] == 0.0 && geo[v_off + 12u64] == 1.0
+        assert geo[v_off + 14u64] == 0.0 && geo[v_off + 15u64] == 0.0
         // vertex 2 = (0, 1, 0)
-        assert geo[v_off + 33u64] == 1.0
+        assert geo[v_off + 17u64] == 1.0
         // indices 0,1,2
         let i_off = geo[hb + wl.scene.MESH_IOFF].to_u64()
         assert geo[i_off] == 0.0 && geo[i_off + 1] == 1.0 && geo[i_off + 2] == 2.0
@@ -604,7 +610,7 @@ test "gltf loader flattens multiple primitives into separate meshes" {
         // vertex of primitive 2 differs from primitive 1 (x = 1 in both, but block offset differs)
         let v3 = geo[h3 + wl.scene.MESH_VOFF].to_u64()
         let v4 = geo[h4 + wl.scene.MESH_VOFF].to_u64()
-        assert v4 == v3 + 51u64                             // 3 verts * 16 floats + 3 indices
+        assert v4 == v3 + 27u64                             // 3 verts * 8 floats + 3 indices
     }
 }
 
@@ -630,11 +636,11 @@ test "gltf loader applies node hierarchy transforms" {
         let hb = wl.scene.G_MESH_TBL + 3u64 * wl.scene.MESH_HDR
         let v_off = geo[hb + wl.scene.MESH_VOFF].to_u64()
         // vertex 1 was (1,0,0) -> parent +10x, child +5x+2y -> (16, 2, 0)
-        assert (geo[v_off + 16u64] - 16.0).abs() < 0.001
-        assert (geo[v_off + 17u64] - 2.0).abs() < 0.001
-        assert geo[v_off + 18u64].abs() < 0.001
+        assert (geo[v_off + 8u64] - 16.0).abs() < 0.001
+        assert (geo[v_off + 9u64] - 2.0).abs() < 0.001
+        assert geo[v_off + 10u64].abs() < 0.001
         // normal stays +y
-        assert (geo[v_off + 20u64] - 1.0).abs() < 0.001
+        assert (geo[v_off + 12u64] - 1.0).abs() < 0.001
         // bounding radius = |(16,2,0)| ~ 16.1245 (from transformed vertex data)
         let r = geo[hb + wl.scene.MESH_RADIUS]
         assert (r - 16.1245).abs() < 0.01

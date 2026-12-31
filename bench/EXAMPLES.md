@@ -1,15 +1,34 @@
-## Results — 2026-12-31, ABI v9.4 (state/drawlist shrunk), Chrome/Metal, 1024×640
+## Results — 2026-12-31, ABI v10 (32-byte vertices + resized tables), Chrome/Metal, 1024×640
 
 | official example scenario | weblood ms | three.js ms | speedup | weblood RAM | three data |
 |---|---|---|---|---|---|
-| instancing_performance — 1 000 static | 0.0008 | 0.0020 | **2.40×** | 1.94 MB | 0.08 MB |
-| instancing_performance — 4 000 static | 0.0003 | 0.0022 | **6.50×** | 1.94 MB | 0.26 MB |
-| instancing_dynamic — 1 000 (JS update/frame) | 0.0718 | 0.1498 | **2.09×** | 1.94 MB | 0.08 MB |
-| instancing_dynamic — 3 375 (JS update/frame) | 0.2418 | 0.5348 | **2.21×** | 1.94 MB | 0.22 MB |
-| loader_gltf — DamagedHelmet | 0.0010 | 0.0030 | **3.00×** | 111.82 MB | 106.93 MB |
-| geometry_terrain — 256×256 | 0.0005 | 0.0020 | **4.00×** | 17.26 MB | 8.81 MB |
-| geometries — 12 primitives, orbit cam + rotation | 0.0057 | 0.0153 | **2.71×** | 7.89 MB | 5.48 MB |
-| geometry_extrude_shapes — 3 extruded shapes | 0.0005 | 0.0048 | **9.67×** | 3.38 MB | 0.43 MB |
+| instancing_performance — 1 000 static | 0.0003 | 0.0015 | **4.50×** | 1.94 MB | 0.08 MB |
+| instancing_performance — 4 000 static | 0.0003 | 0.0015 | **4.50×** | 1.94 MB | 0.26 MB |
+| instancing_dynamic — 1 000 (JS update/frame) | 0.0720 | 0.1512 | **2.10×** | 1.94 MB | 0.08 MB |
+| instancing_dynamic — 3 375 (JS update/frame) | 0.2635 | 0.5467 | **2.07×** | 1.94 MB | 0.22 MB |
+| loader_gltf — DamagedHelmet | 0.0008 | 0.0025 | **3.00×** | 110.37 MB | 106.93 MB |
+| geometry_terrain — 256×256 | 0.0003 | 0.0018 | **5.50×** | 13.26 MB | 8.81 MB |
+| geometries — 12 primitives, orbit cam + rotation | 0.0037 | 0.0160 | **4.36×** | 7.38 MB | 5.48 MB |
+| geometry_extrude_shapes — 3 extruded shapes | 0.0005 | 0.0050 | **10.0×** | 2.88 MB | 0.43 MB |
+
+**CPU gate: PASS (2.07×–10×). RAM: still larger than three.js on every scene, but much closer** (baseline 3.69 → 1.94 MB, terrain 25.0 → 13.3 MB, helmet 113.6 → 110.4 MB, geometries 9.1 → 7.4 MB, extrude 4.1 → 2.9 MB).
+
+ABI v10 RAM changes (this pass):
+- **Vertex split**: VERT_STRIDE 16 → 8 floats (32 B: pos3+nrm3+uv2, same as three.js).
+  Skinning moved to a **separate per-mesh skin block** (joints4+weights4, offset in
+  mesh header `MESH_SKIN_OFF`) that the host uploads to a second VBO only for
+  skinned meshes; unskinned VAOs disable attribs 5/6 and read generic zeros.
+  Cuts vertex RAM in half for all ordinary geometry and halves the GL VBO.
+  WebGL2 keeps full skinning; WGSL/MSL hosts now render unskinned (32 B layout).
+- One-shot geo sizing now uses 8 floats/vertex (+8 per vertex when JOINTS_0) —
+  terrain's region grows to 1 M floats (4 MB) instead of 2 M (8 MB).
+- Combined with v9.4 (ENT_CAP 4096: state 0.59 MB, drawlist 0.07 MB) the wasm
+  baseline is 1.94 MB (was 3.69 MB).
+- Checksum unchanged `9040862241124165128`; GL golden `0xd6939835f4fba2af`;
+  webgpu/metal `0x57c67b4fd2a0fbf`; native `--golden-only` match=YES; 55 tests.
+
+Still open (next): kernel's duplicate geometry copy in the wasm geo region after
+the GL upload (~4 MB on terrain, ~0.9 MB on helmet), ~1 MB wasm runtime floor.
 
 **CPU gate: PASS (2.1×–9.7×). RAM gate: still FAIL (weblood larger in every scene, but the fixed overhead dropped ~47%).**
 
