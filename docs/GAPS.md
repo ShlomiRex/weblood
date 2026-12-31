@@ -80,7 +80,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | three.js capability | weblood | notes |
 |---|---|---|
 | Image textures (PNG/JPEG/WebP via ImageBitmap) | ✅ | addTexture / glTF images |
-| Canvas / Video / Data textures | ❌ | — |
+| Canvas / Video / Data textures | ✅ GL | `addTextureData(w,h,rgba,opts)` (DataTexture), `addTextureCanvas(el,opts)` (CanvasTexture), `addTextureVideo(el,opts)` + `updateTexture(slot)` re-upload (video path implemented, exercised via canvas re-upload; no media file in probe) |
 | HDR / EXR / RGBE loaders | ❌ | — |
 | KTX2 / Basis Universal (compressed, GPU-transcoded) | ⚠ | uncompressed RGBA8/SRGB8 only; no UASTC/ETC1S transcode |
 | DDS / TGA / PVR loaders | ❌ | — |
@@ -203,6 +203,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | main-pass custom shader hook (fragment + hook + user uniforms) | ✅ GL | ❌ debt | ❌ debt |
 | vertex colours (COLOR_0, host-extracted stream) | ✅ GL | ❌ debt | ❌ debt |
 | sampler controls (wrap/filter/anisotropy) | ✅ GL | ❌ debt | ❌ debt |
+| data/canvas/video textures + updateTexture | ✅ GL | ❌ debt | ❌ debt |
 | material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ❌ debt | ❌ debt |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ❌ | ❌ |

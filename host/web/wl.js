@@ -562,6 +562,81 @@ export class Weblood {
     return this;
   }
 
+  /** G2: create a texture slot from raw RGBA bytes (Uint8Array w*h*4) — DataTexture equivalent. */
+  addTextureData(width, height, data, opts = {}) {
+    const gl = this.gl;
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, opts.flipY ? true : false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    this._texParams(t, opts);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    const slot = this.textures.length;
+    this.textures[slot] = t;
+    this.texInfo = this.texInfo || [];
+    this.texInfo[slot] = Object.assign(this._normTexInfo(opts), { src: { kind: 'data', width, height, flipY: !!opts.flipY } });
+    this.glMem.tex += Math.round(width * height * 4 * 1.33);
+    this._lastMat = -1; this._invalidateDlist();
+    return slot;
+  }
+  /** G2: texture slot from an HTMLCanvasElement (CanvasTexture equivalent). */
+  addTextureCanvas(el, opts = {}) {
+    const gl = this.gl;
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, opts.flipY ? true : false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    this._texParams(t, opts);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    const slot = this.textures.length;
+    this.textures[slot] = t;
+    this.texInfo = this.texInfo || [];
+    this.texInfo[slot] = Object.assign(this._normTexInfo(opts), { src: { kind: 'canvas', el, flipY: !!opts.flipY } });
+    this.glMem.tex += Math.round((el.width || 1) * (el.height || 1) * 4 * 1.33);
+    this._lastMat = -1; this._invalidateDlist();
+    return slot;
+  }
+  /** G2: texture slot from an HTMLVideoElement (VideoTexture equivalent; call updateTexture(slot) per frame). */
+  addTextureVideo(el, opts = {}) {
+    const gl = this.gl;
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, opts.flipY ? true : false);
+    if (el.readyState >= 2) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+    gl.generateMipmap(gl.TEXTURE_2D);
+    this._texParams(t, opts);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    const slot = this.textures.length;
+    this.textures[slot] = t;
+    this.texInfo = this.texInfo || [];
+    this.texInfo[slot] = Object.assign(this._normTexInfo(opts), { src: { kind: 'video', el, flipY: !!opts.flipY } });
+    this._lastMat = -1; this._invalidateDlist();
+    return slot;
+  }
+  /** G2: re-upload a canvas/video-backed texture slot (call after the source changed). */
+  updateTexture(slot) {
+    const info = this.texInfo && this.texInfo[slot];
+    const el = info && info.src && info.src.el;
+    if (!el) return this;
+    const gl = this.gl;
+    const prev = gl.getParameter(gl.ACTIVE_TEXTURE);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.textures[slot]);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, !!info.src.flipY);
+    if (info.src.kind !== 'video' || el.readyState >= 2) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.activeTexture(prev);
+    this._lastMat = -1;
+    return this;
+  }
+
   async addTexture(url, opts = {}) {
     const img = await createImageBitmap(await (await fetch(url, { cache: 'no-store' })).blob());
     const gl = this.gl;
