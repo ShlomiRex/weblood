@@ -312,6 +312,8 @@ export class BufferAttribute {
   constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array ? array.length / itemSize : 0; this.needsUpdate = false; this.usage = 0; }
   setXYZ(i, x, y, z) { const o = i * this.itemSize; this.array[o] = x; this.array[o + 1] = y; this.array[o + 2] = z; return this; }
   set(i, x, y, z) { return arguments.length === 2 ? this.setX(i, x) : this.setXYZ(i, x, y, z); }
+  setUsage(u) { this.usage = u; return this; }
+  setNeedsUpdate() { this.needsUpdate = true; }
   getX(i) { return this.array[i * this.itemSize]; }
   getY(i) { return this.array[i * this.itemSize + 1]; }
   getZ(i) { return this.array[i * this.itemSize + 2]; }
@@ -735,6 +737,7 @@ export const ShaderChunk = new Proxy({}, { get: (t, k) => (typeof k === 'string'
 export const SRGBColorSpace = 'srgb', LinearSRGBColorSpace = 'srgb-linear';
 export const RepeatWrapping = 1000, ClampToEdgeWrapping = 1001, MirroredRepeatWrapping = 1002;
 export const NearestFilter = 1003, LinearFilter = 1006, LinearMipmapLinearFilter = 1008;
+export const StaticDrawUsage = 35044, DynamicDrawUsage = 35048, StreamDrawUsage = 35040;
 export const RGBAFormat = 1023, RGBFormat = 1022, UnsignedByteType = 1009, FloatType = 1015;
 export class WebGLRenderer {
   constructor(opts = {}) {
