@@ -384,3 +384,25 @@ step -> animator samples 36 tracks x 2 clips -> emit -> 64-bone palette upload +
 
 Suite: 9/10 PASS (CPU 2.0x-5.5x), animation_skinning_blending 0.27x FAIL.
 Coverage: 10 / 20 scenarios.
+
+
+## Xbot CPU profile (kernel vs GL vs step)
+
+Phased probe (host profiler + engine.step timing, 600 frames):
+weblood 0.1593 ms = **step/animator 0.1522 ms (95%)** + GL 0.0063 ms + render
+kernel 0.0007 ms; three 0.1757 ms in the same probe. 1 command, 1 instance.
+So the skinned render path is NOT the cost — the kernel animator is.
+
+`wl.anim.evaluate` today: per joint node it walks the parent chain
+(`node_world`), and each `node_local` linearly scans ALL tracks (36 tracks x
+~70 chain nodes x 2 clips ≈ 10 800 track checks/frame) and builds
+T*R*S mat4 chains with from_translation/from_quat/from_scale each time.
+Rewrite plan (keeps checksum logic untouched — the animator writes only the
+palette, not sim state):
+1. sample each track ONCE per clip into local TRS arrays [nodes] (O(tracks)),
+2. build local matrices once per node, then world matrices by parent chain
+   (O(nodes x depth)),
+3. blend A/B worlds by H_ANIM_W, multiply IBM, write palette — target < 0.02 ms.
+Expected: animation_skinning_blending from 0.27x to >1.25x without touching
+render/GL. Note the bench's three-side number also varies (0.04 in suite,
+0.176 in probe).
