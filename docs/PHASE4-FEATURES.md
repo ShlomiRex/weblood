@@ -263,3 +263,11 @@ generated with struct.pack). Probe: addTextureKTX2 -> slot 1, glMem.tex +0.02 MB
 used as env map brightness 369 -> 653 with the texture's orange/teal tint,
 GL error 0; example 02 golden 0xd6939835f4fba2af unchanged.
 Remaining M8: main-pass material shader hook, Draco, morph targets, Basis transcode.
+
+
+### M12 P1 (partial) — WebGPU + Metal ambient light
+Both backends gained the ambient uniform (WGSL Globals.amb vec4, Metal Globals
+float4 amb; 240->256 B globals; lit = amb + sun*N.L + point terms).
+WebGPU golden verified at pin 0x57c67b4fd2a0fbf and reversible with
+setAmbient(0.3,0.3,0.3) -> 0xd7b14341e1d2b7a8; native --golden-only match=YES
+(0x57c67b4fd2a0fbf). See docs/M12-PARITY.md.

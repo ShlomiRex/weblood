@@ -9,7 +9,7 @@ Status baseline (measured by grep audit of `host/web/wl_wgpu.js` and `native/mai
 | instancing (drawlist, MAX_INST) | yes | yes | yes |
 | fog | yes (colour+ambient shader) | yes (multiply fog) | yes (multiply fog) |
 | material albedo / tint (u_matA) | yes | yes (matA) | yes (matA) |
-| ambient + sun + point lights | yes | **no** | **no** |
+| ambient + sun + point lights | yes | ambient+sun+points (P1) | ambient+sun+points (P1) |
 | emissive / emissive map | yes | **no** | **no** |
 | normal maps (4.3b FS lighting, derivative TBN) | yes | **no** | **no** |
 | skinning (bones palette, GL only by design) | yes (GL) | no | no |
@@ -37,3 +37,19 @@ Current goldens (`bench/goldens.tsv`):
 - **P6 — env lighting (setEnv) + equirect env map (setEnvMap)**; skinning parity (WGSL bone palette + Metal palette upload) or an explicit documented waiver.
 
 Verification per stage: `blood test`, checksum pin, webgl2 golden unchanged, webgpu golden (headless bench or `wl_wgpu` golden probe), `./native/build/weblood_native --golden-only` = match=YES, suite unchanged.
+
+
+## Stage log
+
+### P1 (partial) — ambient uniform in WGSL + Metal (DONE)
+- WGSL: `Globals.amb: vec4<f32>` (struct 256 B), `lit = G.amb.rgb + sun*N.L + points`,
+  globals buffer 240→256 B, `gf` Float32Array 60→64, `setAmbient(r,g,b)` (default [0,0,0]).
+  Verified: WebGPU golden with ambient 0 = pin `0x57c67b4fd2a0fbf` (stable over 2 calls),
+  setAmbient(0.3,0.3,0.3) -> `0xd7b14341e1d2b7a8`, back to 0 -> pin again (reversible).
+- Metal: `Globals { float4x4 vp; float4 ld[11]; float4 amb; }`, ambient 0 copied at
+  globals+240, setVertexBytes length 256, `lit = G.amb.rgb + ...`.
+  Verified: rebuild native/build/weblood_native (470 032 B) `--golden-only` ->
+  `GOLDEN native=0x57c67b4fd2a0fbf web-pin=0x57c67b4fd2a0fbf match=YES`.
+  Both backend pins unchanged (ambient 0 keeps the dark scene).
+Sun/point lights were already implemented in both backends (this closes the
+ambient gap in P1). Next: P2 tone mapping + exposure, emissive map.

@@ -9,6 +9,7 @@ const WGSL = /* wgsl */`
 struct Globals {
   vp: mat4x4<f32>,
   ld: array<vec4<f32>, 11>,
+  amb: vec4<f32>,          // M12 P1: ambient (rgb, 0) — default 0
 };
 @group(0) @binding(0) var<uniform> G: Globals;
 // static per-slot data: 3 vec4 per slot — quat(xyzw) | scale(xyz,0) | tint(rgb,0)
@@ -49,7 +50,7 @@ fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
   var o: VOut;
   o.pos = G.vp * vec4<f32>(wp, 1.0);
   // lighting math identical to the GLSL host
-  var lit = G.ld[1].rgb * max(dot(wn, G.ld[0].xyz), 0.0);
+  var lit = G.amb.rgb + G.ld[1].rgb * max(dot(wn, G.ld[0].xyz), 0.0);
   let cnt = i32(G.ld[2].x);
   for (var i = 0; i < 4; i++) {
     if (i >= cnt) { break; }
@@ -88,6 +89,7 @@ export class WeBloodWgpu {
     const w = new WeBloodWgpu();
     w.e = instance.exports;
     w.device = device;
+    w.ambient = [0, 0, 0];
     w.format = gpu.getPreferredCanvasFormat();
     if (w.e.__wasm_call_ctors) w.e.__wasm_call_ctors();
     w.abi = w.e.wl_version();
@@ -366,9 +368,9 @@ export class WeBloodWgpu {
       depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
     });
 
-    // globals: vp (16 f32) + lights (44 f32) = 240 bytes
-    this.globalsBuf = device.createBuffer({ size: 240, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.gf = new Float32Array(60);
+    // globals: vp (16 f32) + lights (44 f32) + ambient (4 f32) = 256 bytes
+    this.globalsBuf = device.createBuffer({ size: 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.gf = new Float32Array(64);
     // static per-slot storage: ENT_CAP * 12 f32
     this.staticBuf = device.createBuffer({ size: ABI.ENT_CAP * 12 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.staticBuf, 0,
@@ -435,6 +437,9 @@ export class WeBloodWgpu {
     }
   }
 
+  /** M12 P1: ambient light (rgb), default [0,0,0]. */
+  setAmbient(r, g, b) { this.ambient = [r, g, b]; return this; }
+
   /** Cull + emit in the kernel, then record one instanced drawIndexed per command. */
   render() {
     if (!this.ctx) return 0;
@@ -442,6 +447,7 @@ export class WeBloodWgpu {
     const device = this.device, q = device.queue;
     this.gf.set(this.view.subarray(ABI.V_VP, ABI.V_VP + 16), 0);
     this.gf.set(this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS), 16);
+    this.gf[60] = this.ambient[0]; this.gf[61] = this.ambient[1]; this.gf[62] = this.ambient[2]; this.gf[63] = 0;
     q.writeBuffer(this.globalsBuf, 0, this.gf);
     q.writeBuffer(this.paletteBuf, 0, this.state.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
     const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;

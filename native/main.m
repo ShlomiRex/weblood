@@ -79,7 +79,7 @@ static const char *kMSL =
 "struct Vertex { packed_float3 pos; packed_float3 nrm; packed_float2 uv; };\n"
 "struct Inst { packed_float3 ipos; float slot; };\n"
 "struct StaticSlot { float4 q; float4 sc; float4 tn; };\n"
-"struct Globals { float4x4 vp; float4 ld[11]; };\n"
+"struct Globals { float4x4 vp; float4 ld[11]; float4 amb; };\n"
 "struct MatU { float4 matA; float4 matB; };\n"
 "struct VOut { float4 pos [[position]]; float3 col; float2 uv; };\n"
 "static float3 qrot(float4 q, float3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }\n"
@@ -97,7 +97,7 @@ static const char *kMSL =
 "  float3 wn = normalize(qrot(s.q, ln));\n"
 "  VOut o;\n"
 "  o.pos = G.vp * float4(wp, 1.0);\n"
-"  float3 lit = G.ld[1].rgb * max(dot(wn, G.ld[0].xyz), 0.0);\n"
+"  float3 lit = G.amb.rgb + G.ld[1].rgb * max(dot(wn, G.ld[0].xyz), 0.0);\n"
 "  int cnt = int(G.ld[2].x);\n"
 "  for (int i = 0; i < 4; i++) {\n"
 "    if (i >= cnt) break;\n"
@@ -180,7 +180,7 @@ static float *g_state, *g_input, *g_view, *g_dl, *g_geo;
   staticBuf = [dev newBufferWithLength:ENT_CAP * STATIC_STRIDE * 4 options:MTLResourceStorageModeShared];
   memcpy(staticBuf.contents, g_state + STATIC_BASE, ENT_CAP * STATIC_STRIDE * 4);
   instBuf = [dev newBufferWithLength:ENT_CAP * 4 * 4 options:MTLResourceStorageModeShared];
-  globalsBuf = [dev newBufferWithLength:64 + LIGHTS_FLOATS * 4 options:MTLResourceStorageModeShared];
+  globalsBuf = [dev newBufferWithLength:64 + LIGHTS_FLOATS * 4 + 16 options:MTLResourceStorageModeShared];
 
   meshCount = (int)g_geo[G_MESH_COUNT];
   for (int m = 0; m < meshCount && m < 16; m++) {
@@ -202,6 +202,7 @@ static float *g_state, *g_input, *g_view, *g_dl, *g_geo;
   // globals: vp + lights
   memcpy(globalsBuf.contents, g_view + V_VP, 16 * 4);
   memcpy((char *)globalsBuf.contents + 64, g_view + V_LIGHTS, LIGHTS_FLOATS * 4);
+  { float amb[4] = {0, 0, 0, 0}; memcpy((char *)globalsBuf.contents + 64 + LIGHTS_FLOATS * 4, amb, 16); }
   // static dirty band
   int dmin = (int)g_state[H_DIRTY_MIN], dmax = (int)g_state[H_DIRTY_MAX];
   if (dmax > dmin) {
@@ -237,7 +238,7 @@ static float *g_state, *g_input, *g_view, *g_dl, *g_geo;
                         g_geo[mo + MAT_SPEC_POW], g_geo[mo + MAT_SPEC_INT], 0, 0, 0 };
       [enc setVertexBuffer:meshVerts[meshIx] offset:0 atIndex:0];
       [enc setVertexBuffer:instBuf offset:(NSUInteger)(first * 16) atIndex:1];
-      [enc setVertexBytes:globalsBuf.contents length:240 atIndex:2];
+      [enc setVertexBytes:globalsBuf.contents length:256 atIndex:2];
       [enc setVertexBytes:matU length:32 atIndex:3];
       [enc setVertexBuffer:staticBuf offset:0 atIndex:4];
       [enc setFragmentTexture:whiteTex atIndex:0];
