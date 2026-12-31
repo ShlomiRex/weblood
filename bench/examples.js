@@ -1198,6 +1198,287 @@ async function setupExtrude() {
 }
 
 // ── scenario table + runner ─────────────────────────────────────────────────
+
+// ═══ 6a. shadow_directional_pcf (G17) ═════════════════════════════════════════
+// Directional light shadow: 16 casters (8 boxes / 8 spheres) over a ground plane.
+let shadowData = null;
+async function buildShadowScene() {
+  if (shadowData) return shadowData;
+  const cam = new THREE.PerspectiveCamera(50, W / H, 0.5, 200);
+  cam.position.set(0, 9, 13); cam.lookAt(0, 1, 0);
+  const t = makeThree(cam);
+  t.renderer.shadowMap.enabled = true;
+  t.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  t.scene.background = new THREE.Color(0x20242c);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.1);
+  sun.position.set(8, 12, 6); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  const sc = sun.shadow.camera; sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.near = 1; sc.far = 45; sc.updateProjectionMatrix();
+  sun.shadow.bias = -0.002; sun.shadow.radius = 1;
+  t.scene.add(sun);
+  const groundG = new THREE.PlaneGeometry(28, 28, 1, 1);
+  const boxG = new THREE.BoxGeometry(1, 1, 1);
+  const sphG = new THREE.SphereGeometry(0.6, 16, 12);
+  const ground = new THREE.Mesh(groundG, new THREE.MeshPhongMaterial({ color: 0x777a82 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; t.scene.add(ground);
+  const m1 = new THREE.MeshPhongMaterial({ color: 0xd98a4a }), m2 = new THREE.MeshPhongMaterial({ color: 0x5b8fd6 });
+  const places = [];
+  for (let i = 0; i < 16; i++) {
+    const isBox = (i & 1) === 0;
+    const m = new THREE.Mesh(isBox ? boxG : sphG, isBox ? m1 : m2);
+    const x = (i % 4 - 1.5) * 2.4, z = (Math.floor(i / 4) - 1.5) * 2.4;
+    const y = isBox ? 0.5 + (i % 3) * 0.45 : 0.9;
+    m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+    t.scene.add(m);
+    places.push({ isBox, x, y, z });
+  }
+  shadowData = { t, groundG, boxG, sphG, places };
+  return shadowData;
+}
+async function setupShadow() {
+  const d = await buildShadowScene();
+  await newEngine();
+  const geo = (g) => ({ position: g.attributes.position.array, normal: g.attributes.normal ? g.attributes.normal.array : null, uv: g.attributes.uv ? g.attributes.uv.array : null, index: g.index ? g.index.array : null });
+  const g = encodeGltfMany([geo(d.groundG), geo(d.boxG), geo(d.sphG)]);
+  const firstId = await bloodLoadGeometry(g);
+  const matOf = (id) => engine.geo[ABI.G_MESH_TBL + id * ABI.MESH_HDR + ABI.MESH_MAT] | 0;
+  engine.setMaterial(matOf(firstId), { color: [0.47, 0.48, 0.51] });
+  engine.setMaterial(matOf(firstId + 1), { color: [0.85, 0.54, 0.29] });
+  engine.setMaterial(matOf(firstId + 2), { color: [0.36, 0.56, 0.84] });
+  engine.setAmbient(0.15, 0.15, 0.18);
+  engine.setClear(0.125, 0.14, 0.17);
+  engine.setDirectionalLight({ pos: [8, 12, 6], target: [0, 0, 0], color: [1, 1, 1], intensity: 1.1 });
+  engine.setShadows(true, { size: 1024, mode: 'pcfsoft', bias: 0.002, radius: 1, normalBias: 0 });
+  const groundEnt = engine.spawn(firstId, 0, 0, 0, 1);
+  engine.setQuat(groundEnt, Math.sin(-Math.PI / 4), 0, 0, Math.cos(-Math.PI / 4));
+  for (const pl of d.places) engine.spawn(firstId + (pl.isBox ? 1 : 2), pl.x, pl.y, pl.z, 1);
+  engine.setCamera([0, 9, 13], [0, 1, 0], [0, 1, 0], 50 * Math.PI / 180, 0.5, 200);
+  const t3 = d.t;
+  return {
+    threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
+    bloodFrame: () => { engine.render(); },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE], shadowOn: engine.shadows ? 1 : 0 }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
+  };
+}
+
+// ═══ 6b. picking_raycast_16 (G17) ════════════════════════════════════════════
+// Per-frame raycaster on 16 meshes (circling NDC point) + render, both sides.
+let pickData = null;
+async function buildPickScene() {
+  if (pickData) return pickData;
+  const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 200);
+  cam.position.set(0, 2, 9); cam.lookAt(0, 0, 0);
+  const t = makeThree(cam);
+  t.scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.0); sun.position.set(3, 5, 4); t.scene.add(sun);
+  const boxG = new THREE.BoxGeometry(1, 1, 1), sphG = new THREE.SphereGeometry(0.6, 16, 12);
+  const m1 = new THREE.MeshPhongMaterial({ color: 0xd98a4a }), m2 = new THREE.MeshPhongMaterial({ color: 0x5b8fd6 });
+  const meshes = [], places = [];
+  for (let i = 0; i < 16; i++) {
+    const isBox = (i & 1) === 0;
+    const m = new THREE.Mesh(isBox ? boxG : sphG, isBox ? m1 : m2);
+    const x = (i % 4 - 1.5) * 2.2, y = (Math.floor(i / 4) - 1.5) * 1.8;
+    m.position.set(x, y, 0);
+    t.scene.add(m); meshes.push(m); places.push({ isBox, x, y });
+  }
+  pickData = { t, boxG, sphG, meshes, places };
+  return pickData;
+}
+async function setupPick() {
+  const d = await buildPickScene();
+  await newEngine();
+  const geo = (g) => ({ position: g.attributes.position.array, normal: g.attributes.normal ? g.attributes.normal.array : null, uv: g.attributes.uv ? g.attributes.uv.array : null, index: g.index ? g.index.array : null });
+  const g = encodeGltfMany([geo(d.boxG), geo(d.sphG)]);
+  const firstId = await bloodLoadGeometry(g);
+  const ents = [];
+  for (const pl of d.places) ents.push(engine.spawn(firstId + (pl.isBox ? 0 : 1), pl.x, pl.y, 0, 1));
+  engine.setCamera([0, 2, 9], [0, 0, 0], [0, 1, 0], 45 * Math.PI / 180, 0.1, 200);
+  const rc = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  let f3 = 0, fb = 0, lastThreeHits = 0, lastBloodHit = 0;
+  function threeFrame() {
+    const a = f3 * 0.03; ndc.set(Math.cos(a) * 0.5, Math.sin(a * 0.7) * 0.4);
+    rc.setFromCamera(ndc, d.t.camera);
+    const hits = rc.intersectObjects(d.meshes, false);
+    lastThreeHits = hits.length;
+    d.t.renderer.render(d.t.scene, d.t.camera);
+    f3++;
+  }
+  function bloodFrame() {
+    const a = fb * 0.03; const nx = Math.cos(a) * 0.5, ny = Math.sin(a * 0.7) * 0.4;
+    const px = (nx * 0.5 + 0.5) * W, py = (0.5 - ny * 0.5) * H;     // NDC y up -> pixel y down
+    const hit = engine.pick(px, py, {});
+    lastBloodHit = hit ? 1 : 0;
+    engine.render();
+    fb++;
+  }
+  return {
+    threeFrame, bloodFrame,
+    info: () => ({ threeCalls: d.t.renderer.info.render.calls, threeTris: d.t.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE], threeHits: lastThreeHits, bloodHit: lastBloodHit }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(d.t.scene), threeGpu: threeGpuBytes(d.t.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
+  };
+}
+
+
+// ═══ 6c. post_bloom (G17) ═════════════════════════════════════════════════════
+// Scene with bright emitters rendered through a bloom chain, both sides.
+let bloomData = null;
+async function buildBloomScene() {
+  if (bloomData) return bloomData;
+  const { EffectComposer } = await import('three/addons/postprocessing/EffectComposer.js');
+  const { RenderPass } = await import('three/addons/postprocessing/RenderPass.js');
+  const { UnrealBloomPass } = await import('three/addons/postprocessing/UnrealBloomPass.js');
+  const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 200);
+  cam.position.set(0, 1.6, 7.5); cam.lookAt(0, 0.4, 0);
+  const t = makeThree(cam);
+  t.renderer.toneMapping = THREE.NoToneMapping;
+  t.scene.background = new THREE.Color(0x04060a);
+  const sphG = new THREE.SphereGeometry(0.45, 16, 12);
+  const emitters = [[1.0, 0.75, 0.25], [0.3, 0.85, 1.0], [1.0, 0.3, 0.5], [0.55, 1.0, 0.4]];
+  const places = [];
+  emitters.forEach((c, k) => {
+    const m = new THREE.Mesh(sphG, new THREE.MeshBasicMaterial({ color: new THREE.Color(c[0], c[1], c[2]) }));
+    const x = (k - 1.5) * 1.8; m.position.set(x, 0.6 + (k % 2) * 0.4, 0);
+    t.scene.add(m); places.push({ x, y: m.position.y, c });
+  });
+  const dim = new THREE.Mesh(sphereCopy(sphG), new THREE.MeshPhongMaterial({ color: 0x556070 }));
+  dim.position.set(0, -1.1, 0); dim.scale.setScalar(1.6); t.scene.add(dim);
+  t.scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+  const dl = new THREE.DirectionalLight(0xffffff, 0.8); dl.position.set(2, 4, 5); t.scene.add(dl);
+  const composer = new EffectComposer(t.renderer);
+  composer.setSize(W, H);
+  composer.addPass(new RenderPass(t.scene, cam));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.9, 0.6, 0.55));
+  bloomData = { t, cam, sphG, places, composer };
+  return bloomData;
+}
+function sphereCopy(g) { return g.clone(); }
+async function setupBloom() {
+  const d = await buildBloomScene();
+  await newEngine();
+  const geo = (g) => ({ position: g.attributes.position.array, normal: g.attributes.normal ? g.attributes.normal.array : null, uv: g.attributes.uv ? g.attributes.uv.array : null, index: g.index ? g.index.array : null });
+  const nEmit = d.places.length;
+  const g = encodeGltfMany(Array.from({ length: nEmit + 1 }, () => geo(d.sphG)));
+  const firstId = await bloodLoadGeometry(g);
+  const matOf = (id) => engine.geo[ABI.G_MESH_TBL + id * ABI.MESH_HDR + ABI.MESH_MAT] | 0;
+  for (let k = 0; k < nEmit; k++) {
+    engine.setMaterial(matOf(firstId + k), { kind: 'basic', color: d.places[k].c });
+    engine.spawn(firstId + k, d.places[k].x, d.places[k].y, 0, 1);
+  }
+  engine.setMaterial(matOf(firstId + nEmit), { kind: 'phong', color: [0.33, 0.38, 0.44] });
+  engine.spawn(firstId + nEmit, 0, -1.1, 0, 1.6);
+  engine.setAmbient(0.25, 0.25, 0.25);
+  engine.setClear(0.016, 0.024, 0.04);
+  engine.setDirectionalLight({ pos: [2, 4, 5], target: [0, 0, 0], color: [1, 1, 1], intensity: 0.8 });
+  engine.setCamera([0, 1.6, 7.5], [0, 0.4, 0], [0, 1, 0], 45 * Math.PI / 180, 0.1, 200);
+  const rt = engine.addRenderTarget(W, H);
+  const t3 = d.t;
+  return {
+    threeFrame: async () => { d.composer.render(); },
+    bloodFrame: () => { engine.renderBloom(rt, { threshold: 0.55, intensity: 0.9, radius: 0.6, scale: 0.5 }); },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
+  };
+}
+
+// ═══ 6d. morph_flamingo (G17) ═════════════════════════════════════════════════
+// Flamingo.glb morph targets + weights clip driven by each engine's own clock.
+let morphData = null;
+async function buildMorphScene() {
+  if (morphData) return morphData;
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 200);
+  cam.position.set(1.02, 1.0, 3.98); cam.lookAt(0, 0.35, 0);
+  const t = makeThree(cam);
+  t.scene.background = new THREE.Color(0x050608);
+  t.scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+  const dl = new THREE.DirectionalLight(0xfff0d9, 1.3); dl.position.set(3, 5, 6); t.scene.add(dl);
+  const gltf = await new GLTFLoader().loadAsync('../examples/06-geometries/Flamingo.glb').catch(() => null);
+  if (!gltf) return null;
+  const root = gltf.scene;
+  root.scale.setScalar(0.022); root.position.set(0.55, 0.1, 0);
+  t.scene.add(root);
+  const mixer = new THREE.AnimationMixer(root);
+  if (gltf.animations.length) mixer.clipAction(gltf.animations[0]).play();
+  morphData = { t, cam, root, mixer, clips: gltf.animations.length };
+  return morphData;
+}
+async function setupMorph() {
+  const d = await buildMorphScene();
+  await newEngine();
+  const total = await engine.loadGlb('../examples/06-geometries/Flamingo.glb');
+  const mesh = total - 1;
+  engine.spawn(mesh, 0.55, 0.1, 0, 0.022);
+  engine.setAmbient(0.55, 0.55, 0.55);
+  engine.setClear(0.02, 0.024, 0.031);
+  engine.setDirectionalLight({ pos: [3, 5, 6], target: [0, 0, 0], color: [1, 0.94, 0.85], intensity: 1.3 });
+  engine.setCamera([1.02, 1.0, 3.98], [0, 0.35, 0], [0, 1, 0], 45 * Math.PI / 180, 0.1, 200);
+  const t3 = d.t;
+  let bf = 0, tf = 0;
+  return {
+    threeFrame: () => { d.mixer.update(1 / 60); t3.renderer.render(t3.scene, t3.camera); tf++; },
+    bloodFrame: () => { engine.step(1 / 60); engine.render(); bf++; },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE], clips: d.clips, morphMeshes: Object.keys(engine.meshMorph || {}).length }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
+  };
+}
+
+// ═══ 6e. animation_mixer_crossfade (G17) ═════════════════════════════════════
+// Xbot.glb 3 clips, cyclic crossfade every 1 s driven by each engine's mixer.
+let mixerData = null;
+async function buildMixerScene() {
+  if (mixerData) return mixerData;
+  const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 100);
+  cam.position.set(0, 1.2, 4);
+  const t = makeThree(cam);
+  t.scene.background = new THREE.Color(0x101014);
+  t.scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+  const gltf = await new Promise((res, rej) => new GLTFLoader().load(XBOT_GLB, res, undefined, rej));
+  t.scene.add(gltf.scene);
+  const mixer = new THREE.AnimationMixer(gltf.scene);
+  const clips = gltf.animations;
+  const acts = clips.map(c => mixer.clipAction(c));
+  acts[0].play();
+  mixerData = { t, mixer, acts, clips: clips.length, cur: 0, next: 1 % acts.length, timer: 0 };
+  return mixerData;
+}
+async function setupMixer() {
+  const d = await buildMixerScene();
+  await newEngine();
+  const total = await engine.loadGlb(XBOT_GLB);
+  if (!total) throw new Error('Xbot loadGlb failed');
+  engine.hero(total - 1, 1);
+  engine.setCamera([0, 1.2, 4], [0, 1, 0], [0, 1, 0], 45 * Math.PI / 180, 0.1, 100);
+  const mx = engine.createMixer({});
+  mx.play(0);
+  let bcur = 0, bnext = 1, bframes = 0;
+  const t3 = d.t;
+  return {
+    threeFrame: () => {
+      d.timer += 1 / 60;
+      if (d.timer >= 1.0 && d.acts.length > 1) {
+        d.timer = 0;
+        const a = d.acts[d.cur], b = d.acts[d.next];
+        b.reset(); b.play(); a.crossFadeTo(b, 0.35, false);
+        d.cur = d.next; d.next = (d.next + 1) % d.acts.length;
+      }
+      d.mixer.update(1 / 60);
+      t3.renderer.render(t3.scene, t3.camera);
+    },
+    bloodFrame: () => {
+      bframes++;
+      if (bframes % 60 === 0) {
+        mx.crossFade(bcur, bnext, 0.35);
+        bcur = bnext; bnext = (bnext + 1) % 2;
+      }
+      engine.step(1 / 60); engine.render();
+    },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE], clips: d.clips, joints: engine.geo[ABI.G_SKIN_JOINTS] | 0 }),
+    mem: () => ({ threeGpu: 0, scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), threeGpu: threeGpuBytes(t3.scene), heap: threeHeap(), mb: engine.memBytes ? engine.memBytes() : null }),
+  };
+}
+
 const scenarios = [
   { id: 'instancing_performance_1000', group: 'instperf', label: 'webgl_instancing_performance — 1 000 instances (static)', setup: () => setupInstPerf(1000) },
   { id: 'instancing_performance_4000', group: 'instperf', label: 'webgl_instancing_performance — 4 000 instances (static)', setup: () => setupInstPerf(4000) },
@@ -1218,6 +1499,11 @@ const scenarios = [
   { id: 'heavy_torus_knot',            group: 'geoms',    label: 'heavy geometry — TorusKnotGeometry 400 x 128 (102 400 tris)', setup: () => setupKnot() },
   { id: 'camera_orbit_16',             group: 'geoms',    label: 'camera orbit — 16 meshes, moving camera every frame', setup: () => setupOrbit() },
   { id: 'animation_skinning_blending', group: 'anim',     label: 'webgl_animation_skinning_blending — Xbot.glb, 2-clip crossfade (H_ANIM_W 0.5)', setup: () => setupXbot() },
+  { id: 'shadow_directional_pcf', group: 'shadows', label: 'shadow map — directional PCF soft, 16 casters + ground plane', setup: () => setupShadow() },
+  { id: 'picking_raycast_16',     group: 'pick',    label: 'raycaster — 16 meshes, per-frame pick + render (circling NDC)', setup: () => setupPick() },
+  { id: 'post_bloom',            group: 'post',    label: 'post-processing — bloom chain (bright-pass + blur + composite)', setup: () => setupBloom() },
+  { id: 'morph_flamingo',          group: 'morph',   label: 'morph targets — Flamingo.glb, 4 targets + weights clip', setup: () => setupMorph() },
+  { id: 'animation_mixer_crossfade', group: 'anim', label: 'animation mixer — Xbot.glb, 3-clip cyclic crossfade (1 s cycle)', setup: () => setupMixer() },
   { id: 'geometry_extrude_shapes',     group: 'extrude',  label: 'webgl_geometry_extrude_shapes — 3 extruded shapes (render only)', setup: () => setupExtrude() },
 ];
 
@@ -1248,7 +1534,7 @@ async function runScenarioInner(s) {
     pair = { blood: NaN, three: reps[reps.length >> 1], bAll: [], tAll: reps };
   } else if (PROTO === 'paired') {
     const drainFn = frames.glSync || ((side) => {
-      const gl = side === 'blood' ? engine.gl : threeCanvas.getContext('webgl2');
+      const gl = side === 'blood' ? engine.gl : (typeof activeThreeCanvas !== 'undefined' && activeThreeCanvas ? activeThreeCanvas.getContext('webgl2') : threeCanvas.getContext('webgl2'));
       if (!gl) return;
       gl.finish();
       const b = new Uint8Array(4);
@@ -1272,7 +1558,7 @@ async function runAll() { window.__exErr = null; const onlySet = ONLY ? ONLY.spl
 // ── UI ──────────────────────────────────────────────────────────────────────
 function status(t) { document.getElementById('status').textContent = t; }
 function render() {
-  const order = { instperf: 0, instdyn: 1, gltf: 2, terrain: 3, geoms: 4, extrude: 5 };
+  const order = { instperf: 0, instdyn: 1, gltf: 2, terrain: 3, geoms: 4, shadows: 5, pick: 6, post: 7, morph: 8, extrude: 9 };
   const sorted = [...results].sort((a, b) => (order[a.group] - order[b.group]) || a.id.localeCompare(b.id));
   let html = '<tr><th class="l">scenario (official three.js example)</th><th>weblood ms</th><th>three.js ms</th><th>speedup</th><th>weblood RAM</th><th>three.js data</th><th>three.js JS heap</th></tr>';
   for (const r of sorted) {
