@@ -94,6 +94,30 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 /** Tight synchronous timing (the protocol of the original suite): no yields
  *  inside a run — yielding would let Chrome flush the GPU and fold GPU
  *  backpressure into the "CPU" number. Yields happen between runs only. */
+const rAF = () => new Promise(r => requestAnimationFrame(() => r()));
+/** Stabilised twin protocol: warm both sides, then ROUNDS interleaved rounds
+ *  (weblood tight loop -> rAF settle -> three tight loop -> rAF settle); the
+ *  reported time is the best round per side and the spread is kept so noise
+ *  in GL-heavy scenes is visible instead of hidden. Yields only between runs. */
+async function benchPair(blood, three) {
+  const WARM = 400, N = 600, ROUNDS = 5;
+  for (let i = 0; i < WARM; i++) blood();
+  await rAF();
+  for (let i = 0; i < WARM; i++) three();
+  await rAF();
+  const bAll = [], tAll = [];
+  for (let r = 0; r < ROUNDS; r++) {
+    let t = performance.now();
+    for (let i = 0; i < N; i++) blood();
+    bAll.push((performance.now() - t) / N);
+    await rAF();
+    t = performance.now();
+    for (let i = 0; i < N; i++) three();
+    tAll.push((performance.now() - t) / N);
+    await rAF();
+  }
+  return { blood: Math.min(...bAll), three: Math.min(...tAll), bAll, tAll };
+}
 async function bench(fn) {
   const WARM = 400, N = 600;
   for (let i = 0; i < WARM; i++) fn();
@@ -610,13 +634,12 @@ async function runScenarioInner(s) {
   const frames = await s.setup();
   mount('blood');
   await tick();
-  const bloodMs = await bench(frames.bloodFrame);
-  mount('three');
-  await tick();
-  const threeMs = await bench(frames.threeFrame);
+  const pair = await benchPair(frames.bloodFrame, frames.threeFrame);
+  const bloodMs = pair.blood, threeMs = pair.three;
   const ratio = threeMs / bloodMs;
+  const spread = (a) => { const mn = Math.min(...a), mx = Math.max(...a); return +(mn > 0 ? (mx - mn) / mn : 0).toFixed(2); };
   results = results.filter(r => r.id !== s.id);
-  results.push({ id: s.id, group: s.group, label: s.label, bloodMs, threeMs, ratio, info: frames.info ? frames.info() : null, mem: frames.mem ? frames.mem() : null });
+  results.push({ id: s.id, group: s.group, label: s.label, bloodMs, threeMs, ratio, spBlood: spread(pair.bAll), spThree: spread(pair.tAll), info: frames.info ? frames.info() : null, mem: frames.mem ? frames.mem() : null });
   render();
 }
 window.__EX = { get scenarios() { return scenarios; }, get engine() { return engine; }, get bench() { return bench; }, runScenario, runScenarioInner };
@@ -641,7 +664,7 @@ function render() {
     ? `<span class="${gate ? 'ok' : 'bad'}">gate (weblood ≥ three.js on every official example): ${gate ? 'PASS' : 'FAIL'}</span>`
     : '<span class="dim">gate: run all scenarios</span>';
   document.getElementById('json').value = JSON.stringify(sorted.map(r => ({
-    id: r.id, bloodMs: +r.bloodMs.toFixed(4), threeMs: +r.threeMs.toFixed(4), speedup: +r.ratio.toFixed(2),
+    id: r.id, bloodMs: +r.bloodMs.toFixed(4), threeMs: +r.threeMs.toFixed(4), speedup: +r.ratio.toFixed(2), spreadBlood: r.spBlood, spreadThree: r.spThree,
     webloodSceneDataMB: r.mem && r.mem.scene != null ? +(r.mem.scene / 1048576).toFixed(2) : null, webloodRamMB: r.mem ? +(r.mem.blood / 1048576).toFixed(2) : null, threeDataMB: r.mem ? +(r.mem.three / 1048576).toFixed(2) : null, threeJsHeapMB: r.mem ? +(r.mem.heap / 1048576).toFixed(2) : null,
   })), null, 1);
   window.__exResults = results;

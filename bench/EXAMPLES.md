@@ -196,3 +196,31 @@ by GL driver queue state / run ordering and is not reproducible — the 0.16×/
 1.7 µs/frame). Next: stabilise the protocol for GL-heavy scenes (per-side
 settle + best-of-5 with spread reported) before the CPU gate is re-judged for
 geometries_12.
+
+
+## Protocol v2 — interleaved settle, best-of-5, spread reported
+
+`benchPair()`: warm both sides, then 5 interleaved rounds (weblood 600 tight
+frames → rAF settle → three 600 tight frames → rAF settle); reported time = min
+round per side; spread = (max-min)/min kept in the JSON output.
+
+Run (1024×640, Chrome/Metal):
+
+| scenario | weblood ms | three ms | CPU | spread weblood / three | weblood total |
+|---|---|---|---|---|---|
+| instancing_performance 1 000 | 0.0008 | 0.0027 | 3.20× | 2.40 / 6.75 | 0.90 MB |
+| instancing_performance 4 000 | 0.0015 | 0.0053 | 3.56× | 0.67 / 0.97 | 0.90 MB |
+| instancing_dynamic 1 000 | 0.0742 | 2.2228 | 29.97× ⚠ | 0.74 / 0.52 | 0.88 MB |
+| instancing_dynamic 3 375 | 0.2438 | 0.5178 | 2.12× | 0.28 / 23.59 ⚠ | 0.88 MB |
+| loader_gltf DamagedHelmet | 0.0015 | 0.0048 | 3.22× | 1.00 / 1.86 | 23.75 MB |
+| geometry_terrain 256 | 0.0007 | 0.0028 | 4.25× | 2.50 / 1.82 | 13.69 MB |
+| geometries 12 | 0.0063 | 0.0165 | 2.61× | 10.03 / 6.25 | 6.67 MB |
+| geometry_extrude_shapes | 0.0023 | 0.0070 | 3.00× | 1.29 / 0.50 | 2.21 MB |
+
+All 8 PASS the ≥1.25× CPU gate on this run — but with big caveats that the
+spread column exposes: `instancing_dynamic_1000`'s three-side min is 2.22 ms
+(previously ~0.15 ms) and `instancing_dynamic_3375` spread is 23.6× — the rAF
+settle between interleaved sides is perturbing three's GPU queue behaviour.
+Protocol v2 needs one more iteration: settle both sides before every round (and
+skip the rAF inside a side's warmup), or revert to sequential best-of-5 with a
+settle between sides, then re-run before treating the 8/8 as final.
