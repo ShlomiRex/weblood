@@ -488,3 +488,14 @@ rAF callback duration (main-thread work incl. GL submit), 4 s window, same instr
 Earlier rAF-fps run was a tie (~22 fps both); this CPU measurement shows a modest median edge and a
 much smaller tail for weblood on the same wave-1 scene. Next: heavier moment (mid-wave combat), RAM
 columns (memBytes vs heap), and exact same-run screenshot comparison.
+
+
+### RAM — Catapult & Blade (after Start, before wave) — 2026-12-31
+| metric | three.js r160 (8132) | weblood shim (8131) |
+|---|---|---|
+| JS heap (`performance.memory`) | 28.2 MB | **10.0 MB (-65%)** |
+| deterministic engine memory (`memBytes`) | n/a | 8.36 MB total / 3.80 MB resident (mesh 1.67, tex 0.20, kernel 1.93, wasm 6.49; 673 geos, 672 mats, 10 textures) |
+
+Summary for Catapult & Blade on weblood: works end-to-end (splash/menu/wave 1), visually matches three.js
+(fog fix), CPU frame cost lower (median 4.05 vs 4.50 ms, mean -39%, p90 -47%), RAM heap -65%, raw rAF fps
+tie (~22 both, vsync/load-bound in headless).

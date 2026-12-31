@@ -302,3 +302,4 @@ Paired order-balanced rAF fps (4 s), 2 rounds: three.js 21.2/24.1 (median 22.65)
 
 Catapult & Blade CPU frame cost (rAF callback ms, 4 s): three median 4.50 / mean 8.29 / p90 10.2 (67 fr);
 weblood 4.05 / 5.05 / 5.4 (106 fr).
+RAM Catapult & Blade: heap 10.0 MB weblood vs 28.2 MB three; memBytes 8.36 MB total / 3.80 MB resident.
