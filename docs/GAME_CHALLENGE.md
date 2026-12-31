@@ -634,3 +634,14 @@ Visual mismatches still open (dark scene, black sky with white blob):
 - Remaining approximations: no clouds (painted-sky RT -> gradient fallback), car paint/glass
   onBeforeCompile livery patches, Points FX skipped (drift smoke), mirrored banner text on box back
   face, scene slightly darker than three.js, HDR post skipped.
+
+### First paired benchmark — Turbo Tour, Sunrise Speedway race (2026-12-31, 2 order-balanced rounds, 4 s)
+| metric | three.js r160 | weblood shim |
+|---|---|---|
+| rAF fps | 15.0 / 15.9 | 24.1 / 12.8 |
+| main-thread frame med ms | 4.10 / 3.75 (3.93) | 3.60 / 4.60 (4.10) |
+| frame mean ms | 4.60 / 4.29 (4.45) | 3.97 / 5.07 (4.52) |
+| frame p90 ms | 5.7 / 7.5 | 4.8 / 6.8 |
+| JS heap MB | 75.3 / 158.7 | 103.3 / 128.0 |
+| memBytes() | n/a | 34.47 MB total / 26.27 MB resident (25 textures 13.66 MB, 78 geos 8.03 MB, wasm 12.78 MB, kernel 4.57 MB) |
+High variance across rounds (page reloads, GC, instanced entity set-up); inconclusive at 2 rounds — needs more rounds with a fresh tab per run. Visual parity still has documented approximations (clouds, car paint patches, Points FX, banner flip).
