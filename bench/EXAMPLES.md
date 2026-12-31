@@ -328,3 +328,21 @@ anim block size interacting with the geo region / estimate slack 32768).
 Reverted to v14 (green: checksum 14048567845041923592, 55/55, goldens match,
 replay OK). Next attempt: raise caps but keep u_bones at 64 or bound it to the
 doc's joint count, and check the extrude trap with the profiler before committing.
+
+
+## v15 trap — next diagnostic plan
+
+`scripts/wasm-names.cjs host/web/wl.wasm` prints the wasm name section map:
+**release wl.wasm has 0 named functions** (Blood strips names), so trap indices
+(10 / 38 / 50) can't be resolved from the artifact. Next attempt, bisect the v15
+delta instead of reapplying it whole:
+1. raise caps (MAX_BONES 96, ANIM caps 96/96/2048) but keep `u_bones[64]` and
+   clamp the host palette upload to 64 bones (joints 64..66 render unskinned) —
+   tests the "uniform array too big" suspect with everything else equal.
+2. if the extrude trap persists, build a debug wasm (`blood build` without
+   --release) so the name section is present and the trap resolves to a kernel
+   function; reproduce with `window.__EX.scenarios` + `runScenarioInner` for
+   geometry_extrude_shapes only (skip Xbot).
+3. keep the state-size change separate from the geo-anim-block change so the
+   culprit (STATE_FLOATS 149280 vs ANIM_FLOATS 13320 / estimate slack 32768)
+   is isolated.
