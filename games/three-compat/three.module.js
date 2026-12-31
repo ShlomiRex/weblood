@@ -372,6 +372,7 @@ export class WebGLRenderer {
     this._scene = null; this._camera = null; this._frames = 0; this._objects = new Map(); this._overlays = new Map();
     this._gaps = new Set();
     this.debug = { checkShaderErrors: true };
+    this.extensions = { has: () => false, get: () => null, init: () => {} };
     window.__threeCompat.renderer = this;
     this.info = { render: { calls: 0, triangles: 0, frame: 0 }, memory: { geometries: 0, textures: 0 } };
     this._init();
