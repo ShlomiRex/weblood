@@ -14,5 +14,5 @@ Package {
     ]
     caps: []
     test_caps: []
-    ffi: Ffi { symbols: ["wl_version", "wl_reset", "wl_step", "wl_render", "wl_geo_build", "wl_gltf_load", "wl_hero", "wl_root"] }
+    ffi: Ffi { symbols: ["wl_version", "wl_reset", "wl_step", "wl_render", "wl_geo_build", "wl_gltf_load", "wl_hero", "wl_spawn", "wl_root"] }
 }

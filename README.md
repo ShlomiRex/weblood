@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: Phase 4 (partial) — glTF 2.0 loader in the kernel (ABI v4)** — `wl.gltf` parses glTF JSON + binary into the geo registry (POSITION/NORMAL/indices, PBR material mapping), `wl_gltf_load` + `wl_hero` exports, `examples/04-gltf-model` renders a loaded gem (blue smooth-shaded octahedron, 5 meshes, golden hash still `0xa781995fd824a07c`, checksum still `13260048706667335663`). Deferred with honest notes: textures/UV (4.4), quantization (4.3), multi-primitive, node transforms, bounds-culling — see docs/PHASE4-FINDINGS.md. Kernel 160 KB cold-path (std.json DOM; hand-rolled scanner planned). 49 tests.
+**Status: Phase 4 complete (ABI v5)** — glTF 2.0 loader with textures: TEXCOORD_0 + uv2 vertex stride, baseColorTexture → host-decoded PNG on texture unit 1, PBR roughness→specular mapping, `wl_spawn` static props, `examples/04-gltf-model` renders the textured gem over a spawned base quad (golden hash still `0xa781995fd824a07c`, checksum still `13260048706667335663`). Re-runnable vs three.js scenario suite: `bench/scenarios.html` → baseline in `bench/RESULTS.md` (frame 4.9×/2.1×/1.7× at N=500/2000/8000; static props 12.5×/4.8×; sim 1.24×; emit 1.50×; gate PASS). Deferred with notes: quantization (4.3), multi-primitive, node transforms, bounds culling, hand-rolled JSON scanner (kernel 169 KB cold-path). 49 tests.
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

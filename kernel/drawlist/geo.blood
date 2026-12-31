@@ -1,19 +1,25 @@
 /// Static geometry + material tables, built into the "geo" region once at
 /// startup and uploaded to the GPU by the host.
 ///
-/// Meshes are flat-shaded: every vertex carries pos(3) + normal(3); indices
-/// are f32 integers relative to the mesh's own vertex block. Materials are
-/// data: [albedo r,g,b, spec_power, spec_intensity, 0, 0, 0].
+/// Meshes are flat-shaded: every vertex carries pos(3) + normal(3) + uv(2);
+/// indices are f32 integers relative to the mesh's own vertex block.
+/// Materials are data: [albedo r,g,b, spec_power, spec_intensity, tex_slot, 0, 0].
 namespace wl.drawlist
 
 fn put_v(mut geo: [f32], d: u64, x: f32, y: f32, z: f32, nx: f32, ny: f32, nz: f32) -> u64 {
+    put_v_uv(mut geo, d, x, y, z, nx, ny, nz, 0.0, 0.0)
+}
+
+fn put_v_uv(mut geo: [f32], d: u64, x: f32, y: f32, z: f32, nx: f32, ny: f32, nz: f32, u: f32, v: f32) -> u64 {
     geo[d] = x
     geo[d + 1] = y
     geo[d + 2] = z
     geo[d + 3] = nx
     geo[d + 4] = ny
     geo[d + 5] = nz
-    d + 6u64
+    geo[d + 6] = u
+    geo[d + 7] = v
+    d + wl.scene.VERT_STRIDE
 }
 
 /// One quad face from 4 corners (a, b, c, d) and an explicit normal.
@@ -51,13 +57,14 @@ fn write_header(mut geo: [f32], m: u64, v_off: u64, vc: u64, i_off: u64, ic: u64
     geo[b + wl.scene.MESH_MAT] = mat
 }
 
-fn write_material(mut geo: [f32], m: u64, r: f32, g: f32, b: f32, spec_pow: f32, spec_int: f32) {
+fn write_material(mut geo: [f32], m: u64, r: f32, g: f32, b: f32, spec_pow: f32, spec_int: f32, tex: f32) {
     let o = wl.scene.G_MAT_TBL + m * wl.scene.MAT_HDR
     geo[o + wl.scene.MAT_R] = r
     geo[o + wl.scene.MAT_G] = g
     geo[o + wl.scene.MAT_B] = b
     geo[o + wl.scene.MAT_SPEC_POW] = spec_pow
     geo[o + wl.scene.MAT_SPEC_INT] = spec_int
+    geo[o + wl.scene.MAT_TEX] = tex
 }
 
 /// Material id for a mesh (v1: material is a property of the mesh).
@@ -73,8 +80,8 @@ pub fn mesh_material(mesh: u64) -> f32 {
 pub fn geo_build(mut geo: [f32]) -> u32 {
     geo[wl.scene.G_MESH_COUNT] = 3.0
     geo[wl.scene.G_MAT_COUNT] = 2.0
-    write_material(mut geo, 0u64, 1.0, 1.0, 1.0, 1.0, 0.0)      // matte
-    write_material(mut geo, 1u64, 1.0, 1.0, 1.0, 48.0, 0.9)     // shiny
+    write_material(mut geo, 0u64, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0)      // matte
+    write_material(mut geo, 1u64, 1.0, 1.0, 1.0, 48.0, 0.9, 0.0)     // shiny
 
     let d: u64 = wl.scene.G_DATA
 
@@ -123,7 +130,10 @@ pub fn geo_build(mut geo: [f32]) -> u32 {
 
     // ── mesh 2: unit quad in the xz plane, normal +y (4 verts, 6 idx) ──────
     let v_off: u64 = d
-    let d = face4(mut geo, d, -0.5, 0.0, -0.5, 0.5, 0.0, -0.5, 0.5, 0.0, 0.5, -0.5, 0.0, 0.5, 0.0, 1.0, 0.0)
+    let d = put_v_uv(mut geo, d, -0.5, 0.0, -0.5, 0.0, 1.0, 0.0, 0.0, 1.0)
+    let d = put_v_uv(mut geo, d, 0.5, 0.0, -0.5, 0.0, 1.0, 0.0, 1.0, 1.0)
+    let d = put_v_uv(mut geo, d, 0.5, 0.0, 0.5, 0.0, 1.0, 0.0, 1.0, 0.0)
+    let d = put_v_uv(mut geo, d, -0.5, 0.0, 0.5, 0.0, 1.0, 0.0, 0.0, 0.0)
     let i_off: u64 = d
     geo[i_off] = 0.0
     geo[i_off + 1] = 1.0
@@ -159,7 +169,7 @@ test "geo_build lays out three meshes and two materials" {
             let ioff = geo[b + wl.scene.MESH_IOFF].to_u64()
             let ic = geo[b + wl.scene.MESH_ICOUNT].to_u64()
             assert vc > 0 && ic > 0
-            assert voff >= wl.scene.G_DATA && voff + vc * 6u64 <= ioff
+            assert voff >= wl.scene.G_DATA && voff + vc * wl.scene.VERT_STRIDE <= ioff
             assert ioff >= wl.scene.G_DATA && ioff + ic <= wl.scene.GEO_FLOATS
             // every index points inside the mesh's vertex block
             let k: u64 = 0
@@ -171,9 +181,9 @@ test "geo_build lays out three meshes and two materials" {
             // every normal is unit length
             let k: u64 = 0
             while k < vc {
-                let nx = geo[voff + k * 6u64 + 3]
-                let ny = geo[voff + k * 6u64 + 4]
-                let nz = geo[voff + k * 6u64 + 5]
+                let nx = geo[voff + k * wl.scene.VERT_STRIDE + 3]
+                let ny = geo[voff + k * wl.scene.VERT_STRIDE + 4]
+                let nz = geo[voff + k * wl.scene.VERT_STRIDE + 5]
                 let l2: f32 = nx * nx + ny * ny + nz * nz
                 assert (l2 - 1.0).abs() < 0.001
                 k += 1
@@ -199,7 +209,7 @@ test "pyramid faces point outward" {
         let ny = geo[voff + 4]
         assert nz < -0.5 && ny > 0.0
         // base triangle (5th tri, vertex index 12): normal is straight down
-        let bx = voff + 12u64 * 6u64
+        let bx = voff + 12u64 * wl.scene.VERT_STRIDE
         assert geo[bx + 4] < -0.99
     }
 }

@@ -25,7 +25,10 @@ try {
   const baseInfo = total > builtin + 1 ? { v: g[mh(builtin + 1) + 1] | 0, i: g[mh(builtin + 1) + 3] | 0 } : null;
   const heroMesh = total > builtin ? builtin : 1;
   const heroOk = w.hero(heroMesh, 1.2);
-  window.__gltf = { builtin, total, gemInfo, baseInfo, heroOk, err: null };
+  // static prop via wl_spawn: the "base" quad mesh sits under the gem
+  const baseMesh = total > builtin + 1 ? builtin + 1 : 2;
+  const baseH = w.spawn(baseMesh, 0, 0, 0, 1.0);
+  window.__gltf = { builtin, total, gemInfo, baseInfo, heroOk, baseH, err: null };
 
   let frames = 0, cpuSum = 0, t0 = performance.now();
   function frame() {
@@ -42,7 +45,7 @@ try {
     const fps = frames / Math.max((t - t0) / 1000, 1e-6);
     hud.textContent =
       `weblood · gltf — ABI ${w.abi} | meshes ${w.meshCount} (builtin ${builtin})\n` +
-      `gem ${gemInfo ? gemInfo.v + 'v/' + gemInfo.i + 'i' : '—'}  base ${baseInfo ? baseInfo.v + 'v/' + baseInfo.i + 'i' : '—'}  hero ${heroOk ? 'ok' : 'FAIL'}\n` +
+      `gem ${gemInfo ? gemInfo.v + 'v/' + gemInfo.i + 'i' : '—'}  base ${baseInfo ? baseInfo.v + 'v/' + baseInfo.i + 'i' : '—'}  hero ${heroOk ? 'ok' : 'FAIL'}  spawn ${baseH}\n` +
       `cpu/frame ${(cpuSum / frames).toFixed(3)} ms  fps ${fps.toFixed(0)}  frame ${frames}`;
     requestAnimationFrame(frame);
   }

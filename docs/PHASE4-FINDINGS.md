@@ -65,3 +65,40 @@
   and `buf.len()` is a method, not a field.
 - wasm `wl_reset` traps with a bounds error if the host's STATE_FLOATS is stale after a
   layout change — update `bench/hash.mjs` and `host/web/wl.js` constants in the same commit.
+
+## Addendum — ABI v5 (textures, wl_spawn) and the scenario benchmark suite
+
+Step-by-step completion of the Phase 4 follow-ups:
+
+1. **`wl_spawn(state, mesh, x, y, z, scale) -> handle`** — static prop entity
+   (`KIND_PROP = 3`, the sim skips it: no motion, no collision, not counted as an
+   obstacle). Enables showcase scenes with any loaded glTF mesh.
+2. **Textures + UV (4.4)** — vertex layout is now pos3 + nrm3 + **uv2** (stride 8).
+   The glTF loader reads `TEXCOORD_0` and `baseColorTexture.index` (stored as
+   texture slot = index+1 in the material record field 5). The host decodes glTF
+   `images[]` (PNG/JPEG via `createImageBitmap`, flipped, mipmapped, texture unit 1),
+   keeps a 1x1 white fallback at slot 0, and the fragment shader multiplies albedo
+   by `texture(u_tex, v_uv)`. Example 04 now renders a UV-mapped, PNG-textured gem
+   (generated `gem.png`, 450 B) over the base quad spawned with `wl_spawn`.
+   Golden hash for the tunnel demo is unchanged (`0xa781995fd824a07c`) because the
+   built-in meshes sample the white fallback.
+3. **Scenario benchmark suite** — `bench/scenarios.html` + `bench/scenarios.js`, with
+   archived baseline in `bench/RESULTS.md`: `tunnel_sim_8000`, `tunnel_emit_8000`,
+   `tunnel_frame_500/2000/8000`, `static_256/1024`, `gltf_gem_64` (engine-only), plus
+   group buttons and a JSON export textarea. Gate (tunnel frame ≥1.25×, static ≥1.0×)
+   PASSES; re-run any time the engine is optimized.
+
+Baseline (ABI v5): frame 4.92× / 2.07× / 1.74× (N=500/2000/8000), static 12.48× /
+4.83×, sim 1.24×, emit 1.50×, gltf scene 0.0015 ms/frame (engine-only).
+
+Still deferred, honestly: u16 position quantization (4.3), multi-primitive meshes,
+node transforms, per-mesh bounds culling, hand-rolled JSON scanner (kernel is 169 KB
+cold-path; hot path untouched).
+
+## Test traps found in the v5 step
+
+- `wl_spawn` props must use a distinct `KIND_PROP`, otherwise the sim moves/collides them.
+- The emit-only benchmark must pre-fill both worlds (crash disabled) before measuring,
+  or the scene is empty and reads 0 ms.
+- After every ABI bump: `bench/hash.mjs` STATE_FLOATS, `host/web/wl.js` ABI consts and the
+  golden hash all need to be re-checked in the same commit.

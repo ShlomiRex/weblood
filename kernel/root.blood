@@ -1,4 +1,4 @@
-/// Root export anchor for the weblood kernel — the whole ABI v4 surface.
+/// Root export anchor for the weblood kernel — the whole ABI v5 surface.
 ///
 /// The host allocates five f32 regions with `blood_alloc` and calls:
 ///   wl_reset(state, seed)                     fresh world
@@ -7,12 +7,13 @@
 ///   wl_geo_build(geo) -> u32                  static meshes + materials into geo
 ///   wl_gltf_load(json, bin, geo) -> u32       appends glTF 2.0 meshes into geo
 ///   wl_hero(state, mesh, scale) -> u32        demo hook: player mesh override
+///   wl_spawn(state, mesh, x, y, z, scale) -> u32  static prop entity (not simulated)
 ///   wl_version() -> u32                       ABI version
 namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 4u32 }
+pub fn version() -> u32 { 5u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).
@@ -38,6 +39,18 @@ pub fn wl_geo_build(mut geo: [f32]) -> u32 {
 @export("wl_gltf_load")
 pub fn wl_gltf_load(json: [u8], bin: [u8], mut geo: [f32]) -> u32 {
     wl.gltf.load(json, bin, mut geo)
+}
+
+/// Spawns a static prop entity (kind PROP — the sim never moves it): mesh,
+/// position, uniform scale, white tint. Returns the handle (0 = pool full).
+@export("wl_spawn")
+pub fn wl_spawn(mut state: [f32], mesh: f32, x: f32, y: f32, z: f32, scale: f32) -> u32 {
+    let h = wl.scene.spawn(mut state, wl.scene.KIND_PROP, mesh)
+    if h == 0u64 { return 0u32 }
+    wl.scene.set_pos(mut state, h, wl.math.Vec3.new(x, y, z))
+    wl.scene.set_scale(mut state, h, wl.math.Vec3.new(scale, scale, scale))
+    wl.scene.set_tint(mut state, h, wl.math.Vec3.new(1.0, 1.0, 1.0))
+    h.to_u32()
 }
 
 /// Demo hook: gives the player entity `mesh` at uniform `scale` with white
@@ -83,10 +96,10 @@ pub fn wl_render(mut state: [f32], mut view: [f32], mut dl: [f32]) -> u32 {
 /// Keep-alive anchor for the export set.
 @export("wl_root")
 pub fn root(flag: u32) -> u32 {
-    if flag == 0x574c_3434u32 {
+    if flag == 0x574c_3535u32 {
         let _ = version()
     }
-    0x574c_3434u32
+    0x574c_3535u32
 }
 
 // ── tests ────────────────────────────────────────────────────────────────────

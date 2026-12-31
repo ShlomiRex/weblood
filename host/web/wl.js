@@ -1,4 +1,4 @@
-// weblood host shell — engine host (ABI v4).
+// weblood host shell — engine host (ABI v5).
 //
 // Loads the kernel wasm, owns the five ABI regions (state, input, view,
 // drawlist, geo), uploads the kernel-built geometry registry as VAOs, renders
@@ -8,7 +8,7 @@
 // The numbers below mirror kernel/scene/caps.blood — keep all three in sync
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 export const ABI = {
-  VERSION: 4,
+  VERSION: 5,
   STATE_FLOATS: 294944, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 1048576,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
@@ -115,8 +115,42 @@ export class Weblood {
     this.e.blood_free(bp, bn);
     this.refreshViews();            // arena allocs may have grown memory
     this.meshCount = total;
-    if (total > 0) this.initGL(this.canvas);   // rebuild VAOs incl. the new meshes
+    // material textures stay host-side: decode images[] (PNG/JPEG) -> slots 1..n.
+    // (v1: texture slot = image index + 1; textures[i].source == i.)
+    if (total > 0) {
+      const doc = JSON.parse(new TextDecoder().decode(jb));
+      const imgs = doc.images || [];
+      const base = new URL(jsonUrl, location.href);
+      const bitmaps = await Promise.all(imgs.map(async (im, i) => {
+        if (!im.uri || im.uri.startsWith('data:')) return null;
+        const r = await fetch(new URL(im.uri, base).href);
+        return await createImageBitmap(await r.blob());
+      }));
+      this.gltfBitmaps = bitmaps;
+      this.initGL(this.canvas);     // rebuild VAOs + textures
+      const gl = this.gl;
+      for (let i = 0; i < bitmaps.length; i++) {
+        if (!bitmaps[i]) continue;
+        const t = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmaps[i]);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        this.textures[i + 1] = t;
+      }
+    }
     return total;
+  }
+
+  /** Spawn a static prop (glTF mesh etc.) at (x,y,z) with uniform scale; returns handle. */
+  spawn(mesh, x, y, z, scale) {
+    return this.e.wl_spawn(this.sp, ABI.STATE_FLOATS, mesh, x, y, z, scale) >>> 0;
   }
 
   /** Level-triggered key state; the kernel does edge detection itself. */
@@ -181,6 +215,9 @@ export class Weblood {
       const mat = this.materials[matIx] || this.materials[0];
       gl.uniform4f(this.uMatA, mat.r, mat.g, mat.b, mat.specPow);
       gl.uniform4f(this.uMatB, mat.specInt, 0, 0, 0);
+      const texIx = this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + 5] | 0;
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.textures[texIx] || this.textures[0]);
       gl.drawElementsInstanced(gl.TRIANGLES, mesh.idxCount, gl.UNSIGNED_SHORT, 0, count);
     }
     gl.bindVertexArray(null);
@@ -220,18 +257,21 @@ export class Weblood {
       layout(location=1) in vec3 a_nrm;
       layout(location=2) in vec3 a_ipos;
       layout(location=3) in float a_slot;
+      layout(location=4) in vec2 a_uv;
       uniform sampler2D u_static;   // 3 RGBA32F texels per slot: quat | scale+pad | tint+pad
       uniform mat4 u_vp;
       uniform vec4 u_ld[11];   // 0 sun dir | 1 sun color | 2.x light count | 3+2i point pos/radius | 4+2i color/intensity
       uniform vec4 u_matA;     // albedo rgb, spec power
       uniform vec4 u_matB;     // spec intensity, -, -, -
       out vec3 v_col;
+      out vec2 v_uv;
       vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
       void main() {
         int slot = int(a_slot + 0.5);
         vec4 q = texelFetch(u_static, ivec2(0, slot), 0);
         vec3 sc = texelFetch(u_static, ivec2(1, slot), 0).xyz;
         vec3 tn = texelFetch(u_static, ivec2(2, slot), 0).xyz;
+        v_uv = a_uv;
         vec3 wp = qrot(q, a_pos * sc) + a_ipos;
         vec3 wn = normalize(qrot(q, a_nrm));
         gl_Position = u_vp * vec4(wp, 1.0);
@@ -257,8 +297,10 @@ export class Weblood {
     const fs = `#version 300 es
       precision mediump float;
       in vec3 v_col;
+      in vec2 v_uv;
+      uniform sampler2D u_tex;      // material baseColor texture (unit 1); 1x1 white default
       out vec4 o;
-      void main() { o = vec4(v_col, 1.0); }`;
+      void main() { o = vec4(v_col * texture(u_tex, v_uv).rgb, 1.0); }`;
     const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const prog = gl.createProgram();
@@ -274,6 +316,8 @@ export class Weblood {
     this.uMatB = gl.getUniformLocation(prog, 'u_matB');
     this.uStatic = gl.getUniformLocation(prog, 'u_static');
     gl.uniform1i(this.uStatic, 0);
+    this.uTex = gl.getUniformLocation(prog, 'u_tex');
+    gl.uniform1i(this.uTex, 1);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
 
@@ -304,7 +348,18 @@ export class Weblood {
       });
     }
 
-    // one VAO per mesh, built from the geo region (vertex = pos3 + nrm3)
+    // material textures: slot 0 is a 1x1 white fallback; glTF images fill 1..n
+    const wt = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, wt);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.textures = [wt];
+
+    // one VAO per mesh, built from the geo region (vertex = pos3 + nrm3 + uv2)
     this.meshes = [];
     const meshCount = this.geo[ABI.G_MESH_COUNT] | 0;
     for (let m = 0; m < meshCount; m++) {
@@ -317,9 +372,10 @@ export class Weblood {
       gl.bindVertexArray(vao);
       const vbo = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      gl.bufferData(gl.ARRAY_BUFFER, this.geo.subarray(voff, voff + vcount * 6), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
-      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      gl.bufferData(gl.ARRAY_BUFFER, this.geo.subarray(voff, voff + vcount * 8), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
+      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 32, 24);
       const idx = new Uint16Array(icount);
       for (let k = 0; k < icount; k++) idx[k] = this.geo[ioff + k];
       const ebo = gl.createBuffer();
