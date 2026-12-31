@@ -359,6 +359,16 @@ export class Texture {
   constructor(image) { this.image = image; this.needsUpdate = false; this.colorSpace = ''; this.wrapS = ClampToEdgeWrapping; this.wrapT = ClampToEdgeWrapping; this.anisotropy = 1; this.flipY = true; this.repeat = new Vector2(1, 1); this.offset = new Vector2(0, 0); this.__slot = undefined; }
   dispose() {}
 }
+export class CanvasTexture extends Texture {
+  constructor(canvas) {
+    super(canvas); this.isCanvasTexture = true; this.needsUpdate = true;
+    const r = window.__threeCompat && window.__threeCompat.renderer;
+    const w = r && r._engine;
+    const upload = (ww) => { try { this.__slot = ww.addTextureCanvas(canvas) | 0; if (ww.setMaps) ww.setMaps(true); if (this.wrapS === RepeatWrapping) { try { ww.setTextureParams && ww.setTextureParams(this.__slot, { wrap: 'repeat' }); } catch (e) {} } } catch (e) { if (r) r._gap('CanvasTexture: ' + (e && e.message)); } };
+    if (w) upload(w); else if (r) { r._texQueue = r._texQueue || []; r._texQueue.push(this); }
+    else { const q = (window.__texEarly = window.__texEarly || []); q.push(this); }
+  }
+}
 export class TextureLoader {
   load(src, onLoad, onProgress, onError) {
     const tex = new Texture(null);
