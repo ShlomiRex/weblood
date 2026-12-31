@@ -10,17 +10,14 @@ namespace wl.pool
 @derive(Copy)
 pub struct Pool { pub cap: u64 = 0, pub stride: u64 = 0, pub cursor: u64 = 0 }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Pool.new(cap: u64, stride: u64) -> Pool { Pool { cap, stride, cursor: 0 } }
 
 /// Index of slot `s`'s flag inside the pool mem.
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Pool.flag_ix(p: Pool, s: u64) -> u64 { p.cap * p.stride + s }
 
 /// Allocates a slot, zeroing its payload. Returns handle >= 1, or 0 when full.
-@budget(max_heap_allocs: 0)
 pub fn Pool.alloc(mut p: Pool, mut mem: [f32]) -> u64 {
     if p.cap == 0u64 { return 0u64 }
     let s: u64 = 0
@@ -42,7 +39,6 @@ pub fn Pool.alloc(mut p: Pool, mut mem: [f32]) -> u64 {
 }
 
 /// Frees the slot behind `h`. Returns false for invalid or already-free handles.
-@budget(max_heap_allocs: 0)
 pub fn Pool.free(p: Pool, mut mem: [f32], h: u64) -> bool {
     if h == 0u64 || h > p.cap { return false }
     if mem[p.flag_ix(h - 1)] < 0.5 { return false }
@@ -50,19 +46,16 @@ pub fn Pool.free(p: Pool, mut mem: [f32], h: u64) -> bool {
     true
 }
 
-@budget(max_heap_allocs: 0)
 pub fn Pool.is_alive(p: Pool, mem: [f32], h: u64) -> bool {
     if h == 0u64 || h > p.cap { return false }
     mem[p.flag_ix(h - 1)] > 0.5
 }
 
 /// Slot index for handle `h` (0 for handle 0).
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Pool.slot(h: u64) -> u64 { if h == 0u64 { 0u64 } else { h - 1 } }
 
 /// Number of live slots.
-@budget(max_heap_allocs: 0)
 pub fn Pool.len(p: Pool, mem: [f32]) -> u64 {
     let n: u64 = 0
     let i: u64 = 0

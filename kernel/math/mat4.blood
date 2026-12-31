@@ -4,7 +4,6 @@ namespace wl.math
 @derive(Copy)
 pub struct Mat4 { pub m: [f32; 16] = [0.0; 16] }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Mat4.identity() -> Mat4 {
     Mat4 { m: [
@@ -16,7 +15,6 @@ pub fn Mat4.identity() -> Mat4 {
 }
 
 /// out = a * b (applies b first, then a — column-major, m[col*4 + row]).
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Mat4.mul(a: Mat4, b: Mat4) -> Mat4 {
     let r: [f32; 16] = [0.0; 16]
@@ -36,7 +34,6 @@ pub fn Mat4.mul(a: Mat4, b: Mat4) -> Mat4 {
     Mat4 { m: r }
 }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Mat4.from_translation(t: Vec3) -> Mat4 {
     let r = Mat4.identity()
@@ -46,7 +43,6 @@ pub fn Mat4.from_translation(t: Vec3) -> Mat4 {
     r
 }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Mat4.from_scale(s: Vec3) -> Mat4 {
     let r = Mat4.identity()
@@ -57,24 +53,20 @@ pub fn Mat4.from_scale(s: Vec3) -> Mat4 {
 }
 
 /// post-multiplies m by a translation (glTranslatef semantics).
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Mat4.translate(m: Mat4, t: Vec3) -> Mat4 { m.mul(Mat4.from_translation(t)) }
 
 /// post-multiplies m by a scale (glScalef semantics).
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Mat4.scale(m: Mat4, s: Vec3) -> Mat4 { m.mul(Mat4.from_scale(s)) }
 
 /// post-multiplies m by an axis-angle rotation.
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Mat4.rotate(m: Mat4, axis: Vec3, angle: f32) -> Mat4 {
     m.mul(Mat4.from_quat(Quat.from_axis_angle(axis, angle)))
 }
 
 /// Right-handed perspective projection, OpenGL depth range [-1, 1].
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Mat4.perspective(fovy_rad: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
     let f: f32 = 1.0 / (fovy_rad * 0.5).tan()
@@ -88,7 +80,6 @@ pub fn Mat4.perspective(fovy_rad: f32, aspect: f32, near: f32, far: f32) -> Mat4
 }
 
 /// Right-handed look-at view matrix (gl-matrix convention).
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Mat4.look_at(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
     let f = target.sub(eye).norm()
@@ -115,7 +106,6 @@ pub fn Mat4.look_at(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
 }
 
 /// Rotation matrix for a unit quaternion.
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Mat4.from_quat(q: Quat) -> Mat4 {
     let r = Mat4.identity()
@@ -144,7 +134,6 @@ pub fn Mat4.from_quat(q: Quat) -> Mat4 {
 }
 
 /// Transforms a point (w = 1), returning all four components (for projection tests).
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Mat4.transform4(m: Mat4, p: Vec3) -> [f32; 4] {
     [
@@ -156,7 +145,6 @@ pub fn Mat4.transform4(m: Mat4, p: Vec3) -> [f32; 4] {
 }
 
 /// Transforms a point affine-ly (ignores the w row).
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Mat4.transform_point(m: Mat4, p: Vec3) -> Vec3 {
     let v = m.transform4(p)

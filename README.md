@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: Phase 4 complete (ABI v5)** — glTF 2.0 loader with textures: TEXCOORD_0 + uv2 vertex stride, baseColorTexture → host-decoded PNG on texture unit 1, PBR roughness→specular mapping, `wl_spawn` static props, `examples/04-gltf-model` renders the textured gem over a spawned base quad (golden hash still `0xa781995fd824a07c`, checksum still `13260048706667335663`). Re-runnable vs three.js scenario suite: `bench/scenarios.html` → baseline in `bench/RESULTS.md` (frame 4.9×/2.1×/1.7× at N=500/2000/8000; static props 12.5×/4.8×; sim 1.24×; emit 1.50×; gate PASS). Deferred with notes: quantization (4.3), multi-primitive, node transforms, bounds culling, hand-rolled JSON scanner (kernel 169 KB cold-path). 49 tests.
+**Status: Phase 4 closed (ABI v5.1)** — hand-rolled glTF scanner (kernel **41.5 KB**, <50 KB gate restored), multi-primitive flatten, textures+UV, `wl_spawn`, perf pass (no @budget on hot helpers, @inline(always), @overflow(wrap), cached cull radius). Checksum `3254688435153792573`, golden hash `0xa781995fd824a07c`, 51 tests. Scenario suite (13 scenarios): **faster than three.js in every twin scenario** — frame 6.6×/3.3×/1.95×, sim 1.58×/1.77×/2.57×, emit 2.34×/1.96×, static 16.7×/4.5×/2.15×; baseline in `bench/RESULTS.md`. Next: Phase 5 (WebGPU backend, npm package).
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

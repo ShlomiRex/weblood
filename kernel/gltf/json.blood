@@ -1,53 +1,221 @@
-/// glTF JSON access helpers over std.json's dynamic Value DOM.
+/// Minimal JSON scanner for glTF documents — no DOM, no heap, no std.json.
 ///
-/// Every helper is total: a missing key, wrong type or unparsable number
-/// yields a neutral default (0 / 0.0 / Null) so the loader's happy path stays
-/// linear and the explicit checks happen in wl.gltf.load.
+/// Values are addressed by their byte offset in the document; `j.len()` means
+/// "not found" (offset 0 is a valid position — the root value).
+/// Strings are compared byte-for-byte (no escape decoding in keys; glTF keys
+/// are plain ASCII). The scanner is tolerant: malformed input yields "not found".
 namespace wl.gltf
 
-/// Parses JSON bytes into a Value tree (bounded depth 64).
-pub fn parse(bytes: [u8]) -> std.json.Value fails { std.json.Bad } {
-    std.json.decode_value_bytes(bytes, 64u64)?
+fn is_ws(c: u32) -> bool { c == 32u32 || c == 10u32 || c == 13u32 || c == 9u32 }
+
+fn is_delim(c: u32) -> bool { is_ws(c) || c == 44u32 || c == 125u32 || c == 93u32 }
+
+@inline
+pub fn skip_ws(j: [u8], p: u64) -> u64 {
+    let n: u64 = j.len()
+    let q: u64 = p
+    while q < n && is_ws(j[q].to_u32()) { q += 1u64 }
+    q
 }
 
-/// Object field by key; Null when missing or not an object.
-pub fn field(v: std.json.Value, key: str) -> std.json.Value {
-    v.get(key) ?? std.json.Value.Null
-}
-
-/// Array element by index; Null when missing or not a list.
-pub fn elem(v: std.json.Value, i: u64) -> std.json.Value {
-    v.at(i) ?? std.json.Value.Null
-}
-
-/// Array length (0 for non-lists).
-pub fn list_len(v: std.json.Value) -> u64 {
-    match v {
-        .List { items } => items.len(),
-        _ => 0u64,
+/// Position just past the closing quote of the string starting at `p` (a quote).
+fn skip_string(j: [u8], p: u64) -> u64 {
+    let n: u64 = j.len()
+    let q: u64 = p + 1u64
+    while q < n {
+        let c = j[q].to_u32()
+        if c == 92u32 { q += 2u64
+        } else if c == 34u32 { return q + 1u64
+        } else { q += 1u64 }
     }
+    n
 }
 
-/// Number as u64 (0 when absent / not a number).
-pub fn as_u64(v: std.json.Value) -> u64 {
-    match v {
-        .Number { value } => std.num.parse_u64(value.text) ?? 0u64,
-        _ => 0u64,
+/// Position just past the JSON value starting at `p`.
+pub fn skip_value(j: [u8], p: u64) -> u64 {
+    let p = skip_ws(j, p)
+    if p >= j.len() { return p }
+    let c = j[p].to_u32()
+    if c == 34u32 { return skip_string(j, p) }
+    if c == 123u32 || c == 91u32 {
+        let close: u32 = if c == 123u32 { 125u32 } else { 93u32 }
+        let q: u64 = p + 1u64
+        while q < j.len() {
+            q = skip_ws(j, q)
+            if q >= j.len() { return q }
+            let cc = j[q].to_u32()
+            if cc == close { return q + 1u64 }
+            if cc == 44u32 || cc == 58u32 { q += 1u64 } else { q = skip_value(j, q) }
+        }
+        return j.len()
     }
+    let q: u64 = p
+    while q < j.len() && !is_delim(j[q].to_u32()) { q += 1u64 }
+    q
 }
 
-/// Number as f32 (0.0 when absent / not a number).
-pub fn as_f32(v: std.json.Value) -> f32 {
-    match v {
-        .Number { value } => (std.num.parse_f64(value.text) ?? 0.0).to_f32(),
-        _ => 0.0,
+fn key_match(j: [u8], kstart: u64, kend: u64, key: [u8]) -> bool {
+    if kend - kstart != key.len() { return false }
+    let i: u64 = 0
+    while i < key.len() {
+        if j[kstart + i] != key[i] { return false }
+        i += 1u64
     }
+    true
 }
 
-/// Whether the value is a JSON number.
-pub fn is_num(v: std.json.Value) -> bool {
-    match v {
-        .Number { .. } => true,
-        _ => false,
+/// Object member value position for `key` inside the object at `obj` (0 = not found).
+pub fn obj_get(j: [u8], obj: u64, key: [u8]) -> u64 {
+    if obj >= j.len() { return j.len() }
+    let p = skip_ws(j, obj)
+    if p >= j.len() || j[p].to_u32() != 123u32 { return j.len() }
+    let q: u64 = p + 1u64
+    while q < j.len() {
+        q = skip_ws(j, q)
+        if q >= j.len() { return j.len() }
+        let c = j[q].to_u32()
+        if c == 125u32 { return j.len()
+        } else if c == 44u32 { q += 1u64
+        } else if c == 34u32 {
+            let after = skip_string(j, q)
+            let kend = after - 1u64
+            let colon = skip_ws(j, after)
+            if colon >= j.len() || j[colon].to_u32() != 58u32 { return j.len() }
+            let v = skip_ws(j, colon + 1u64)
+            if key_match(j, q + 1u64, kend, key) { return v }
+            q = skip_value(j, v)
+        } else { return j.len() }
     }
+    j.len()
+}
+
+/// Number of elements in the array at `arr`.
+pub fn arr_len(j: [u8], arr: u64) -> u64 {
+    if arr >= j.len() { return 0u64 }
+    let p = skip_ws(j, arr)
+    if p >= j.len() || j[p].to_u32() != 91u32 { return 0u64 }
+    let q: u64 = p + 1u64
+    let count: u64 = 0
+    while q < j.len() {
+        q = skip_ws(j, q)
+        if q >= j.len() { return count }
+        let c = j[q].to_u32()
+        if c == 93u32 { return count }
+        if c == 44u32 { q += 1u64 } else { count += 1u64; q = skip_value(j, q) }
+    }
+    count
+}
+
+/// Element value position at `idx` in the array at `arr` (0 = not found).
+pub fn arr_at(j: [u8], arr: u64, idx: u64) -> u64 {
+    if arr >= j.len() { return j.len() }
+    let p = skip_ws(j, arr)
+    if p >= j.len() || j[p].to_u32() != 91u32 { return j.len() }
+    let q: u64 = p + 1u64
+    let i: u64 = 0
+    while q < j.len() {
+        q = skip_ws(j, q)
+        if q >= j.len() { return j.len() }
+        let c = j[q].to_u32()
+        if c == 93u32 { return j.len() }
+        if c == 44u32 { q += 1u64 } else {
+            if i == idx { return q }
+            i += 1u64
+            q = skip_value(j, q)
+        }
+    }
+    j.len()
+}
+
+/// Whether the value at `p` looks like a JSON number.
+pub fn is_num(j: [u8], p: u64) -> bool {
+    if p == 0u64 || p >= j.len() { return false }
+    let c = j[p].to_u32()
+    c == 45u32 || (c >= 48u32 && c <= 57u32)
+}
+
+fn is_digit(c: u32) -> bool { c >= 48u32 && c <= 57u32 }
+
+/// Integer value at `p` (digits only; ignores fraction/exponent).
+pub fn int_at(j: [u8], p: u64) -> u64 {
+    if p == 0u64 || p >= j.len() { return 0u64 }
+    let n: u64 = j.len()
+    let q: u64 = p
+    if j[q].to_u32() == 45u32 { q += 1u64 }
+    let v: u64 = 0
+    while q < n {
+        let c = j[q].to_u32()
+        if c >= 48u32 && c <= 57u32 { v = v * 10u64 + (c - 48u32).to_u64(); q += 1u64 } else { return v }
+    }
+    v
+}
+
+/// f32 value at `p` (handles sign, fraction and exponent).
+pub fn f32_at(j: [u8], p: u64) -> f32 {
+    if p == 0u64 || p >= j.len() { return 0.0 }
+    let n: u64 = j.len()
+    let q: u64 = p
+    let neg = j[q].to_u32() == 45u32
+    if neg { q += 1u64 }
+    let ip: f64 = 0.0
+    while q < n && is_digit(j[q].to_u32()) {
+        ip = ip * 10.0 + (j[q].to_u32() - 48u32).to_f64()
+        q += 1u64
+    }
+    let frac: f64 = 0.0
+    let fdiv: f64 = 1.0
+    if q < n && j[q].to_u32() == 46u32 {
+        q += 1u64
+        while q < n && is_digit(j[q].to_u32()) {
+            frac = frac * 10.0 + (j[q].to_u32() - 48u32).to_f64()
+            fdiv = fdiv * 10.0
+            q += 1u64
+        }
+    }
+    let exp: i32 = 0
+    if q < n && (j[q].to_u32() == 101u32 || j[q].to_u32() == 69u32) {
+        q += 1u64
+        let esign: i32 = 1
+        if q < n && j[q].to_u32() == 45u32 { esign = -1; q += 1u64 }
+        else if q < n && j[q].to_u32() == 43u32 { q += 1u64 }
+        let e: i32 = 0
+        while q < n && is_digit(j[q].to_u32()) {
+            e = e * 10 + (j[q].to_u32() - 48u32).to_i32()
+            q += 1u64
+        }
+        exp = e * esign
+    }
+    let v: f64 = ip + frac / fdiv
+    if exp > 0 {
+        let k: i32 = 0
+        while k < exp { v = v * 10.0; k += 1 }
+    } else {
+        let k: i32 = 0
+        while k < -exp { v = v / 10.0; k += 1 }
+    }
+    if neg { (-v).to_f32() } else { v.to_f32() }
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "json scanner navigates objects, arrays and numbers" {
+    let j: [u8] = b"{\"a\": 1, \"b\" : {\"c\": [10, 20, {\"d\": 3.5}], \"e\": \"x\\\"y\"}, \"f\": true}"
+    let root = skip_ws(j, 0u64)
+    assert is_num(j, obj_get(j, root, b"a"))
+    assert int_at(j, obj_get(j, root, b"a")) == 1u64
+    let b = obj_get(j, root, b"b")
+    let c = obj_get(j, b, b"c")
+    assert arr_len(j, c) == 3u64
+    assert int_at(j, arr_at(j, c, 1u64)) == 20u64
+    let third = arr_at(j, c, 2u64)
+    assert (f32_at(j, obj_get(j, third, b"d")) - 3.5).abs() < 0.0001
+    assert (f32_at(j, obj_get(j, root, b"missing")) - 0.0).abs() < 0.0001
+    assert obj_get(j, b, b"e") < j.len()             // found the string value, escaped quote skipped
+    assert f32_at(j, obj_get(j, root, b"a")) == 1.0
+    // exponents and signs
+    let k: [u8] = b"[-2.5e2, -0.5, 1e-2]"
+    let arr = skip_ws(k, 0u64)
+    assert (f32_at(k, arr_at(k, arr, 0u64)) + 250.0).abs() < 0.001
+    assert (f32_at(k, arr_at(k, arr, 1u64)) + 0.5).abs() < 0.001
+    assert (f32_at(k, arr_at(k, arr, 2u64)) - 0.01).abs() < 0.0001
 }

@@ -55,8 +55,9 @@ Host allocates all five regions once with `blood_alloc(bytes, 16)` after `__wasm
 | 196 640 .. 294 944 | static per-slot GPU data: 8192 × stride 12 |
 
 Entity record (stride 20): `0..2` pos xyz · `10` mesh_id (0 cube, 1 pyramid, 2 quad) ·
-`11` kind (0 none, 1 obstacle, 2 player) · `16..19` aux (obstacle: lane, half, spawn_seq, –;
-player: target_lane, half, –, –). (Fields 3..9 and 12..15 are unused since v3.)
+`11` kind (0 none, 1 obstacle, 2 player, 3 static prop) · `16..19` aux (obstacle: lane,
+half, spawn_seq, –; player: target_lane, half, –, –; **`aux[3]` = cached max-axis scale,
+the cull radius, maintained by `set_scale`**). Fields 3..9 and 12..15 are unused since v3.
 
 Static record (stride 12, slot-indexed, at STATIC_BASE): `0..3` quat xyzw ·
 `4..6` scale xyz (+7 pad) · `8..10` tint rgb (+11 pad). Spawn/despawn and any static
@@ -126,4 +127,6 @@ verts/18i, shiny), 2 quad (4v/6i, matte).
   see docs/PHASE3-FINDINGS.md).
 - glTF (`wl_gltf_load`): native tests in `kernel/gltf/buffers.blood`; browser check in
   `examples/04-gltf-model/` (textured gem + spawned base quad; see docs/PHASE4-FINDINGS.md).
-- Scenario benchmarks: `bench/scenarios.html` (archive in `bench/RESULTS.md`).
+- Scenario benchmarks: `bench/scenarios.html` — 13 scenarios (tunnel sim/emit/frame at
+  multiple N, static props, glTF scenes), gate all twin scenarios ≥1.25×; archive in
+  `bench/RESULTS.md`.

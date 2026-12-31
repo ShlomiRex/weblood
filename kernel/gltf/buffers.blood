@@ -1,12 +1,15 @@
 /// glTF 2.0 loader — appends meshes + materials from a glTF JSON document and
 /// its binary buffer into the engine's geo registry.
 ///
-/// v2 scope (documented limitations): triangle lists ("mode" 4 / absent) only;
-/// the first primitive of each mesh; POSITION (f32 VEC3) required, NORMAL
-/// optional (defaults to +y), TEXCOORD_0 (f32 VEC2) optional (0,0 default);
-/// indices u16/u32 or implicit sequential; material = baseColorFactor rgb +
-/// roughness mapped to (spec_power, spec_intensity) + baseColorTexture index
-/// stored as texture slot (index+1; the host decodes and uploads the images).
+/// v3 scope (documented limitations): triangle lists ("mode" 4 / absent) only;
+/// EVERY primitive of every mesh is flattened into one engine mesh (multi-material
+/// meshes work); POSITION (f32 VEC3) required, NORMAL optional (defaults +y),
+/// TEXCOORD_0 (f32 VEC2) optional (0,0 default); indices u16/u32 or implicit
+/// sequential; material = baseColorFactor rgb + roughness mapped to
+/// (spec_power, spec_intensity) + baseColorTexture index as texture slot
+/// (index+1; host decodes the images). Node transforms are not applied (meshes
+/// are used in their own space). JSON is read with the zero-allocation scanner
+/// in wl.gltf (json.blood) — no std.json, no arena.
 namespace wl.gltf
 
 fn rd_u16(b: [u8], at: u64) -> u16 {
@@ -22,14 +25,17 @@ fn rd_u32(b: [u8], at: u64) -> u32 {
 
 fn rd_f32(b: [u8], at: u64) -> f32 { std.f32.from_bits(rd_u32(b, at)) }
 
-/// Byte offset of a bufferView (default 0) and its optional byteStride.
-fn bv_offset(bvs: std.json.Value, i: u64) -> u64 {
-    as_u64(field(elem(bvs, i), "byteOffset"))
+/// byteOffset of bufferView `i` (default 0)
+fn bv_offset(j: [u8], bvs: u64, i: u64) -> u64 {
+    let bv = arr_at(j, bvs, i)
+    int_at(j, obj_get(j, bv, b"byteOffset"))
 }
 
-fn bv_stride(bvs: std.json.Value, i: u64, natural: u64) -> u64 {
-    let v = field(elem(bvs, i), "byteStride")
-    if is_num(v) { as_u64(v) } else { natural }
+/// byteStride of bufferView `i` or the natural stride
+fn bv_stride(j: [u8], bvs: u64, i: u64, natural: u64) -> u64 {
+    let bv = arr_at(j, bvs, i)
+    let s = obj_get(j, bv, b"byteStride")
+    if is_num(j, s) { int_at(j, s) } else { natural }
 }
 
 /// Material mapping: glTF roughness -> (spec_power, spec_intensity).
@@ -45,166 +51,183 @@ fn spec_intensity(roughness: f32) -> f32 {
     if i < 0.0 { 0.0 } else { i }
 }
 
-/// Loads glTF meshes into `geo` (after the built-in registry). Returns the
-/// TOTAL mesh count on success, or 0 on a parse/structure failure.
-/// Cold path (asset load, not per-frame): the JSON DOM allocates in the arena.
-pub fn load(json: [u8], bin: [u8], mut geo: [f32]) -> u32 {
-    provide { std.mem.Arena } {
-        try {
-            load_impl(json, bin, mut geo)?
-        } catch {
-            _ => 0u32,
+/// Appends one primitive (POSITION/NORMAL/TEXCOORD_0/indices/material) as a
+/// mesh + optional material. Returns the new data cursor, or 0 when the
+/// registry or geo region is exhausted.
+fn build_primitive(j: [u8], bin: [u8], mut geo: [f32], accessors: u64, bvs: u64, mats: u64,
+                   prim: u64, mesh_total: u64, d: u64) -> u64 {
+    if prim == 0u64 || mesh_total >= wl.scene.MAX_MESH { return 0u64 }
+    let attrs = obj_get(j, prim, b"attributes")
+    let pos_acc = obj_get(j, attrs, b"POSITION")
+    if !is_num(j, pos_acc) { return 0u64 }
+    let pa = arr_at(j, accessors, int_at(j, pos_acc))
+    let count = int_at(j, obj_get(j, pa, b"count"))
+    if count == 0u64 { return 0u64 }
+    let p_bv = int_at(j, obj_get(j, pa, b"bufferView"))
+    let p_off = bv_offset(j, bvs, p_bv) + int_at(j, obj_get(j, pa, b"byteOffset"))
+    let p_stride = bv_stride(j, bvs, p_bv, 12u64)
+
+    // optional normals
+    let nrm_v = obj_get(j, attrs, b"NORMAL")
+    let has_nrm = is_num(j, nrm_v)
+    let na = arr_at(j, accessors, int_at(j, nrm_v))
+    let n_bv = int_at(j, obj_get(j, na, b"bufferView"))
+    let n_off = bv_offset(j, bvs, n_bv) + int_at(j, obj_get(j, na, b"byteOffset"))
+    let n_stride = bv_stride(j, bvs, n_bv, 12u64)
+
+    // optional UVs (TEXCOORD_0, f32 VEC2)
+    let uv_v = obj_get(j, attrs, b"TEXCOORD_0")
+    let has_uv = is_num(j, uv_v)
+    let ua = arr_at(j, accessors, int_at(j, uv_v))
+    let u_bv = int_at(j, obj_get(j, ua, b"bufferView"))
+    let u_off = bv_offset(j, bvs, u_bv) + int_at(j, obj_get(j, ua, b"byteOffset"))
+    let u_stride = bv_stride(j, bvs, u_bv, 8u64)
+
+    // vertex block: pos3 + nrm3 + uv2 interleaved
+    let v_off: u64 = d
+    let vs = wl.scene.VERT_STRIDE
+    if v_off + count * vs > geo.len { return 0u64 }
+    let k: u64 = 0
+    while k < count {
+        let po = p_off + k * p_stride
+        let vo = v_off + k * vs
+        geo[vo] = rd_f32(bin, po)
+        geo[vo + 1] = rd_f32(bin, po + 4u64)
+        geo[vo + 2] = rd_f32(bin, po + 8u64)
+        if has_nrm {
+            let no = n_off + k * n_stride
+            geo[vo + 3] = rd_f32(bin, no)
+            geo[vo + 4] = rd_f32(bin, no + 4u64)
+            geo[vo + 5] = rd_f32(bin, no + 8u64)
+        } else {
+            geo[vo + 3] = 0.0
+            geo[vo + 4] = 1.0
+            geo[vo + 5] = 0.0
         }
+        if has_uv {
+            let uo = u_off + k * u_stride
+            geo[vo + 6] = rd_f32(bin, uo)
+            geo[vo + 7] = rd_f32(bin, uo + 4u64)
+        } else {
+            geo[vo + 6] = 0.0
+            geo[vo + 7] = 0.0
+        }
+        k += 1
     }
+    let d2: u64 = v_off + count * vs
+
+    // index block
+    let i_off: u64 = d2
+    let icount: u64 = count
+    let idx_v = obj_get(j, prim, b"indices")
+    if is_num(j, idx_v) {
+        let ia = arr_at(j, accessors, int_at(j, idx_v))
+        let ic: u64 = int_at(j, obj_get(j, ia, b"count"))
+        let ctype: u64 = int_at(j, obj_get(j, ia, b"componentType"))
+        let i_bv = int_at(j, obj_get(j, ia, b"bufferView"))
+        let i_base = bv_offset(j, bvs, i_bv) + int_at(j, obj_get(j, ia, b"byteOffset"))
+        if i_off + ic > geo.len { return 0u64 }
+        let c: u64 = 0
+        while c < ic {
+            let v: u64 = if ctype == 5125u64 {
+                rd_u32(bin, i_base + c * 4u64).to_u64()
+            } else {
+                rd_u16(bin, i_base + c * 2u64).to_u64()
+            }
+            geo[i_off + c] = v.to_f32()
+            c += 1
+        }
+        icount = ic
+        d2 = i_off + ic
+    } else {
+        if i_off + count > geo.len { return 0u64 }
+        let c: u64 = 0
+        while c < count {
+            geo[i_off + c] = c.to_f32()
+            c += 1
+        }
+        d2 = i_off + count
+    }
+
+    // material: glTF pbrMetallicRoughness -> engine record (appended)
+    let mat_id: u64 = 0u64
+    let mat_total: u64 = geo[wl.scene.G_MAT_COUNT].to_u64()
+    let mat_v = obj_get(j, prim, b"material")
+    if is_num(j, mat_v) && mat_total < wl.scene.MAX_MAT {
+        let gm = arr_at(j, mats, int_at(j, mat_v))
+        let pbr = obj_get(j, gm, b"pbrMetallicRoughness")
+        let base = obj_get(j, pbr, b"baseColorFactor")
+        let has_base = arr_len(j, base) >= 3u64
+        let r: f32 = if has_base { f32_at(j, arr_at(j, base, 0u64)) } else { 1.0 }
+        let g: f32 = if has_base { f32_at(j, arr_at(j, base, 1u64)) } else { 1.0 }
+        let b: f32 = if has_base { f32_at(j, arr_at(j, base, 2u64)) } else { 1.0 }
+        let rough_v = obj_get(j, pbr, b"roughnessFactor")
+        let rough: f32 = if is_num(j, rough_v) { f32_at(j, rough_v) } else { 1.0 }
+        // baseColorTexture.index -> texture slot (index + 1; 0 = no texture)
+        let tex: f32 = 0.0
+        let bct_i = obj_get(j, obj_get(j, pbr, b"baseColorTexture"), b"index")
+        if is_num(j, bct_i) {
+            tex = (int_at(j, bct_i) + 1u64).to_f32()
+        }
+        let mo = wl.scene.G_MAT_TBL + mat_total * wl.scene.MAT_HDR
+        geo[mo + wl.scene.MAT_R] = r
+        geo[mo + wl.scene.MAT_G] = g
+        geo[mo + wl.scene.MAT_B] = b
+        geo[mo + wl.scene.MAT_SPEC_POW] = spec_power(rough)
+        geo[mo + wl.scene.MAT_SPEC_INT] = spec_intensity(rough)
+        geo[mo + wl.scene.MAT_TEX] = tex
+        mat_id = mat_total
+        geo[wl.scene.G_MAT_COUNT] = (mat_total + 1u64).to_f32()
+    }
+
+    // mesh header
+    let hb = wl.scene.G_MESH_TBL + mesh_total * wl.scene.MESH_HDR
+    geo[hb + wl.scene.MESH_VOFF] = v_off.to_f32()
+    geo[hb + wl.scene.MESH_VCOUNT] = count.to_f32()
+    geo[hb + wl.scene.MESH_IOFF] = i_off.to_f32()
+    geo[hb + wl.scene.MESH_ICOUNT] = icount.to_f32()
+    geo[hb + wl.scene.MESH_MAT] = mat_id.to_f32()
+    d2
 }
 
-fn load_impl(json: [u8], bin: [u8], mut geo: [f32]) -> u32 fails { std.json.Bad } {
-    let root = std.json.decode_value_bytes(json, 64u64)?
-    let meshes = field(root, "meshes")
-    let n_meshes = list_len(meshes)
-    if n_meshes == 0u64 { return 0u32 }
-    let accessors = field(root, "accessors")
-    let bvs = field(root, "bufferViews")
-    let mats = field(root, "materials")
+/// Loads glTF meshes into `geo` (after the built-in registry). Returns the
+/// TOTAL mesh count on success, or 0 on a parse/structure failure.
+/// Zero allocation: JSON is walked with the scanner, nothing touches the heap.
+pub fn load(json: [u8], bin: [u8], mut geo: [f32]) -> u32 {
+    let root = skip_ws(json, 0u64)
+    if root >= json.len() || json[root].to_u32() != 123u32 { return 0u32 }
+    let meshes = obj_get(json, root, b"meshes")
+    if meshes >= json.len() { return 0u32 }
+    let accessors = obj_get(json, root, b"accessors")
+    let bvs = obj_get(json, root, b"bufferViews")
+    let mats = obj_get(json, root, b"materials")
+    let n_meshes = arr_len(json, meshes)
     let mesh_total: u64 = geo[wl.scene.G_MESH_COUNT].to_u64()
-    let mat_total: u64 = geo[wl.scene.G_MAT_COUNT].to_u64()
     let d: u64 = geo[wl.scene.G_DATA_END].to_u64()
+    let failed = false
 
     let mi: u64 = 0
-    while mi < n_meshes {
-        if mesh_total >= wl.scene.MAX_MESH { break }
-        let prims = field(elem(meshes, mi), "primitives")
-        let prim = elem(prims, 0)
-        let attrs = field(prim, "attributes")
-        let pos_acc = as_u64(field(attrs, "POSITION"))
-        let pa = elem(accessors, pos_acc)
-        let count = as_u64(field(pa, "count"))
-        if count == 0u64 { mi += 1; continue }
-        let p_bv = as_u64(field(pa, "bufferView"))
-        let p_off = bv_offset(bvs, p_bv) + as_u64(field(pa, "byteOffset"))
-        let p_stride = bv_stride(bvs, p_bv, 12u64)
-        // optional normals
-        let nrm_v = field(attrs, "NORMAL")
-        let has_nrm = is_num(nrm_v)
-        let na = elem(accessors, as_u64(nrm_v))
-        let n_bv = as_u64(field(na, "bufferView"))
-        let n_off = bv_offset(bvs, n_bv) + as_u64(field(na, "byteOffset"))
-        let n_stride = bv_stride(bvs, n_bv, 12u64)
-        // optional UVs (TEXCOORD_0, f32 VEC2)
-        let uv_v = field(attrs, "TEXCOORD_0")
-        let has_uv = is_num(uv_v)
-        let ua = elem(accessors, as_u64(uv_v))
-        let u_bv = as_u64(field(ua, "bufferView"))
-        let u_off = bv_offset(bvs, u_bv) + as_u64(field(ua, "byteOffset"))
-        let u_stride = bv_stride(bvs, u_bv, 8u64)
-
-        // vertex block: pos3 + nrm3 interleaved
-        let v_off: u64 = d
-        let vs = wl.scene.VERT_STRIDE
-        if v_off + count * vs > geo.len { break }
-        let k: u64 = 0
-        while k < count {
-            let po = p_off + k * p_stride
-            let vo = v_off + k * vs
-            geo[vo] = rd_f32(bin, po)
-            geo[vo + 1] = rd_f32(bin, po + 4u64)
-            geo[vo + 2] = rd_f32(bin, po + 8u64)
-            if has_nrm {
-                let no = n_off + k * n_stride
-                geo[vo + 3] = rd_f32(bin, no)
-                geo[vo + 4] = rd_f32(bin, no + 4u64)
-                geo[vo + 5] = rd_f32(bin, no + 8u64)
+    while mi < n_meshes && !failed {
+        let mpos = arr_at(json, meshes, mi)
+        let prims = obj_get(json, mpos, b"primitives")
+        let np = arr_len(json, prims)
+        let pi: u64 = 0
+        while pi < np && !failed {
+            if mesh_total >= wl.scene.MAX_MESH {
+                failed = true
             } else {
-                geo[vo + 3] = 0.0
-                geo[vo + 4] = 1.0
-                geo[vo + 5] = 0.0
-            }
-            if has_uv {
-                let uo = u_off + k * u_stride
-                geo[vo + 6] = rd_f32(bin, uo)
-                geo[vo + 7] = rd_f32(bin, uo + 4u64)
-            } else {
-                geo[vo + 6] = 0.0
-                geo[vo + 7] = 0.0
-            }
-            k += 1
-        }
-        d = v_off + count * vs
-
-        // index block
-        let i_off: u64 = d
-        let idx_v = field(prim, "indices")
-        let icount: u64 = count
-        if is_num(idx_v) {
-            let ia = elem(accessors, as_u64(idx_v))
-            let ic: u64 = as_u64(field(ia, "count"))
-            let ctype: u64 = as_u64(field(ia, "componentType"))
-            let i_bv = as_u64(field(ia, "bufferView"))
-            let i_base = bv_offset(bvs, i_bv) + as_u64(field(ia, "byteOffset"))
-            if i_off + ic > geo.len { break }
-            let c: u64 = 0
-            while c < ic {
-                let v: u64 = if ctype == 5125u64 {
-                    rd_u32(bin, i_base + c * 4u64).to_u64()
-                } else {
-                    rd_u16(bin, i_base + c * 2u64).to_u64()
+                let prim = arr_at(json, prims, pi)
+                let nd = build_primitive(json, bin, mut geo, accessors, bvs, mats, prim, mesh_total, d)
+                if nd > 0u64 {
+                    mesh_total += 1u64
+                    d = nd
                 }
-                geo[i_off + c] = v.to_f32()
-                c += 1
             }
-            icount = ic
-            d = i_off + ic
-        } else {
-            if i_off + count > geo.len { break }
-            let c: u64 = 0
-            while c < count {
-                geo[i_off + c] = c.to_f32()
-                c += 1
-            }
-            d = i_off + count
+            pi += 1u64
         }
-
-        // material: glTF pbrMetallicRoughness -> engine record (appended)
-        let mat_id: u64 = 0u64
-        let mat_v = field(prim, "material")
-        if is_num(mat_v) && mat_total < wl.scene.MAX_MAT {
-            let gm = elem(mats, as_u64(mat_v))
-            let pbr = field(gm, "pbrMetallicRoughness")
-            let base = field(pbr, "baseColorFactor")
-            let r: f32 = if list_len(base) >= 3u64 { as_f32(elem(base, 0)) } else { 1.0 }
-            let g: f32 = if list_len(base) >= 3u64 { as_f32(elem(base, 1)) } else { 1.0 }
-            let b: f32 = if list_len(base) >= 3u64 { as_f32(elem(base, 2)) } else { 1.0 }
-            let rough_v = field(pbr, "roughnessFactor")
-            let rough: f32 = if is_num(rough_v) { as_f32(rough_v) } else { 1.0 }
-            // baseColorTexture.index -> texture slot (index + 1; 0 = no texture)
-            let bct = field(pbr, "baseColorTexture")
-            let tex: f32 = 0.0
-            if is_num(field(bct, "index")) {
-                tex = (as_u64(field(bct, "index")) + 1u64).to_f32()
-            }
-            let mo = wl.scene.G_MAT_TBL + mat_total * wl.scene.MAT_HDR
-            geo[mo + wl.scene.MAT_R] = r
-            geo[mo + wl.scene.MAT_G] = g
-            geo[mo + wl.scene.MAT_B] = b
-            geo[mo + wl.scene.MAT_SPEC_POW] = spec_power(rough)
-            geo[mo + wl.scene.MAT_SPEC_INT] = spec_intensity(rough)
-            geo[mo + wl.scene.MAT_TEX] = tex
-            mat_id = mat_total
-            mat_total += 1u64
-        }
-
-        // mesh header
-        let hb = wl.scene.G_MESH_TBL + mesh_total * wl.scene.MESH_HDR
-        geo[hb + wl.scene.MESH_VOFF] = v_off.to_f32()
-        geo[hb + wl.scene.MESH_VCOUNT] = count.to_f32()
-        geo[hb + wl.scene.MESH_IOFF] = i_off.to_f32()
-        geo[hb + wl.scene.MESH_ICOUNT] = icount.to_f32()
-        geo[hb + wl.scene.MESH_MAT] = mat_id.to_f32()
-        mesh_total += 1u64
         mi += 1u64
     }
     geo[wl.scene.G_MESH_COUNT] = mesh_total.to_f32()
-    geo[wl.scene.G_MAT_COUNT] = mat_total.to_f32()
     geo[wl.scene.G_DATA_END] = d.to_f32()
     mesh_total.to_u32()
 }
@@ -223,7 +246,6 @@ test "gltf loader appends a mesh and material from a triangle" {
         assert total == 4
         assert geo[wl.scene.G_MESH_COUNT] == 4.0
         assert geo[wl.scene.G_MAT_COUNT] == 3.0          // matte, shiny, gltf
-        // mesh 3 header
         let hb = wl.scene.G_MESH_TBL + 3u64 * wl.scene.MESH_HDR
         let v_off = geo[hb + wl.scene.MESH_VOFF].to_u64()
         assert geo[hb + wl.scene.MESH_VCOUNT] == 3.0
@@ -238,7 +260,7 @@ test "gltf loader appends a mesh and material from a triangle" {
         // indices 0,1,2
         let i_off = geo[hb + wl.scene.MESH_IOFF].to_u64()
         assert geo[i_off] == 0.0 && geo[i_off + 1] == 1.0 && geo[i_off + 2] == 2.0
-        // material 2: albedo (0.2, 0.6, 0.9); roughness 0.2 -> spec_int 0.8; 2/0.2^4 = 1250 clamped to 256
+        // material 2: albedo (0.2, 0.6, 0.9); roughness 0.2 -> spec_int 0.8; power clamped 256
         let mo = wl.scene.G_MAT_TBL + 2u64 * wl.scene.MAT_HDR
         assert (geo[mo + wl.scene.MAT_R] - 0.2).abs() < 0.001
         assert (geo[mo + wl.scene.MAT_G] - 0.6).abs() < 0.001
@@ -246,6 +268,28 @@ test "gltf loader appends a mesh and material from a triangle" {
         assert (geo[mo + wl.scene.MAT_SPEC_INT] - 0.8).abs() < 0.001
         assert geo[mo + wl.scene.MAT_SPEC_POW] == 256.0
         assert geo[wl.scene.G_DATA_END] > i_off.to_f32()
+    }
+}
+
+test "gltf loader flattens multiple primitives into separate meshes" {
+    provide { std.mem.Arena } {
+        let geo = std.slice.new<f32>(wl.scene.GEO_FLOATS, 0.0)
+        let _ = wl.drawlist.geo_build(mut geo)
+        // two primitives in one mesh (two triangles, two materials)
+        let js: [u8] = b"{\"bufferViews\":[{\"byteOffset\":0,\"byteLength\":36},{\"byteOffset\":36,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"count\":3},{\"bufferView\":1,\"count\":3}],\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorFactor\":[1.0,0.0,0.0,1.0]}},{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.0,1.0,0.0,1.0]}}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":0},{\"attributes\":{\"POSITION\":1},\"material\":1}]}]}"
+        let bn: [u8] = b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x3f\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x3f\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x3f\x00\x00\x00\x00\x00\x00\x80\x3f\x00\x00\x80\x3f\x00\x00\x00\x00"
+        let total = load(js, bn, mut geo)
+        assert total == 5                                   // 3 builtin + 2 primitives
+        assert geo[wl.scene.G_MAT_COUNT] == 4.0             // matte, shiny, red, green
+        let h3 = wl.scene.G_MESH_TBL + 3u64 * wl.scene.MESH_HDR
+        let h4 = wl.scene.G_MESH_TBL + 4u64 * wl.scene.MESH_HDR
+        assert geo[h3 + wl.scene.MESH_MAT] == 2.0
+        assert geo[h4 + wl.scene.MESH_MAT] == 3.0
+        assert geo[h3 + wl.scene.MESH_ICOUNT] == 3.0 && geo[h4 + wl.scene.MESH_ICOUNT] == 3.0
+        // vertex of primitive 2 differs from primitive 1 (x = 1 in both, but block offset differs)
+        let v3 = geo[h3 + wl.scene.MESH_VOFF].to_u64()
+        let v4 = geo[h4 + wl.scene.MESH_VOFF].to_u64()
+        assert v4 == v3 + 27u64                             // 3 verts * 8 floats + 3 indices
     }
 }
 
@@ -257,3 +301,4 @@ test "gltf loader rejects garbage and returns 0" {
         assert load(b"{\"asset\":{\"version\":\"2.0\"}}", b"", mut geo) == 0   // no meshes
     }
 }
+

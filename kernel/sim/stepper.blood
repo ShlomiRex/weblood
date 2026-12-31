@@ -82,6 +82,7 @@ fn spawn_obstacle(mut state: [f32]) -> bool {
 }
 
 /// One simulation tick (1/60 s): advance the world, collide, spawn to budget.
+@overflow(wrap)
 @budget(max_heap_allocs: 0)
 fn do_step(mut state: [f32]) {
     if state[wl.scene.H_ALIVE] < 0.5 { return }
@@ -98,21 +99,24 @@ fn do_step(mut state: [f32]) {
     }
     // Obstacles: move, cull passed ones, lane collision. Dense iteration; a
     // despawn swap-removes, so the same dense index is re-read.
+    let px: f32 = state[wl.scene.H_PLAYER_X]
+    let live: u64 = wl.scene.count(state)
     let i: u64 = 0
-    while i < wl.scene.count(state) {
+    while i < live {
         let slot = wl.scene.dense_slot(state, i)
         let h = slot + 1u64
         let b = wl.scene.ENT_DATA + slot * wl.scene.ENT_STRIDE
         if state[b + wl.scene.E_KIND] == wl.scene.KIND_OBSTACLE {
             let z: f32 = state[b + wl.scene.E_POS_X + 2] - dz
             state[b + wl.scene.E_POS_X + 2] = z
-            let half: f32 = state[b + wl.scene.E_AUX + 1]
-            let lane_x: f32 = state[b + wl.scene.E_POS_X]
             if z < CULL_Z {
                 let _ = wl.scene.despawn(mut state, h)
+                live = live - 1u64
             } else {
                 if z > 0.0 && z < 1.0 {
-                    if (lane_x - state[wl.scene.H_PLAYER_X]).abs() < half + 0.3 {
+                    let half: f32 = state[b + wl.scene.E_AUX + 1]
+                    let lane_x: f32 = state[b + wl.scene.E_POS_X]
+                    if (lane_x - px).abs() < half + 0.3 {
                         state[wl.scene.H_ALIVE] = 0.0
                     }
                 }
@@ -303,6 +307,6 @@ test "600-step state checksum is pinned (must equal the wasm value)" {
             j += 1
         }
         // Pinned: equals bench/sums.tsv and the wasm hash (verified bit-exact).
-        assert h == 13260048706667335663
+        assert h == 3254688435153792573
     }
 }

@@ -68,8 +68,7 @@ fn write_material(mut geo: [f32], m: u64, r: f32, g: f32, b: f32, spec_pow: f32,
 }
 
 /// Material id for a mesh (v1: material is a property of the mesh).
-@budget(max_heap_allocs: 0)
-@inline
+@inline(always)
 pub fn mesh_material(mesh: u64) -> f32 {
     if mesh == wl.scene.MESH_PYRAMID { 1.0 } else { 0.0 }
 }

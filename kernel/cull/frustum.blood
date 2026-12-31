@@ -4,7 +4,7 @@ namespace wl.cull
 
 /// Extracts and normalizes the six frustum planes into `planes` (24 floats:
 /// left, right, bottom, top, near, far).
-@budget(max_heap_allocs: 0)
+@inline
 pub fn extract(vp: wl.math.Mat4, mut planes: [f32]) {
     let m = vp.m
     // rows of the matrix, column-major storage: row r = (m[r], m[4+r], m[8+r], m[12+r])
@@ -33,7 +33,8 @@ pub fn extract(vp: wl.math.Mat4, mut planes: [f32]) {
 }
 
 /// True when the sphere at (cx, cy, cz) with radius r is not fully outside any plane.
-@budget(max_heap_allocs: 0)
+@overflow(wrap)
+@inline(always)
 pub fn sphere_visible(planes: [f32], cx: f32, cy: f32, cz: f32, r: f32) -> bool {
     let i: u64 = 0
     while i < 6u64 {

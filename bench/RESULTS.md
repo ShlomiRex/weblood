@@ -12,6 +12,34 @@ Scenario definitions are deterministic: the three.js twin runs the identical tun
 rules (lane sequence, lerp 0.25, speed +0.02/step, lane collision) or the identical
 static grid; the glTF scene is engine-only (no twin).
 
+
+## Baseline — 2026-12-31 rev 2 (ABI v5.1, gap-closure + perf pass)
+
+Changes vs rev 1: hand-rolled glTF JSON scanner (kernel 169 KB -> 41.5 KB),
+multi-primitive glTF flatten, @budget removed from hot helpers + @inline(always)
++ @overflow(wrap) on sim/emit/cull, cached cull radius in entity aux[3],
+re-pinned checksum `3254688435153792573`, suite extended to 13 scenarios.
+
+| scenario | weblood ms | three ms | speedup |
+|---|---|---|---|
+| tunnel sim only, N=500 | 0.0032 | 0.0050 | **1.58×** |
+| tunnel sim only, N=2000 | 0.0067 | 0.0118 | **1.77×** |
+| tunnel sim only, N=8000 | 0.0150 | 0.0385 | **2.57×** |
+| tunnel transform only (emit vs compose), N=2000 | 0.0170 | 0.0398 | **2.34×** |
+| tunnel transform only (emit vs compose), N=8000 | 0.0675 | 0.1325 | **1.96×** |
+| tunnel full frame, N=500 | 0.0082 | 0.0537 | **6.57×** |
+| tunnel full frame, N=2000 | 0.0247 | 0.0812 | **3.29×** |
+| tunnel full frame, N=8000 | 0.0872 | 0.1697 | **1.95×** |
+| static props, 256 | 0.0032 | 0.0528 | **16.68×** |
+| static props, 1024 | 0.0122 | 0.0543 | **4.47×** |
+| static props, 4096 | 0.0313 | 0.0675 | **2.15×** |
+| glTF textured gem scene, 64 props (engine only) | 0.0012 | — | — |
+| glTF textured gem scene, 256 props (engine only) | 0.0108 | — | — |
+
+Gate (all twin scenarios >= 1.25x): **PASS** (slowest: sim_500 1.58x).
+Every twin scenario beats three.js; the weakest margins are sim/small-N and
+emit at 8000 (~2x). Run-to-run noise ~±20-30% — compare trends, not single runs.
+
 ## Baseline — 2026-12-31 (ABI v5)
 
 | scenario | weblood ms | three ms | speedup |

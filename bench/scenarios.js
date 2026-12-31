@@ -182,21 +182,26 @@ function bench(fn) {
 }
 
 const scenarios = [
-  { id: 'tunnel_sim_8000',   group: 'tunnel', label: 'tunnel sim only, N=8000', n: 8000 },
-  { id: 'tunnel_emit_8000',  group: 'tunnel', label: 'tunnel transform only (emit vs compose), N=8000', n: 8000 },
-  { id: 'tunnel_frame_500',  group: 'tunnel', label: 'tunnel full frame, N=500', n: 500, gate: 1.25 },
-  { id: 'tunnel_frame_2000', group: 'tunnel', label: 'tunnel full frame, N=2000', n: 2000, gate: 1.25 },
-  { id: 'tunnel_frame_8000', group: 'tunnel', label: 'tunnel full frame, N=8000', n: 8000, gate: 1.25 },
+  { id: 'tunnel_sim_500',    group: 'tunnel', kind: 'sim',   label: 'tunnel sim only, N=500', n: 500, gate: 1.25 },
+  { id: 'tunnel_sim_2000',   group: 'tunnel', kind: 'sim',   label: 'tunnel sim only, N=2000', n: 2000, gate: 1.25 },
+  { id: 'tunnel_sim_8000',   group: 'tunnel', kind: 'sim',   label: 'tunnel sim only, N=8000', n: 8000, gate: 1.25 },
+  { id: 'tunnel_emit_2000',  group: 'tunnel', kind: 'emit',  label: 'tunnel transform only (emit vs compose), N=2000', n: 2000, gate: 1.25 },
+  { id: 'tunnel_emit_8000',  group: 'tunnel', kind: 'emit',  label: 'tunnel transform only (emit vs compose), N=8000', n: 8000, gate: 1.25 },
+  { id: 'tunnel_frame_500',  group: 'tunnel', kind: 'frame', label: 'tunnel full frame, N=500', n: 500, gate: 1.25 },
+  { id: 'tunnel_frame_2000', group: 'tunnel', kind: 'frame', label: 'tunnel full frame, N=2000', n: 2000, gate: 1.25 },
+  { id: 'tunnel_frame_8000', group: 'tunnel', kind: 'frame', label: 'tunnel full frame, N=8000', n: 8000, gate: 1.25 },
   { id: 'static_256',        group: 'static', label: 'static props, 256', n: 256, gate: 1.0 },
   { id: 'static_1024',       group: 'static', label: 'static props, 1024', n: 1024, gate: 1.0 },
+  { id: 'static_4096',       group: 'static', label: 'static props, 4096', n: 4096, gate: 1.0 },
   { id: 'gltf_gem_64',       group: 'gltf',   label: 'glTF textured gem scene, 64 props (engine only)', n: 64, twin: false },
+  { id: 'gltf_gem_256',      group: 'gltf',   label: 'glTF textured gem scene, 256 props (engine only)', n: 256, twin: false },
 ];
 
 async function runScenario(s) {
   status(`running ${s.id}…`);
   let bloodMs = null, threeMs = null;
   if (s.group === 'tunnel') {
-    if (s.id === 'tunnel_emit_8000') {
+    if (s.kind === 'emit') {
       // fill both worlds to the cap (crash disabled) so emit/compose see a full scene
       setMode('blood', s.n);
       bloodReset(s.n);
@@ -210,7 +215,7 @@ async function runScenario(s) {
       world = makeWorld();
       for (let i = 0; i < 700; i++) { stepWorld(world, 0.0167); world.alive = 1; }
       threeMs = bench(threeComposeOnce);
-    } else if (s.id === 'tunnel_sim_8000') {
+    } else if (s.kind === 'sim') {
       setMode('blood', s.n);
       bloodReset(s.n);
       bloodMs = bench(bloodSimOnce);

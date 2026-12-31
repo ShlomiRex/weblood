@@ -102,3 +102,44 @@ cold-path; hot path untouched).
   or the scene is empty and reads 0 ms.
 - After every ABI bump: `bench/hash.mjs` STATE_FLOATS, `host/web/wl.js` ABI consts and the
   golden hash all need to be re-checked in the same commit.
+
+## Addendum — ABI v5.1 gap closure (kernel slim-down, glTF flattening, perf pass)
+
+Phase 4 gaps closed:
+
+1. **Hand-rolled glTF JSON scanner** (`kernel/gltf/json.blood`) replaced the std.json
+   DOM: byte-offset-value scanner (skip_ws/skip_value/obj_get/arr_len/arr_at/int_at/
+   f32_at), sentinel = `j.len()` (offset 0 is valid — the root), no DOM, no arena,
+   fully zero-allocation. Loader rewritten on it; kernel **169,424 → 41,080 bytes**
+   (size gate restored to < 50 KB). One trap learned: std.json DOM was in fact the
+   *whole* size growth, not just "load-time code".
+2. **Multi-primitive glTF**: every primitive of every mesh is flattened into one
+   engine mesh; per-primitive material records appended (2-primitive test).
+3. **Perf pass** (why it was slow before):
+   - Blood's guide: "**Budgets stop inlining**" — the kernel had 73 `@budget`
+     annotations on tiny helpers. Stripped from math/pool/scene/cull helpers (budget
+     kept on frame-level fns: sim step, emit, geo_build — the runtime trap guarantee
+     stays); added `@inline(always)` to scene accessors, `vis_slot`, `mesh_material`,
+     `sphere_visible`.
+   - **Release keeps overflow checks** — `@overflow(wrap)` added to sim `do_step`,
+     `emit`, `vis_slot`, `sphere_visible`, and the tiny scene helpers (all indices are
+     bounded by construction).
+   - `vis_slot` reads the cull radius from cached `aux[3]` (one read) instead of
+     three static-region scale reads; `set_scale` maintains the cache.
+   - `do_step`: hoisted player x, cached dense count (decrement on despawn), moved
+     half/lane_x reads into the collision branch (only when z in (0,1)).
+   - Checksum re-pinned for the `aux[3]` field: **`3254688435153792573`**
+     (`0x2d2af9e33fe9ee3d`); golden hash unchanged `0xa781995fd824a07c`.
+4. **Suite extended to 13 scenarios** (sim/emit at 500/2000/8000, frame at 3 Ns,
+   static 256/1024/4096, glTF 64/256) and **sim/emit are now gated at ≥1.25×** too.
+
+Result (full suite, gate PASS): frame 6.57×/3.29×/1.95× (N=500/2000/8000),
+sim 1.58×/1.77×/2.57×, emit 2.34×/1.96×, static 16.68×/4.47×/2.15×; glTF scene
+0.0012/0.0108 ms frame (engine-only). Every twin scenario is faster than three.js.
+
+Still deferred (honest): u16 quantization (4.3 — 12 B→6 B/vertex measured), node
+transforms (meshes used in local space), per-mesh AABB culling (radius = max axis
+scale), TEXCOORD sets beyond 0.
+
+Trap: `@budget` / `@overflow` attributes must sit directly above the fn (before
+`@inline`); the scanner's "not found" sentinel can't be 0 because JSON root is at 0.

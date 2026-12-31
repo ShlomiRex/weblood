@@ -1,8 +1,7 @@
 #!/bin/sh
 # Builds the weblood kernel as one zero-import wasm cdylib and enforces Phase-0 gates:
-#   - size < 200 KB (raised at ABI v4: std.json DOM links the glTF loader's
-#     cold path; per-frame hot path unchanged. Follow-up: hand-rolled JSON
-#     scanner to drop back toward ~30 KB — see docs/PHASE4-FINDINGS.md)
+#   - size < 50 KB (restored at ABI v5.1: hand-rolled glTF JSON scanner
+#     replaced the std.json DOM; kernel 41.5 KB)
 #   - zero host imports
 #   - required exports present (wl_version, wl_root)
 set -e
@@ -13,7 +12,7 @@ export BLOOD_WASM_LD="${BLOOD_WASM_LD:-$(find /opt/homebrew /usr/local -name was
 blood build wl.root.root --cdylib --target wasm32-unknown-unknown -o host/web/wl.wasm
 SZ=$(wc -c < host/web/wl.wasm | tr -d ' ')
 echo "kernel bytes: $SZ"
-test "$SZ" -lt 204800 || { echo "BUDGET FAIL: kernel > 200KB ($SZ bytes)"; exit 1; }
+test "$SZ" -lt 51200 || { echo "BUDGET FAIL: kernel > 50KB ($SZ bytes)"; exit 1; }
 node -e '
 const fs = require("fs");
 const m = new WebAssembly.Module(fs.readFileSync("host/web/wl.wasm"));

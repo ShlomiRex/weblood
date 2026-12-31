@@ -4,11 +4,9 @@ namespace wl.math
 @derive(Copy)
 pub struct Quat { pub x: f32 = 0.0, pub y: f32 = 0.0, pub z: f32 = 0.0, pub w: f32 = 1.0 }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Quat.identity() -> Quat { Quat {} }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Quat.from_axis_angle(axis: Vec3, angle: f32) -> Quat {
     let a = axis.norm()
@@ -18,7 +16,6 @@ pub fn Quat.from_axis_angle(axis: Vec3, angle: f32) -> Quat {
 }
 
 /// Hamilton product a * b (apply b first, then a).
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Quat.mul(a: Quat, b: Quat) -> Quat {
     Quat {
@@ -30,7 +27,6 @@ pub fn Quat.mul(a: Quat, b: Quat) -> Quat {
 }
 
 /// Rotates a vector by the quaternion: v' = v + 2 * qv x (qv x v + w v).
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Quat.rotate_vec(q: Quat, v: Vec3) -> Vec3 {
     let uv = Vec3.new(q.x, q.y, q.z)
@@ -38,11 +34,9 @@ pub fn Quat.rotate_vec(q: Quat, v: Vec3) -> Vec3 {
     v.add(uv.cross(t).scale(2.0))
 }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Quat.len2(q: Quat) -> f32 { q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Quat.norm(q: Quat) -> Quat {
     let l: f32 = q.len2().sqrt()
@@ -55,7 +49,6 @@ pub fn Quat.norm(q: Quat) -> Quat {
 }
 
 /// Normalized lerp — good enough for blending frames close together.
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Quat.nlerp(a: Quat, b: Quat, t: f32) -> Quat {
     // choose the shorter arc

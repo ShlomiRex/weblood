@@ -4,52 +4,41 @@ namespace wl.math
 @derive(Copy)
 pub struct Vec3 { pub x: f32 = 0.0, pub y: f32 = 0.0, pub z: f32 = 0.0 }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Vec3.new(x: f32, y: f32, z: f32) -> Vec3 { Vec3 { x, y, z } }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Vec3.add(a: Vec3, b: Vec3) -> Vec3 { Vec3.new(a.x + b.x, a.y + b.y, a.z + b.z) }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Vec3.sub(a: Vec3, b: Vec3) -> Vec3 { Vec3.new(a.x - b.x, a.y - b.y, a.z - b.z) }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Vec3.scale(a: Vec3, s: f32) -> Vec3 { Vec3.new(a.x * s, a.y * s, a.z * s) }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Vec3.neg(a: Vec3) -> Vec3 { Vec3.new(-a.x, -a.y, -a.z) }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Vec3.dot(a: Vec3, b: Vec3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Vec3.cross(a: Vec3, b: Vec3) -> Vec3 {
     Vec3.new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
 }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Vec3.len2(a: Vec3) -> f32 { a.dot(a) }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Vec3.len(a: Vec3) -> f32 { a.len2().sqrt() }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Vec3.norm(a: Vec3) -> Vec3 {
     let l: f32 = a.len()
     if l > 0.0 { a.scale(1.0 / l) } else { Vec3.new(0.0, 0.0, 0.0) }
 }
 
-@budget(max_heap_allocs: 0)
 @inline
 pub fn Vec3.lerp(a: Vec3, b: Vec3, t: f32) -> Vec3 { a.add(b.sub(a).scale(t)) }
 

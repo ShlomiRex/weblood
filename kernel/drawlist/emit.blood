@@ -11,16 +11,12 @@ namespace wl.drawlist
 
 /// Returns mesh_id + 1 when entity `slot` is visible, 0 otherwise (cull +
 /// bounds, radius = max axis scale from the static region).
+@overflow(wrap)
+@inline(always)
 fn vis_slot(state: [f32], planes: [f32], slot: u64) -> u64 {
     if state[wl.scene.ENT_FLAGS + slot] <= 0.5 { return 0u64 }
     let b = wl.scene.ENT_DATA + slot * wl.scene.ENT_STRIDE
-    let sb = wl.scene.STATIC_BASE + slot * wl.scene.STATIC_STRIDE
-    let sx = state[sb + wl.scene.ST_SCALE]
-    let sy = state[sb + wl.scene.ST_SCALE + 1]
-    let sz = state[sb + wl.scene.ST_SCALE + 2]
-    let m: f32 = sx
-    if sy > m { m = sy }
-    if sz > m { m = sz }
+    let m: f32 = state[b + wl.scene.E_AUX + 3]          // cached max-axis scale
     let ok = wl.cull.sphere_visible(planes,
         state[b + wl.scene.E_POS_X],
         state[b + wl.scene.E_POS_X + 1],
@@ -36,6 +32,7 @@ fn vis_slot(state: [f32], planes: [f32], slot: u64) -> u64 {
 /// Iterates the dense active list (O(active), not O(ENT_CAP)): one cull pass
 /// into the VIS scratch (packed slot*8+mesh), prefix sums, one scatter pass.
 /// Returns the instance count (0 = nothing).
+@overflow(wrap)
 @budget(max_heap_allocs: 0)
 pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32]) -> u32 {
     let planes: [f32; 24] = [0.0; 24]
