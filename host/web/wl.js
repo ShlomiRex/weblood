@@ -610,6 +610,8 @@ export class Weblood {
   setAmbient(r, g, b) { this.ambient = [r, g, b]; return this; }
   /** M8 hemisphere env light: sky colour (top) + ground colour (bottom) blended by world normal.y. */
   setEnv(top, bottom) { this.envTop = top; this.envBot = bottom; this.envOn = 1; this._invalidateDlist(); return this; }
+  /** M8 equirect environment map: sample an addTexture() slot by world-normal direction (intensity 0 disables). */
+  setEnvMap(slot, intensity = 1) { this.envMapSlot = slot; this.envMapOn = intensity; this._invalidateDlist(); return this; }
   setSun(dirX, dirY, dirZ, r, g, b) { this.sun = { dir: [dirX, dirY, dirZ], col: [r, g, b] }; return this; }
   setFog(far, r, g, b) { this.fogFar = far; if (r !== undefined) this.fogCol = [r, g, b]; return this; }
 
@@ -803,6 +805,14 @@ export class Weblood {
         _uc.envOn = this.envOn; _uc.envTop = [et[0], et[1], et[2]]; _uc.envBot = [eb[0], eb[1], eb[2]];
         gl.uniform1f(this.uEnvOn, this.envOn);
         gl.uniform3fv(this.uEnvTop, et); gl.uniform3fv(this.uEnvBot, eb);
+      }
+      if (_uc.envMapOn !== this.envMapOn || _uc.envMapSlot !== this.envMapSlot) {
+        _uc.envMapOn = this.envMapOn; _uc.envMapSlot = this.envMapSlot;
+        gl.uniform1f(this.uEnvMapOn, this.envMapOn);
+        gl.uniform1i(this.uEnvMap, 5);
+        gl.activeTexture(gl.TEXTURE5);
+        gl.bindTexture(gl.TEXTURE_2D, this.envMapSlot >= 0 ? this.textures[this.envMapSlot] : null);
+        gl.activeTexture(gl.TEXTURE0);
       }
       const _tn = this.toneMapping ? 1.0 : 0.0;
       if (_uc.tone !== _tn) { _uc.tone = _tn; gl.uniform1f(this.uTone, _tn); }
@@ -998,6 +1008,7 @@ export class Weblood {
       uniform mat4 u_shadowVp; // sun light-space ortho VP (view[76..91])
       uniform vec3 u_ambient;  // flat ambient term (default black)
       uniform vec3 u_envTop; uniform vec3 u_envBot; uniform float u_envOn;   // M8 hemisphere env (off by default)
+      uniform sampler2D u_envMap; uniform float u_envMapOn;                   // M8 equirect env map (intensity, 0 = off)
       uniform vec3 u_fogCol;   // fog/background colour
       uniform vec4 u_matA;     // albedo rgb, spec power
       uniform vec4 u_matB;     // spec intensity, -, -, -
@@ -1035,7 +1046,8 @@ export class Weblood {
         vec3 wn = normalize(qrot(q, ln));
         v_wp = wp; v_wn = wn; v_tint = tn;
         gl_Position = u_vp * vec4(wp, 1.0);
-        vec3 lit = u_ambient + u_envOn * mix(u_envBot, u_envTop, wn.y * 0.5 + 0.5) + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
+        vec2 envUV = vec2(atan(wn.z, wn.x) * 0.15915494 + 0.5, acos(clamp(wn.y, -1.0, 1.0)) * 0.31830989);
+        vec3 lit = u_ambient + u_envOn * mix(u_envBot, u_envTop, wn.y * 0.5 + 0.5) + u_envMapOn * texture(u_envMap, envUV).rgb + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
         int cnt = int(u_ld[2].x);
         for (int i = 0; i < 4; i++) {
           if (i >= cnt) break;
@@ -1068,9 +1080,11 @@ export class Weblood {
       uniform float u_nrmOn;    // 4.3b: normal-map path (FS lighting + derivative TBN)
       uniform highp vec4 u_ld[11]; uniform highp vec3 u_ambient; uniform highp vec4 u_matA; uniform highp vec4 u_matB;
       uniform highp vec3 u_envTop; uniform highp vec3 u_envBot; uniform highp float u_envOn;
+      uniform highp sampler2D u_envMap; uniform highp float u_envMapOn;
       in highp vec3 v_wp; in highp vec3 v_wn; in highp vec3 v_tint;
       vec3 litFS(vec3 wp, vec3 wn) {
-        vec3 lit = u_ambient + u_envOn * mix(u_envBot, u_envTop, wn.y * 0.5 + 0.5) + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
+        vec2 envUV = vec2(atan(wn.z, wn.x) * 0.15915494 + 0.5, acos(clamp(wn.y, -1.0, 1.0)) * 0.31830989);
+        vec3 lit = u_ambient + u_envOn * mix(u_envBot, u_envTop, wn.y * 0.5 + 0.5) + u_envMapOn * texture(u_envMap, envUV).rgb + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
         int cnt = int(u_ld[2].x);
         for (int i = 0; i < 4; i++) {
           if (i >= cnt) break;
@@ -1154,6 +1168,8 @@ export class Weblood {
     this.uEnvTop = gl.getUniformLocation(prog, 'u_envTop');
     this.uEnvBot = gl.getUniformLocation(prog, 'u_envBot');
     this.uEnvOn = gl.getUniformLocation(prog, 'u_envOn');
+    this.uEnvMap = gl.getUniformLocation(prog, 'u_envMap');
+    this.uEnvMapOn = gl.getUniformLocation(prog, 'u_envMapOn');
     this.uShadowVp = gl.getUniformLocation(prog, 'u_shadowVp');
     this.uShadowMap = gl.getUniformLocation(prog, 'u_shadowMap');
     this.uShadowOn = gl.getUniformLocation(prog, 'u_shadowOn');
@@ -1173,6 +1189,7 @@ export class Weblood {
     this.matExtra = [];
     this.ambient = [0, 0, 0];
     this.envTop = [0, 0, 0]; this.envBot = [0, 0, 0]; this.envOn = 0;
+    this.envMapSlot = -1; this.envMapOn = 0;
     this.uFogCol = gl.getUniformLocation(prog, 'u_fogCol');
     if (!this.fogFar) { this.fogFar = 46.0; this.fogCol = [0.043, 0.047, 0.063]; this.clearCol = [0.043, 0.047, 0.063]; }
     gl.enable(gl.DEPTH_TEST);
@@ -1219,7 +1236,7 @@ export class Weblood {
     // one VAO per mesh, built from the geo region (vertex = pos3 + nrm3 + uv2)
     this.meshes = [];
     this.glMem = { mesh: 0, tex: 4 };
-    this._uc = { vp: new Float32Array(16).fill(NaN), ld: new Float32Array(ABI.LIGHTS_FLOATS).fill(NaN), fog: NaN, fogCol: null, amb: null, envOn: -1, envTop: null, envBot: null, tone: -1, exp: -1, emis: -1, shOn: -1 };
+    this._uc = { vp: new Float32Array(16).fill(NaN), ld: new Float32Array(ABI.LIGHTS_FLOATS).fill(NaN), fog: NaN, fogCol: null, amb: null, envOn: -1, envTop: null, envBot: null, envMapOn: -1, envMapSlot: -2, tone: -1, exp: -1, emis: -1, shOn: -1 };
     if (!this.prof) { this.prof = { k: 0, g: 0 }; this.profOn = false; }
     const meshCount = this.geo[ABI.G_MESH_COUNT] | 0;
     for (let m = 0; m < meshCount; m++) {

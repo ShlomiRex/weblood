@@ -237,3 +237,15 @@ plain render max pixel sum 369 -> setEnv([0.2,0.45,1],[0.9,0.5,0.2]) 707 ->
 setEnv([1,0.2,0.2],[0.1,0.1,0.1]) 582 with the hue following the new colors,
 GL error 0. Remaining M8: main-pass material shader hook, env map/IBL texture
 sampling, KTX2, Draco, morph targets.
+
+
+### 4.8c (M8, partial) — equirect environment map: setEnvMap(slot, intensity)
+`setEnvMap(slot, intensity)` points texture unit 5 at an addTexture() slot and
+adds `u_envMapOn * texture(u_envMap, envUV).rgb` to the ambient in both the VS
+and 4.3b FS lighting, where envUV = equirect mapping of the world normal
+(atan(z,x)/2pi+0.5, acos(clamp(y,-1,1))/pi). u_envMapOn defaults 0 (off) and
+sampling an unbound texture yields black, so the default path is unchanged —
+GL golden 0xd6939835f4fba2af. Uniform cache extended (envMapOn + slot).
+Probe: cube at ambient 0.05, max pixel sum: off 369 -> setEnvMap(slot,1) 739
+-> intensity 2 765 -> off 369 (exactly reversible), GL error 0.
+Remaining M8: main-pass material shader hook, KTX2, Draco, morph targets.
