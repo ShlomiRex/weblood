@@ -1257,7 +1257,15 @@ struct LineOut { @builtin(position) pos: vec4<f32>, @location(0) col: vec3<f32> 
 
   /** G15-rem: point lights (up to 4) written into G.ld[2..10] (count, pos+range, colour+intensity). */
   setLights(cfg = {}) {
-    this.pointLights = (cfg.points || []).slice(0, 4);
+    const pts = (cfg.points || []).slice();
+    // G15-rem: RectAreaLight approximation (same as the GL host's stand-in: point at the rect centre,
+    // intensity scaled by rect area * 0.25; NOT an LTC integral).
+    for (const r of (cfg.rects || [])) {
+      const w = r.width !== undefined ? r.width : 1, h = r.height !== undefined ? r.height : 1;
+      const k = (r.intensity !== undefined ? r.intensity : 1) * w * h * 0.25;
+      pts.push({ pos: r.pos, color: r.color || [1, 1, 1], intensity: k, range: r.range !== undefined ? r.range : 12 });
+    }
+    this.pointLights = pts.slice(0, 4);
     return this;
   }
   setAmbient(r, g, b) { this.ambient = [r, g, b]; return this; }
