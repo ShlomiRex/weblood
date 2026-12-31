@@ -80,6 +80,10 @@ export class Color {
     if (r && r.isColor) { this.r = r.r; this.g = r.g; this.b = r.b; return this; }
     return this;
   }
+  getRGB(t = {}) { t.r = this.r; t.g = this.g; t.b = this.b; return t; }
+  setRGB(r, g, b, cs) { this.r = r; this.g = g; this.b = b; return this; }
+  getHex() { return (Math.round(Math.min(1, Math.max(0, this.r)) * 255) << 16) ^ (Math.round(Math.min(1, Math.max(0, this.g)) * 255) << 8) ^ Math.round(Math.min(1, Math.max(0, this.b)) * 255); }
+  getHexString() { return ('000000' + this.getHex().toString(16)).slice(-6); }
   setHex(h) { h = Math.floor(h); this.r = ((h >> 16) & 255) / 255; this.g = ((h >> 8) & 255) / 255; this.b = (h & 255) / 255; return this; }
   setHSL(h, s, l) {
     h = ((h % 1) + 1) % 1; s = Math.max(0, Math.min(1, s)); l = Math.max(0, Math.min(1, l));
