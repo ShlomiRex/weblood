@@ -16,6 +16,6 @@ self.addEventListener('fetch', (e) => {
 // shim worker and bypass it. Neutralise that registration by injecting a guard into the
 // game's HTML response (the game files stay byte-identical on disk).
   if (e.request.mode === 'navigate' && p.startsWith('/games/turbo-tour/') && p.endsWith('.html') || (e.request.mode === 'navigate' && p === '/games/turbo-tour/')) {
-    e.respondWith(fetch(e.request).then((r) => r.text()).then((t) => new Response(t.replace('</head>', '<script>(function(){try{var sw=navigator.serviceWorker;if(sw&&sw.register){var r=sw.register.bind(sw);sw.register=function(u,o){if(String(u).indexOf("sw-three.js")>=0)return r(u,o);return Promise.reject(new Error("shim SW only"));};}}catch(e){}})();</script></head>'), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })));
+    e.respondWith(fetch(e.request).then((r) => r.text()).then((t) => new Response(t.replace(/<meta[^>]*http-equiv=["']Content-Security-Policy["'][^>]*>/gi, '').replace('</head>', '<script>(function(){try{var sw=navigator.serviceWorker;if(sw&&sw.register){var r=sw.register.bind(sw);sw.register=function(u,o){if(String(u).indexOf("sw-three.js")>=0)return r(u,o);return Promise.reject(new Error("shim SW only"));};}}catch(e){}})();</script></head>'), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })));
   }
 });

@@ -371,11 +371,13 @@ export class WebGLRenderer {
     this._size = { w: 300, h: 150 }; this._pr = 1; this._ready = false; this._engine = null;
     this._scene = null; this._camera = null; this._frames = 0; this._objects = new Map(); this._overlays = new Map();
     this._gaps = new Set();
+    this.debug = { checkShaderErrors: true };
     window.__threeCompat.renderer = this;
     this.info = { render: { calls: 0, triangles: 0, frame: 0 }, memory: { geometries: 0, textures: 0 } };
     this._init();
   }
-  static _local(file) {
+  getContext() { return (this._engine && this._engine.gl) || null; }
+    static _local(file) {
     // local dev harness: host modules live on the same origin as the game
     return new URL(file, location.origin).href;
   }
