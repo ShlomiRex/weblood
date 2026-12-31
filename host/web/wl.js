@@ -11,6 +11,7 @@ import { computeVertexNormals } from './wl_geo.js';
 import { parseOBJ, parseMTL, parseSTL, parsePLY } from './wl_loaders.js';
 import { AnimationMixer, createTween } from './wl_anim.js';
 import { Raycaster } from './wl_pick.js?v=2';
+import { OrbitControls, TrackballControls, PointerLockControls } from './wl_controls.js?v=1';
 export const ABI = {
   VERSION: 15,
   STATE_FLOATS: 149280, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 16912,
@@ -987,6 +988,93 @@ export class Weblood {
     if (any) { gl.bindVertexArray(null); this._lastMat = -1; }
   }
 
+  /** G10: camera-facing sprite (billboard). { pos:[x,y,z], size (world half-extent, default 0.5), color:[r,g,b],
+   *  texture (slot from addTexture/addTextureCanvas, optional), layers, id }. Returns the sprite record. */
+  addSprite(o = {}) {
+    const sp = {
+      pos: (o.pos || [0, 0, 0]).slice(),
+      size: o.size !== undefined ? o.size : 0.5,
+      color: (o.color || [1, 1, 1]).slice(),
+      texture: o.texture !== undefined ? o.texture : 0,
+      layers: o.layers !== undefined ? (o.layers >>> 0) : 0xffffffff,
+      id: o.id !== undefined ? o.id : (this._spriteId = (this._spriteId || 0) + 1),
+      visible: true,
+    };
+    this.sprites.push(sp);
+    this._invalidateDlist();
+    return sp;
+  }
+  removeSprite(sp) { const i = this.sprites.indexOf(sp); if (i >= 0) this.sprites.splice(i, 1); this._invalidateDlist(); }
+  _drawSprites() {
+    const sps = (this.sprites || []).filter(s => s.visible !== false);
+    if (!sps.length) return;
+    const gl = this.gl;
+    if (!this._spriteProg) {
+      const vs = `#version 300 es
+        uniform mat4 u_vp; uniform vec3 u_pos; uniform float u_size; uniform vec3 u_right; uniform vec3 u_up;
+        out vec2 v_uv;
+        void main() {
+          vec2 corners[6] = vec2[6](vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, 1.0));
+          vec2 c = corners[gl_VertexID];
+          v_uv = c * 0.5 + 0.5;
+          vec3 wp = u_pos + u_right * (c.x * u_size) + u_up * (c.y * u_size);
+          gl_Position = u_vp * vec4(wp, 1.0);
+        }`;
+      const fs = `#version 300 es
+        precision highp float; in vec2 v_uv; out vec4 o; uniform vec4 u_col; uniform sampler2D u_tex; uniform float u_texOn;
+        void main() {
+          vec4 c = u_col;
+          if (u_texOn > 0.5) { vec4 t = texture(u_tex, v_uv); c.rgb *= t.rgb; c.a *= t.a; }
+          if (c.a < 0.02) discard;
+          o = vec4(c.rgb, 1.0);
+        }`;
+      const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+      const prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      this._spriteProg = prog;
+      const u = (n) => gl.getUniformLocation(prog, n);
+      this._spriteU = { vp: u('u_vp'), pos: u('u_pos'), size: u('u_size'), right: u('u_right'), up: u('u_up'), col: u('u_col'), tex: u('u_tex'), texOn: u('u_texOn') };
+      this._spriteVao = gl.createVertexArray();
+    }
+    // camera basis + view depth sort (far -> near)
+    const v = this.view, A = this.ABI || ABI;
+    const e = this.camEye || [0, 0, 0], t = this.camTarget || [0, 0, -1], up = this.camUp || [0, 1, 0];
+    let f = [t[0] - e[0], t[1] - e[1], t[2] - e[2]]; let fl = Math.hypot(f[0], f[1], f[2]) || 1; f = f.map(x => x / fl);
+    let r = [f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0]]; let rl = Math.hypot(r[0], r[1], r[2]) || 1; r = r.map(x => x / rl);
+    const u2 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    const depth = (sp) => (sp.pos[0] - e[0]) * f[0] + (sp.pos[1] - e[1]) * f[1] + (sp.pos[2] - e[2]) * f[2];
+    sps.sort((a, b) => depth(b) - depth(a));
+    const vp = this.view.subarray(A.V_VP, A.V_VP + 16);
+    gl.useProgram(this._spriteProg);
+    gl.uniformMatrix4fv(this._spriteU.vp, false, vp);
+    gl.uniform3f(this._spriteU.right, r[0], r[1], r[2]);
+    gl.uniform3f(this._spriteU.up, u2[0], u2[1], u2[2]);
+    gl.bindVertexArray(this._spriteVao);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    for (const sp of sps) {
+      gl.uniform3f(this._spriteU.pos, sp.pos[0], sp.pos[1], sp.pos[2]);
+      gl.uniform1f(this._spriteU.size, sp.size);
+      gl.uniform4f(this._spriteU.col, sp.color[0], sp.color[1], sp.color[2], 1);
+      const tex = sp.texture && this.textures[sp.texture];
+      if (tex) {
+        gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1i(this._spriteU.tex, 15); gl.uniform1f(this._spriteU.texOn, 1);
+      } else gl.uniform1f(this._spriteU.texOn, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      if (this._info) { this._info.calls++; this._info.triangles += 2; }
+    }
+    gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindVertexArray(null);
+    gl.depthMask(true);
+    gl.useProgram(this.prog);
+    this._lastMat = -1;
+  }
+
   _drawOverlays() {
     if (!this.overlays || this.overlays.length === 0) return;
     const gl = this.gl;
@@ -1032,6 +1120,13 @@ export class Weblood {
     if (!hits.length) return null;
     const h = hits[0];
     return { id: h.id, mesh: h.mesh !== undefined ? h.mesh : null, dist: h.distance, point: h.point, faceIndex: h.faceIndex, kind: h.kind, hits };
+  }
+  /** G10: host camera controls — createControls('orbit'|'trackball'|'pointerlock', dom, opts). */
+  createControls(kind, dom, opts = {}) {
+    if (kind === 'orbit') return new OrbitControls(dom, opts);
+    if (kind === 'trackball') return new TrackballControls(dom, opts);
+    if (kind === 'pointerlock') return new PointerLockControls(dom, opts);
+    throw new Error('createControls: unknown kind ' + kind);
   }
   /** G10: Raycaster bound to this host (use for explicit object lists / NDC rays / layers / near-far). */
   createRaycaster() { if (!this.ABI) this.ABI = ABI; return new Raycaster(this); }
@@ -2529,6 +2624,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       gl.bindVertexArray(null);
     }
     this._drawTransparent(dl);
+    this._drawSprites();
     this._drawOverlays();
     if (this._scissorWas) { gl.disable(gl.SCISSOR_TEST); this._scissorWas = false; }
     if (_p) this.prof.g += performance.now() - _t1;
@@ -3342,6 +3438,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       this.uLineCol = gl.getUniformLocation(this.lineProg, 'u_col');
     }
     this.overlays = this.overlays || [];
+    this.sprites = this.sprites || [];
     gl.useProgram(this.prog);
     // disabled skin attributes read the generic value: zero weights -> unskinned
     gl.vertexAttrib4f(5, 0, 0, 0, 0);

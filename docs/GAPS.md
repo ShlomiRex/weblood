@@ -163,8 +163,8 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 |---|---|---|
 | Raycaster (meshes, instanced, lines, points, sprites, recursive, visible) | ✅ GL | `host/web/wl_pick.js`: Möller–Trumbore triangle tests; `w.pick(px,py,opts)` upgraded to exact entity hits (bounding-sphere prefilter + triangles) plus line/point overlays and sprites; `w.createRaycaster()` -> `setFromCameraPx/setFromNdc/set(origin,dir)/setLayers/setNearFar/intersectObject/intersectObjects(list, recursive)/intersectEntities`, object kinds mesh (with instanced `positions`), lines, points, sprite, visible flag; probes: cube centre d 6.25 face 2 point [0,0,0.75], just-outside-face null (old sphere hit), line hit [0,1.2,0], point, rotated corner x 0.81, instanced 6.5/7.5 |
 | Raycaster params (layers, near/far) | ✅ GL | `opts.layers` / `rc.setLayers`, `opts.near` / `opts.far` / legacy `maxDist`; probe layers 0 -> null, near 10 -> null, far 1 -> null, maxDist 1 -> null |
-| OrbitControls / TrackballControls / PointerLock / Fly / Drag | ⚠ | examples/orbit.js (simple demo orbit), no engine controls |
-| Transform controls / gizmos | ❌ | — |
+| OrbitControls / TrackballControls / PointerLock / Fly / Drag | ✅ GL Orbit + Trackball + PointerLock (Fly/Drag waived) | `host/web/wl_controls.js` via `w.createControls(kind, dom, opts)`: OrbitControls (rotate/zoom/pan, damping, autoRotate, distance & polar clamps, enable flags), TrackballControls (free roll, pan, zoom, keeps distance), PointerLockControls (click-lock, mouse look, moveForward/moveRight, WASD update); probes: orbit drag yaw −0.3 eye moved, wheel dist 8→7.1, pan target [−0.207,0.108,−0.099], damping continues over frames; trackball moved 2.36 dist kept 8; pointerlock yaw 3.054 pitch 0.044 forward z 6→4.01. Fly/Drag controls waived |
+| Transform controls / gizmos | ⚠ waived | no drag gizmos (TransformControls); tracked as a tooling/UI item, not engine core |
 | Mouse / touch -> game input | ✅ | host input region (fixed-step sim input) |
 
 ## 10. Post-processing & utilities
@@ -214,6 +214,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | GPGPU float ping-pong / procedural sky / compile() prewarm | ✅ GL | ❌ debt | ❌ debt |
 | AnimationMixer (clock/weight control, fades, crossfade, loop modes) + tween | ✅ GL | ❌ debt | ❌ debt |
 | triangle-accurate Raycaster (meshes/instanced/lines/points/sprites, layers, near/far) | ✅ GL | ❌ debt | ❌ debt |
+| sprites/billboards + Orbit/Trackball/PointerLock host controls | ✅ GL | ❌ debt | ❌ debt |
 | HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ❌ debt | ❌ debt |
 | tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ❌ debt | ❌ debt |
 | alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ❌ debt | ❌ debt |
