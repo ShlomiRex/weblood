@@ -327,7 +327,7 @@ export class TextureLoader {
       if (!w && r) { r._texQueue = r._texQueue || []; r._texQueue.push(tex); }
       if (w && (w.addTextureCanvas || w.addTextureData)) {
         try { tex.__slot = (w.addTextureCanvas ? w.addTextureCanvas(img) : 0) | 0; } catch (e) { r._gap('TextureLoader addTexture: ' + (e && e.message)); }
-        try { if (w.setTextureParams && tex.__slot !== undefined && (tex.wrapS === RepeatWrapping || tex.repeat.x !== 1 || tex.repeat.y !== 1)) { w.setTextureParams(tex.__slot, { repeat: [tex.repeat.x, tex.repeat.y], wrap: tex.wrapS === RepeatWrapping }); } } catch (e) {}
+        try { if (w.setTextureParams && tex.__slot !== undefined && (tex.wrapS === RepeatWrapping || tex.repeat.x !== 1 || tex.repeat.y !== 1)) { w.setTextureParams(tex.__slot, { wrap: tex.wrapS === RepeatWrapping ? 'repeat' : 'clamp' }); } } catch (e) {}
         if (tex.__slot !== undefined && r) r._bindTextureToMats(tex);
       }
       if (onLoad) try { onLoad(tex); } catch (e) {}
@@ -366,7 +366,7 @@ export class WebGLRenderer {
       this._engine = w; this._ready = true;
       if (w.setMaps) w.setMaps(true);
       w.resize(this._size.w, this._size.h, this._pr);
-      for (const tex of (this._texQueue || [])) { try { tex.__slot = w.addTextureCanvas(tex.image) | 0; try { if (w.setTextureParams && (tex.wrapS === RepeatWrapping || tex.repeat.x !== 1 || tex.repeat.y !== 1)) w.setTextureParams(tex.__slot, { repeat: [tex.repeat.x, tex.repeat.y], wrap: tex.wrapS === RepeatWrapping }); } catch (e) {} this._bindTextureToMats(tex); } catch (e) { this._gap('queued addTexture: ' + (e && e.message)); } }
+      for (const tex of (this._texQueue || [])) { try { tex.__slot = w.addTextureCanvas(tex.image) | 0; try { if (w.setTextureParams && (tex.wrapS === RepeatWrapping || tex.repeat.x !== 1 || tex.repeat.y !== 1)) w.setTextureParams(tex.__slot, { wrap: tex.wrapS === RepeatWrapping ? 'repeat' : 'clamp' }); } catch (e) {} this._bindTextureToMats(tex); } catch (e) { this._gap('queued addTexture: ' + (e && e.message)); } }
       this._texQueue = [];
       if (window.__threeCompat) window.__threeCompat.engine = w;
     } catch (e) { console.error('[three-compat] engine init failed:', e); window.__threeCompatError = String(e && (e.stack || e)); }
@@ -408,7 +408,7 @@ export class WebGLRenderer {
     if (mat.transparent || o.transparent) o.mat = Object.assign({}, o.mat, { transparent: true, opacity: mat.opacity !== undefined ? mat.opacity : 1 });
     if (mat.blending === AdditiveBlending) o.mat = Object.assign({}, o.mat, { blending: 'additive' });
     if (mat.alphaTest) o.alphaTest = mat.alphaTest;
-    if (mat.map && mat.map.__slot !== undefined) o.texSlot = mat.map.__slot;
+    if (mat.map && mat.map.__slot !== undefined) { o.texSlot = mat.map.__slot; const rp = mat.map.repeat; if (rp && (rp.x !== 1 || rp.y !== 1)) { o.uvTransform = { offset: [mat.map.offset ? mat.map.offset.x : 0, mat.map.offset ? mat.map.offset.y : 0], repeat: [rp.x, rp.y], rot: 0 }; o.mat = Object.assign({}, o.mat, { uvTransform: o.uvTransform }); } }
     else if (mat.map) { this._pendingTex = this._pendingTex || new Map(); if (!this._pendingTex.has(mat.map)) this._pendingTex.set(mat.map, []); this._pendingTex.get(mat.map).push(mat); }
     return o;
   }
@@ -484,7 +484,7 @@ export class WebGLRenderer {
     for (const mat of ((this._pendingTex && this._pendingTex.get(tex)) || [])) {
       const matId = this._matByMat.get(mat);
       if (matId === undefined) continue;
-      try { if (w.setMaterialTex) w.setMaterialTex(matId, tex.__slot); if (this._matCache) this._matCache[matId] = null; } catch (e) {}
+      try { if (w.setMaterialTex) w.setMaterialTex(matId, tex.__slot); if (w._mat) { const d = w._mat(matId); if (tex.repeat && (tex.repeat.x !== 1 || tex.repeat.y !== 1)) d.uvX = { offset: [tex.offset ? tex.offset.x : 0, tex.offset ? tex.offset.y : 0], repeat: [tex.repeat.x, tex.repeat.y], rot: 0 }; } if (this._matCache) this._matCache[matId] = null; } catch (e) {}
     }
   }
   _applyShaderMat(id, mat) {

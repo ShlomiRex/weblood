@@ -509,3 +509,13 @@ materials are still untextured. Side-by-side vs three.js: three shows stone floo
 textures; weblood shows flat colours. Next: inspect why makeMaterial(kind) map is dropped for most
 materials (check mat.map/__slot at creation, and whether setMaterial(kind) after addGeometry resets
 MAT_TEX or mapsEnabled handling), then re-shoot.
+
+
+### Textures fixed: repeat/wrap via material uvTransform (2026-12-31)
+Textures were bound (slot histogram: 556/719 meshes textured; grass=slot1, dirt=slot2 on the big ground
+meshes) but looked flat because the host has no texture-repeat param: tiling is a MATERIAL UV transform
+(d.uvX = {offset, repeat, rot}, as in the glTF loader) and my setTextureParams passed wrap:true (invalid;
+must be the string 'repeat'). Fix in shim: wrap 'repeat'/'clamp' string; Texture.repeat/offset ->
+uvTransform passed in opts.mat (and set on late-bound materials via d.uvX).
+Result: Catapult-Blade wave-1 frame on weblood now matches the three.js reference (stone floor, green
+knight, textured banner, boulders, HUD); 284 frames, 534 calls, 34,984 tris, 0 JS errors.
