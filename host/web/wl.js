@@ -1047,29 +1047,102 @@ export class Weblood {
 
   // ── render targets + post-processing (Phase 4.1) ──────────────────────────
   /** Offscreen render target (RGBA8 colour + DEPTH_COMPONENT16). */
-  addRenderTarget(w, h) {
+  /** G4 render target: addRenderTarget(w, h, { depthTexture, msaa, srgb }) ->
+   *  { w, h, fbo, tex, depthTex, msaa, msFbo }. Use renderTo(rt) to draw into it and readRenderTarget(rt) to read pixels back. */
+  addRenderTarget(w, h, opts = {}) {
     const gl = this.gl;
     const tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE7);              // dedicated rt unit (0 = static, 1.. = materials)
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, opts.srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.activeTexture(gl.TEXTURE0);
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    const depth = gl.createRenderbuffer();
-    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    let depthTex = null;
+    if (opts.depthTexture) {
+      depthTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D, depthTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthTex, 0);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    } else {
+      const depth = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    }
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('render target incomplete');
+    // optional MSAA target: draw into msFbo, resolve (blit) into fbo (tex [+ depthTex])
+    let msaa = opts.msaa | 0, msFbo = null;
+    if (msaa > 1) {
+      const maxS = gl.getParameter(gl.MAX_SAMPLES) || 4;
+      msaa = Math.min(msaa, maxS);
+      msFbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, msFbo);
+      const crb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, crb);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, msaa, gl.RGBA8, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, crb);
+      const drb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, drb);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, msaa, gl.DEPTH_COMPONENT24, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, drb);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); throw new Error('MSAA render target incomplete'); }
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
     this._invalidateDlist();
-    return { w, h, fbo, tex };
+    return { w, h, fbo, tex, depthTex, msaa: msaa > 1 ? msaa : 0, msFbo };
+  }
+  /** G4: render the scene into rt (MSAA targets resolve into rt.tex / rt.depthTex via blit). */
+  renderTo(rt) {
+    const gl = this.gl;
+    const saveAspect = this.view[ABI.V_ASPECT];
+    this.view[ABI.V_ASPECT] = rt.w / rt.h;
+    const ms = rt.msaa > 1;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, ms ? rt.msFbo : rt.fbo);
+    this._rtTarget = rt;
+    const n = this.render();
+    this._rtTarget = null;
+    if (ms) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rt.msFbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, rt.fbo);
+      gl.blitFramebuffer(0, 0, rt.w, rt.h, 0, 0, rt.w, rt.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      if (rt.depthTex) gl.blitFramebuffer(0, 0, rt.w, rt.h, 0, 0, rt.w, rt.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    this.view[ABI.V_ASPECT] = saveAspect;
+    this._invalidateDlist();
+    return n;
+  }
+  /** G4: read RGBA8 pixels from a render target (bottom-left origin). */
+  readRenderTarget(rt, x = 0, y = 0, w = rt.w, h = rt.h) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fbo);
+    const data = new Uint8Array(w * h * 4);
+    gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { width: w, height: h, data };
+  }
+  /** G4: restrict draws to a scissor rect (canvas pixels, bottom-left origin); null clears. */
+  setScissor(x, y, w, h) {
+    this._scissor = (x === null || x === undefined) ? null : { x: x | 0, y: y | 0, w: w | 0, h: h | 0 };
+    return this;
+  }
+  /** G4: explicit viewport rect (canvas pixels); null restores the full target. */
+  setViewport(x, y, w, h) {
+    this._viewport = (x === null || x === undefined) ? null : { x: x | 0, y: y | 0, w: w | 0, h: h | 0 };
+    return this;
   }
 
   /** M8 custom shader hook: supply your own post-pass fragment shader
@@ -1424,8 +1497,11 @@ export class Weblood {
     if (this.contextLost) return 0;
     const gl = this.gl, st = this.state, dl = this.dl;
     // explicit viewport for the active target (renderPost sets this._rtTarget)
-    if (this._rtTarget) gl.viewport(0, 0, this._rtTarget.w, this._rtTarget.h);
+    if (this._viewport) { const v = this._viewport; gl.viewport(v.x, v.y, v.w, v.h); }
+    else if (this._rtTarget) gl.viewport(0, 0, this._rtTarget.w, this._rtTarget.h);
     else gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    if (this._scissor) { gl.enable(gl.SCISSOR_TEST); gl.scissor(this._scissor.x, this._scissor.y, this._scissor.w, this._scissor.h); this._scissorWas = true; }
+    else if (this._scissorWas) { gl.disable(gl.SCISSOR_TEST); this._scissorWas = false; }
     const _p = this.profOn;
     const _t0 = _p ? performance.now() : 0;
     let _t1 = _t0;
@@ -1433,7 +1509,7 @@ export class Weblood {
     if (_p) { _t1 = performance.now(); this.prof.k += _t1 - _t0; }
     gl.clearColor(this.clearCol[0], this.clearCol[1], this.clearCol[2], 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (n <= 0) return 0;
+    if (n <= 0) { if (this._scissorWas) { gl.disable(gl.SCISSOR_TEST); this._scissorWas = false; } return 0; }
     const skinned = this.geo[ABI.G_SKIN_JOINTS] > 0.5;
     const fresh = st[ABI.H_DLIST_FRESH] > 0.5;
     const cmds = dl[ABI.D_CMD_COUNT] | 0;
@@ -1572,6 +1648,7 @@ export class Weblood {
     }
     this._drawTransparent(dl);
     this._drawOverlays();
+    if (this._scissorWas) { gl.disable(gl.SCISSOR_TEST); this._scissorWas = false; }
     if (_p) this.prof.g += performance.now() - _t1;
     return n;
   }
