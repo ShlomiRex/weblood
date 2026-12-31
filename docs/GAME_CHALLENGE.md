@@ -183,3 +183,15 @@ uMatD.w; standard FS `if (u_matD.w > 0.5) c *= v_colv` (line 3403) — plumbing 
 (terrain) has a colour VBO, but screenshot still white-ish disc with no visible trees -> next probe:
 sample rendered pixels + print world positions/scales of a few tree entities to see whether scenery is
 positioned/scaled wrongly or just unlit/pale.
+
+
+### Material colour fix + controlled SW run (2026-12-31)
+
+Bug: Material ctor did `Object.assign(this, o)` after building Color instances, so `{color: 0x4f7a3c}`
+overwrote `this.color` with a number -> `_matOpts` read undefined channels -> white/garbage material
+colour. Fixed by re-normalizing color/emissive to Color after assign.
+Harness: wait for `navigator.serviceWorker.controller` before navigating (confirmed 'controlled');
+unpkg stack URLs are just the fulfilled module URL — the loaded module is our shim.
+Still observed: pale faceted disc (terrain) + player dot; terrain colour still not applied and no
+trees/sky visible -> next: check colour VBO rebuild (meshColors after addGeometry + pop/push) and
+terrain material values.

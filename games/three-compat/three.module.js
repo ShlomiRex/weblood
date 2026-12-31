@@ -236,6 +236,9 @@ class Material {
     this.size = o.size !== undefined ? o.size : 1; this.visible = true; this.wireframe = !!o.wireframe; this.fog = o.fog !== undefined ? o.fog : true;
     this.map = o.map || null; this.alphaTest = o.alphaTest || 0;
     Object.assign(this, o);
+    // Object.assign overwrote normalized fields when the caller passed raw values (e.g. {color: 0x4f7a3c}): re-normalize
+    if (!this.color || !this.color.isColor) this.color = new Color(this.color !== undefined ? this.color : 0xffffff);
+    if (!this.emissive || !this.emissive.isColor) this.emissive = new Color(this.emissive !== undefined ? this.emissive : 0x000000);
   }
   dispose() { return this; }
   clone() { return new this.constructor(this); }
