@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>weblood — docs & demos</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0b0c10; color: #d8dbe8; font: 15px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+  main { max-width: 780px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 28px; color: #7fd7ff; margin: 0 0 4px; }
+  .sub { color: #8a91a8; margin-bottom: 32px; }
+  h2 { font-size: 15px; color: #9fe8c8; margin: 28px 0 8px; text-transform: uppercase; letter-spacing: .08em; }
+  a { color: #9fc8ff; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { padding: 5px 0; border-bottom: 1px solid #1b2030; }
+  li .d { color: #8a91a8; font-size: 13px; }
+  code { background: #141824; padding: 1px 5px; border-radius: 4px; color: #bfe3ff; }
+  .note { color: #8a91a8; font-size: 13px; margin-top: 26px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>weblood</h1>
+  <div class="sub">A Three.js-shaped game engine with a 100% Blood kernel — zero-import WebAssembly, thin JS hosts (WebGL2 + WebGPU), deterministic fixed-step sim, versioned flat-memory ABI (v7).</div>
+
+  <h2>Demos (serve the repo: <code>python3 -m http.server 8131</code>)</h2>
+  <ul>
+    <li><a href="../examples/01-hello-triangle/index.html">01 — hello triangle</a> <span class="d">the smallest scene</span></li>
+    <li><a href="../examples/02-tunnel-runner/index.html">02 — tunnel runner</a> <span class="d">playable game, keyboard + gamepad + audio</span></li>
+    <li><a href="../examples/03-lit-scene/index.html">03 — lit scene</a> <span class="d">host-textured material, no glTF</span></li>
+    <li><a href="../examples/04-gltf-model/index.html">04 — glTF model</a> <span class="d">loader in the kernel: nodes, UVs, PNG texture</span></li>
+  </ul>
+
+  <h2>Benchmarks</h2>
+  <ul>
+    <li><a href="../bench/scenarios.html">scenario suite vs three.js</a> <span class="d">13 scenarios, gate ≥1.25× — archive in bench/RESULTS.md</span></li>
+    <li><a href="../bench/wgpu.html">WebGL2 vs WebGPU backends</a> <span class="d">golden-hash parity + submit CPU</span></li>
+  </ul>
+
+  <h2>Docs</h2>
+  <ul>
+    <li><a href="../docs/ABI.md">ABI v7</a> <span class="d">the complete host ↔ kernel contract</span></li>
+    <li><a href="../docs/ARCHITECTURE.md">Architecture</a> <span class="d">kernel packages, regions, determinism</span></li>
+    <li><a href="../docs/PLAN.md">Plan</a> <span class="d">phases 0–6 with status</span></li>
+    <li><a href="../docs/PHASE3-FINDINGS.md">Phase 3 findings</a> <span class="d">renderer v1 + the honest three.js comparison</span></li>
+    <li><a href="../docs/PHASE4-FINDINGS.md">Phase 4 findings</a> <span class="d">glTF in Blood, kernel slim-down, perf pass, Phase 4.6</span></li>
+    <li><a href="../docs/PHASE5-FINDINGS.md">Phase 5 findings</a> <span class="d">npm package, host services, WebGPU backend</span></li>
+    <li><a href="../bench/RESULTS.md">Benchmark archive</a> <span class="d">baseline runs rev1–rev3</span></li>
+    <li><a href="../packages/core/README.md">@weblood/core npm package</a> <span class="d">installable host + wasm + TS types</span></li>
+  </ul>
+
+  <div class="note">Docs are plain markdown; open them from the repo or the dev server above. Run the kernel tests with <code>blood test</code> and the wasm gates with <code>./scripts/build-kernel.sh</code>.</div>
+</main>
+</body>
+</html>

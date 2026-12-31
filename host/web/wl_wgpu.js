@@ -1,0 +1,489 @@
+// weblood host — WebGPU backend (ABI v7). Same wasm kernel, same region layout
+// and same WeBlood-style API as the WebGL2 host (wl.js); only the submit path
+// differs: WGSL pipeline, storage buffer for the per-slot static data (instead
+// of the float texture), dynamic-offset-free per-material bind groups, one
+// instanced drawIndexed per kernel command.
+import { ABI } from './wl.js';
+
+const WGSL = /* wgsl */`
+struct Globals {
+  vp: mat4x4<f32>,
+  ld: array<vec4<f32>, 11>,
+};
+@group(0) @binding(0) var<uniform> G: Globals;
+// static per-slot data: 3 vec4 per slot — quat(xyzw) | scale(xyz,0) | tint(rgb,0)
+@group(0) @binding(1) var<storage, read> S: array<vec4<f32>>;
+
+struct MatU { matA: vec4<f32>, matB: vec4<f32> };
+@group(1) @binding(0) var<uniform> M: MatU;
+@group(1) @binding(1) var tex: texture_2d<f32>;
+@group(1) @binding(2) var samp: sampler;
+
+struct VOut {
+  @builtin(position) pos: vec4<f32>,
+  @location(0) col: vec3<f32>,
+  @location(1) uv: vec2<f32>,
+};
+
+fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
+  return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
+}
+
+@vertex fn vs(
+  @location(0) pos: vec3<f32>,
+  @location(1) nrm: vec3<f32>,
+  @location(2) uv: vec2<f32>,
+  @location(3) ipos: vec3<f32>,
+  @location(4) slotf: f32,
+) -> VOut {
+  let slot = i32(slotf + 0.5);
+  let q = S[slot * 3];
+  let sc = S[slot * 3 + 1].xyz;
+  let tn = S[slot * 3 + 2].xyz;
+  let wp = qrot(q, pos * sc) + ipos;
+  let wn = normalize(qrot(q, nrm));
+  var o: VOut;
+  o.pos = G.vp * vec4<f32>(wp, 1.0);
+  // lighting math identical to the GLSL host
+  var lit = G.ld[1].rgb * max(dot(wn, G.ld[0].xyz), 0.0);
+  let cnt = i32(G.ld[2].x);
+  for (var i = 0; i < 4; i++) {
+    if (i >= cnt) { break; }
+    let lp = G.ld[3 + 2 * i];
+    let lc = G.ld[4 + 2 * i];
+    let d = lp.xyz - wp;
+    let dist = max(length(d), 0.0001);
+    var att = clamp(1.0 - dist / lp.w, 0.0, 1.0);
+    att = att * att;
+    lit += lc.rgb * lc.w * att * max(dot(wn, d / dist), 0.0);
+  }
+  let L = normalize(G.ld[0].xyz);
+  let H = normalize(L + vec3<f32>(0.0, 0.0, -1.0));
+  let spec = pow(max(dot(wn, H), 0.0), M.matA.w) * M.matB.x;
+  let col = tn * M.matA.rgb * lit + G.ld[1].rgb * vec3<f32>(spec);
+  let fog = clamp(1.0 - wp.z / 46.0, 0.12, 1.0);
+  o.col = col * fog;
+  o.uv = uv;
+  return o;
+}
+
+@fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
+  return vec4<f32>(i.col * textureSample(tex, samp, i.uv).rgb, 1.0);
+}
+`;
+
+export class WeBloodWgpu {
+  static async load(canvas, opts = {}) {
+    const gpu = navigator.gpu;
+    if (!gpu) throw new Error('webgpu unavailable');
+    const adapter = await gpu.requestAdapter();
+    if (!adapter) throw new Error('no webgpu adapter');
+    const device = await adapter.requestDevice();
+    const res = await fetch(opts.wasmUrl || new URL('./wl.wasm', import.meta.url), { cache: 'no-store' });
+    const { instance } = await WebAssembly.instantiate(await res.arrayBuffer());
+    const w = new WeBloodWgpu();
+    w.e = instance.exports;
+    w.device = device;
+    w.format = gpu.getPreferredCanvasFormat();
+    if (w.e.__wasm_call_ctors) w.e.__wasm_call_ctors();
+    w.abi = w.e.wl_version();
+    w.sp = w.e.blood_alloc(ABI.STATE_FLOATS * 4, 16) >>> 0;
+    w.ip = w.e.blood_alloc(ABI.INPUT_FLOATS * 4, 16) >>> 0;
+    w.vp = w.e.blood_alloc(ABI.VIEW_FLOATS * 4, 16) >>> 0;
+    w.dp = w.e.blood_alloc(ABI.DRAWLIST_FLOATS * 4, 16) >>> 0;
+    w.gp = w.e.blood_alloc(ABI.GEO_FLOATS * 4, 16) >>> 0;
+    if (!w.sp || !w.ip || !w.vp || !w.dp || !w.gp) throw new Error('blood_alloc failed');
+    w.refreshViews();
+    w.input.fill(0);
+    w.view.fill(0);
+    w.keys = 0;
+    w.setCamera([0, 1.0, -4.0], [0, 0.3, 10.0], [0, 1, 0], 1.0472, 0.3, 60.0);
+    w.meshCount = w.e.wl_geo_build(w.gp, ABI.GEO_FLOATS);
+    w.initGpu(canvas);
+    w.reset(opts.seed ?? 1);
+    return w;
+  }
+
+  /** (Re)create typed-array views over the wasm memory regions. */
+  refreshViews() {
+    const buf = this.e.memory.buffer;
+    this.state = new Float32Array(buf, this.sp, ABI.STATE_FLOATS);
+    this.input = new Float32Array(buf, this.ip, ABI.INPUT_FLOATS);
+    this.view = new Float32Array(buf, this.vp, ABI.VIEW_FLOATS);
+    this.dl = new Float32Array(buf, this.dp, ABI.DRAWLIST_FLOATS);
+    this.geo = new Float32Array(buf, this.gp, ABI.GEO_FLOATS);
+  }
+
+  setCamera(eye, target, up, fov, near, far) {
+    const v = this.view;
+    v[ABI.V_EYE] = eye[0]; v[ABI.V_EYE + 1] = eye[1]; v[ABI.V_EYE + 2] = eye[2];
+    v[ABI.V_TARGET] = target[0]; v[ABI.V_TARGET + 1] = target[1]; v[ABI.V_TARGET + 2] = target[2];
+    v[ABI.V_UP] = up[0]; v[ABI.V_UP + 1] = up[1]; v[ABI.V_UP + 2] = up[2];
+    v[ABI.V_FOV] = fov; v[ABI.V_NEAR] = near; v[ABI.V_FAR] = far;
+    if (!v[ABI.V_ASPECT]) v[ABI.V_ASPECT] = 1.5;
+  }
+
+  resize(cssW, cssH, dpr = 1) {
+    this.canvas.width = Math.max(1, Math.round(cssW * dpr));
+    this.canvas.height = Math.max(1, Math.round(cssH * dpr));
+    this.view[ABI.V_ASPECT] = this.canvas.width / this.canvas.height;
+    this._makeDepth(this.canvas.width, this.canvas.height);
+  }
+
+  _makeDepth(w, h) {
+    if (this._depthTex) this._depthTex.destroy();
+    this._depthTex = this.device.createTexture({
+      size: [w, h], format: 'depth24plus',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    this._depthView = this._depthTex.createView();
+  }
+
+  reset(seed = 1) { this.e.wl_reset(this.sp, ABI.STATE_FLOATS, seed); }
+  setKey(bit, down) { if (down) this.keys |= bit; else this.keys &= ~bit; }
+
+  enablePointerLock() {
+    const c = this.canvas;
+    c.addEventListener('click', () => { if (document.pointerLockElement !== c) c.requestPointerLock(); });
+    addEventListener('mousemove', e => {
+      if (document.pointerLockElement === c) {
+        this.input[ABI.I_PTR_X] += e.movementX;
+        this.input[ABI.I_PTR_Y] += e.movementY;
+      }
+    });
+  }
+
+  pollGamepad() {
+    if (!navigator.getGamepads) return null;
+    for (const p of navigator.getGamepads()) {
+      if (!p) continue;
+      const b = p.buttons[0];
+      return [p.axes[0] || 0, p.axes[1] || 0, !!(b && b.pressed)];
+    }
+    return null;
+  }
+  enableGamepad() { this.gamepad = true; return this; }
+
+  step(dtSeconds) {
+    let keys = this.keys;
+    if (this.gamepad) {
+      const pad = this.pollGamepad();
+      if (pad) {
+        this.input[ABI.I_PAD_X] = pad[0];
+        this.input[ABI.I_PAD_Y] = pad[1];
+        if (pad[0] < -0.5) keys |= ABI.KEY_LEFT;
+        if (pad[0] > 0.5) keys |= ABI.KEY_RIGHT;
+        if (pad[2]) keys |= ABI.KEY_RESTART;
+      }
+    }
+    this.input[ABI.I_KEYS] = keys;
+    return this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, dtSeconds);
+  }
+
+  drainEvents() {
+    const n = Math.min(this.state[ABI.H_EV_COUNT] | 0, ABI.EV_MAX);
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const o = ABI.EVENTS_BASE + i * ABI.EV_STRIDE;
+      out.push({ type: this.state[o] | 0, a: this.state[o + 1], b: this.state[o + 2] });
+    }
+    this.state[ABI.H_EV_COUNT] = 0;
+    return out;
+  }
+
+  unlockAudio() {
+    if (!this.audio) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      this.audio = new AC();
+    }
+    if (this.audio.state === 'suspended') this.audio.resume();
+    return true;
+  }
+
+  beep(type = 1) {
+    if (!this.audio || this.audio.state !== 'running') return false;
+    const ctx = this.audio, t = ctx.currentTime;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = type === 1 ? 'sawtooth' : 'sine';
+    osc.frequency.setValueAtTime(type === 1 ? 220 : 660, t);
+    osc.frequency.exponentialRampToValueAtTime(type === 1 ? 55 : 440, t + 0.18);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.25, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.24);
+    return true;
+  }
+
+  hero(mesh, scale) { return this.e.wl_hero(this.sp, ABI.STATE_FLOATS, mesh, scale) >>> 0; }
+  spawn(mesh, x, y, z, scale) {
+    return this.e.wl_spawn(this.sp, ABI.STATE_FLOATS, mesh, x, y, z, scale) >>> 0;
+  }
+
+  setMaterialTex(matId, texSlot) {
+    this.geo[ABI.G_MAT_TBL + matId * ABI.MAT_HDR + ABI.MAT_TEX] = texSlot;
+    this.createMaterialGroups();
+  }
+
+  _uploadBitmap(bitmap) {
+    const t = this.device.createTexture({
+      size: [bitmap.width, bitmap.height], format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    this.device.queue.copyExternalImageToTexture({ source: bitmap, flipY: true }, { texture: t }, [bitmap.width, bitmap.height]);
+    return t;
+  }
+
+  async addTexture(url) {
+    const img = await createImageBitmap(await (await fetch(url, { cache: 'no-store' })).blob());
+    const slot = this.textures.length;
+    this.textures[slot] = this._uploadBitmap(img);
+    this.createMaterialGroups();
+    return slot;
+  }
+
+  async loadGltf(jsonUrl, binUrl) {
+    const [jres, bres] = await Promise.all([
+      fetch(jsonUrl, { cache: 'no-store' }), fetch(binUrl, { cache: 'no-store' }),
+    ]);
+    const jb = new Uint8Array(await jres.arrayBuffer());
+    const bb = new Uint8Array(await bres.arrayBuffer());
+    const jn = Math.max(jb.length, 4), bn = Math.max(bb.length, 4);
+    const jp = this.e.blood_alloc(jn, 16) >>> 0, bp = this.e.blood_alloc(bn, 16) >>> 0;
+    if (!jp || !bp) throw new Error('blood_alloc failed (gltf buffers)');
+    new Uint8Array(this.e.memory.buffer, jp, jb.length).set(jb);
+    new Uint8Array(this.e.memory.buffer, bp, bb.length).set(bb);
+    const total = this.e.wl_gltf_load(jp, jb.length, bp, bb.length, this.gp, ABI.GEO_FLOATS) >>> 0;
+    this.e.blood_free(jp, jn);
+    this.e.blood_free(bp, bn);
+    this.refreshViews();
+    this.meshCount = total;
+    if (total > 0) {
+      const doc = JSON.parse(new TextDecoder().decode(jb));
+      const imgs = doc.images || [];
+      const base = new URL(jsonUrl, location.href);
+      const bitmaps = await Promise.all(imgs.map(async (im) => {
+        if (!im.uri || im.uri.startsWith('data:')) return null;
+        const r = await fetch(new URL(im.uri, base).href);
+        return await createImageBitmap(await r.blob());
+      }));
+      this.initGpu(this.canvas);
+      for (let i = 0; i < bitmaps.length; i++) {
+        if (bitmaps[i]) this.textures[i + 1] = this._uploadBitmap(bitmaps[i]);
+      }
+      this.createMaterialGroups();
+    }
+    return total;
+  }
+
+  /** (Re)build the whole GPU pipeline state from the geo region. */
+  initGpu(canvas) {
+    this.canvas = canvas;
+    const device = this.device;
+    this.ctx = canvas.getContext('webgpu');
+    this.ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
+
+    const module = device.createShaderModule({ code: WGSL });
+    const bgl0 = device.createBindGroupLayout({ entries: [
+      { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+      { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+    ]});
+    const bgl1 = device.createBindGroupLayout({ entries: [
+      { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+      { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+    ]});
+    this.l0 = bgl0; this.l1 = bgl1;
+    this.pipeline = device.createRenderPipeline({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [bgl0, bgl1] }),
+      vertex: {
+        module, entryPoint: 'vs',
+        buffers: [
+          { arrayStride: 32, attributes: [
+            { shaderLocation: 0, offset: 0, format: 'float32x3' },   // pos
+            { shaderLocation: 1, offset: 12, format: 'float32x3' },  // nrm
+            { shaderLocation: 2, offset: 24, format: 'float32x2' },  // uv
+          ]},
+          { arrayStride: 16, stepMode: 'instance', attributes: [
+            { shaderLocation: 3, offset: 0, format: 'float32x3' },   // instance pos
+            { shaderLocation: 4, offset: 12, format: 'float32' },    // slot
+          ]},
+        ],
+      },
+      fragment: { module, entryPoint: 'fs', targets: [{ format: this.format }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
+    });
+
+    // globals: vp (16 f32) + lights (44 f32) = 240 bytes
+    this.globalsBuf = device.createBuffer({ size: 240, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.gf = new Float32Array(60);
+    // static per-slot storage: ENT_CAP * 12 f32
+    this.staticBuf = device.createBuffer({ size: ABI.ENT_CAP * 12 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(this.staticBuf, 0,
+      this.state.subarray(ABI.STATIC_BASE, ABI.STATIC_BASE + ABI.ENT_CAP * ABI.STATIC_STRIDE));
+    this.group0 = device.createBindGroup({ layout: bgl0, entries: [
+      { binding: 0, resource: { buffer: this.globalsBuf } },
+      { binding: 1, resource: { buffer: this.staticBuf } },
+    ]});
+    this.instanceBuf = device.createBuffer({ size: ABI.MAX_INST_FLOATS * 4, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    this.sampler = device.createSampler({
+      magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge',
+    });
+
+    // default 1x1 white texture at slot 0 (rebuilt on every initGpu)
+    const wt = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    device.queue.writeTexture({ texture: wt }, new Uint8Array([255, 255, 255, 255]), { bytesPerRow: 4, rowsPerImage: 1 }, [1, 1]);
+    const keep = this.textures || [];
+    this.textures = [wt];
+    for (let i = 1; i < keep.length; i++) if (keep[i]) this.textures[i] = keep[i];
+
+    // meshes
+    this.meshes = [];
+    const meshCount = this.geo[ABI.G_MESH_COUNT] | 0;
+    for (let m = 0; m < meshCount; m++) {
+      const ho = ABI.G_MESH_TBL + m * ABI.MESH_HDR;
+      const voff = this.geo[ho + ABI.MESH_VOFF] | 0;
+      const vcount = this.geo[ho + ABI.MESH_VCOUNT] | 0;
+      const ioff = this.geo[ho + ABI.MESH_IOFF] | 0;
+      const icount = this.geo[ho + ABI.MESH_ICOUNT] | 0;
+      const vbo = device.createBuffer({ size: vcount * 32, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(vbo, 0, this.geo.subarray(voff, voff + vcount * 8));
+      const idx = new Uint16Array(Math.ceil(icount / 2) * 2);   // pad to 4-byte size for writeBuffer
+      for (let k = 0; k < icount; k++) idx[k] = this.geo[ioff + k];
+      const ibo = device.createBuffer({ size: Math.max(4, idx.byteLength), usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(ibo, 0, idx);
+      this.meshes.push({ vbo, ibo, idxCount: icount });
+    }
+    this._makeDepth(canvas.width || 1, canvas.height || 1);
+    this.createMaterialGroups();
+  }
+
+  createMaterialGroups() {
+    const device = this.device;
+    this.matGroups = [];
+    const matCount = this.geo[ABI.G_MAT_COUNT] | 0;
+    for (let m = 0; m < matCount; m++) {
+      const o = ABI.G_MAT_TBL + m * ABI.MAT_HDR;
+      const u = new Float32Array(8);
+      u[0] = this.geo[o + ABI.MAT_R]; u[1] = this.geo[o + ABI.MAT_G]; u[2] = this.geo[o + ABI.MAT_B];
+      u[3] = this.geo[o + ABI.MAT_SPEC_POW];
+      u[4] = this.geo[o + ABI.MAT_SPEC_INT];
+      const buf = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(buf, 0, u);
+      const texIx = this.geo[o + ABI.MAT_TEX] | 0;
+      const tex = this.textures[texIx] || this.textures[0];
+      this.matGroups[m] = device.createBindGroup({ layout: this.l1, entries: [
+        { binding: 0, resource: { buffer: buf } },
+        { binding: 1, resource: tex.createView() },
+        { binding: 2, resource: this.sampler },
+      ]});
+    }
+  }
+
+  /** Cull + emit in the kernel, then record one instanced drawIndexed per command. */
+  render() {
+    if (!this.ctx) return 0;
+    const n = this.e.wl_render(this.sp, ABI.STATE_FLOATS, this.vp, ABI.VIEW_FLOATS, this.dp, ABI.DRAWLIST_FLOATS, this.gp, ABI.GEO_FLOATS);
+    const device = this.device, q = device.queue;
+    this.gf.set(this.view.subarray(ABI.V_VP, ABI.V_VP + 16), 0);
+    this.gf.set(this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS), 16);
+    q.writeBuffer(this.globalsBuf, 0, this.gf);
+    const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;
+    if (dmax > dmin) {
+      q.writeBuffer(this.staticBuf, dmin * 12 * 4,
+        this.state.subarray(ABI.STATIC_BASE + dmin * 12, ABI.STATIC_BASE + dmax * 12));
+      this.state[ABI.H_DIRTY_MIN] = ABI.ENT_CAP;
+      this.state[ABI.H_DIRTY_MAX] = 0;
+    }
+    if (n > 0) q.writeBuffer(this.instanceBuf, 0, this.dl.subarray(ABI.D_INST, ABI.D_INST + n * ABI.INST_STRIDE));
+
+    const target = this._target || this.ctx.getCurrentTexture();
+    const enc = device.createCommandEncoder();
+    const pass = enc.beginRenderPass({
+      colorAttachments: [{
+        view: target.createView(),
+        clearValue: { r: 0.043, g: 0.047, b: 0.063, a: 1 },
+        loadOp: 'clear', storeOp: 'store',
+      }],
+      depthStencilAttachment: {
+        view: this._depthView,
+        depthClearValue: 1.0, depthLoadOp: 'clear', depthStoreOp: 'store',
+      },
+    });
+    if (n > 0) {
+      pass.setPipeline(this.pipeline);
+      pass.setBindGroup(0, this.group0);
+      const cmds = this.dl[ABI.D_CMD_COUNT] | 0;
+      for (let c = 0; c < cmds; c++) {
+        const o = ABI.D_CMDS + c * ABI.CMD_STRIDE;
+        const meshIx = this.dl[o + 1] | 0, first = this.dl[o + 3] | 0, count = this.dl[o + 4] | 0;
+        const mesh = this.meshes[meshIx];
+        if (!mesh || count <= 0) continue;
+        const matIx = this.geo[ABI.G_MESH_TBL + meshIx * ABI.MESH_HDR + ABI.MESH_MAT] | 0;
+        pass.setBindGroup(1, this.matGroups[matIx] || this.matGroups[0]);
+        pass.setVertexBuffer(0, mesh.vbo);
+        pass.setVertexBuffer(1, this.instanceBuf, first * 16);
+        pass.setIndexBuffer(mesh.ibo, 'uint16');
+        pass.drawIndexed(mesh.idxCount, count);
+      }
+    }
+    pass.end();
+    q.submit([enc.finish()]);
+    return n;
+  }
+
+  /** Golden-image hash — async (WebGPU readback needs mapAsync). Same scene as
+   *  the WebGL2 host: seed 1, 60 steps, 256x256, FNV-1a over RGBA (bottom-up). */
+  async golden(wpx = 256, hpx = 256) {
+    const device = this.device;
+    const saveW = this.canvas.width, saveH = this.canvas.height;
+    const tex = device.createTexture({
+      size: [wpx, hpx], format: this.format,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+    });
+    const depth = device.createTexture({ size: [wpx, hpx], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+    const savedDepth = this._depthView;
+    this._depthView = depth.createView();
+    this._target = tex;
+    this.view[ABI.V_ASPECT] = wpx / hpx;
+    this.reset(1);
+    for (let i = 0; i < 60; i++) { this.step(0.0167); this.render(); }
+    this._target = null;
+    this._depthView = savedDepth;
+    depth.destroy();
+    const bpr = Math.ceil(wpx * 4 / 256) * 256;
+    const buf = device.createBuffer({ size: bpr * hpx, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = device.createCommandEncoder();
+    enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: bpr }, [wpx, hpx]);
+    device.queue.submit([enc.finish()]);
+    await buf.mapAsync(GPUMapMode.READ);
+    const raw = new Uint8Array(buf.getMappedRange());
+    let h = 0xcbf29ce484222325n;
+    const P = 0x100000001b3n, M = (1n << 64n) - 1n;
+    const bgra = this.format === 'bgra8unorm';
+    for (let y = hpx - 1; y >= 0; y--) {            // bottom-up like gl.readPixels
+      const row = y * bpr;
+      for (let x = 0; x < wpx; x++) {
+        const o = row + x * 4;
+        if (bgra) {
+          h = ((h ^ BigInt(raw[o + 2])) * P) & M;
+          h = ((h ^ BigInt(raw[o + 1])) * P) & M;
+          h = ((h ^ BigInt(raw[o])) * P) & M;
+          h = ((h ^ BigInt(raw[o + 3])) * P) & M;
+        } else {
+          for (let c = 0; c < 4; c++) h = ((h ^ BigInt(raw[o + c])) * P) & M;
+        }
+      }
+    }
+    buf.unmap();
+    buf.destroy();
+    tex.destroy();
+    this.canvas.width = saveW; this.canvas.height = saveH;
+    this.view[ABI.V_ASPECT] = saveW / saveH;
+    this._makeDepth(saveW, saveH);
+    return '0x' + h.toString(16);
+  }
+}

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>weblood — WebGPU vs WebGL2 backends</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c10; color: #e8e8ef; font: 12px/1.45 "SF Mono", Menlo, monospace; overflow: hidden; }
+  #stage { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; }
+  canvas { width: 100%; height: 100%; display: block; }
+  #panel { position: absolute; top: 10px; left: 10px; right: 10px; max-width: 900px; background: rgba(10,12,18,.92); border: 1px solid #2a2f3e; border-radius: 8px; padding: 10px 14px; max-height: 90vh; overflow: auto; }
+  h1 { font-size: 13px; margin: 0 0 6px; color: #7fd7ff; font-weight: normal; }
+  button { background: #1a2030; color: #cfd6ea; border: 1px solid #39415a; border-radius: 5px; padding: 3px 10px; margin: 4px 0; cursor: pointer; font: inherit; }
+  table { border-collapse: collapse; margin-top: 6px; width: 100%; }
+  td, th { border: 1px solid #2a2f3e; padding: 2px 8px; text-align: right; white-space: nowrap; }
+  th { color: #7fd7ff; font-weight: normal; }
+  td.l, th.l { text-align: left; }
+  .ok { color: #7dffa8; } .bad { color: #ff7d7d; } .dim { color: #8a91a8; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv-gl"></canvas>
+  <canvas id="cv-gpu"></canvas>
+</div>
+<div id="panel">
+  <h1>weblood backends — WebGL2 (left) vs WebGPU (right): golden hash parity + tunnel frame CPU</h1>
+  <div class="dim" id="live">loading…</div>
+  <button id="run">Run benchmark</button>
+  <div id="golden"></div>
+  <table id="results"></table>
+  <div id="gate"></div>
+</div>
+<script type="module" src="./wgpu.js"></script>
+</body>
+</html>
