@@ -534,6 +534,7 @@ export class Weblood {
     gl.bindVertexArray(this._postVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
+    gl.bindTexture(gl.TEXTURE_2D, null);   // avoid rt.tex staying on unit 0 -> feedback loop on next scene pass
     gl.enable(gl.DEPTH_TEST);
     this.view[ABI.V_ASPECT] = saveAspect;
     this._invalidateDlist();                    // scene program/state was replaced

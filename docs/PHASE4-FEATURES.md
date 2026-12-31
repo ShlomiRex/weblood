@@ -159,3 +159,15 @@ direct render, i.e. the scene itself is much dimmer there than in example 15;
 unresolved — suspects: setSun interaction or ambient handling in this page).
 Hook compile/link/draw verified error-free via renderPost (pixels read back).
 Remaining M8: main-pass material shader hook, env/IBL, KTX2, Draco, morphs.
+
+
+### 4.8a follow-up — renderPost feedback-loop fix (host)
+renderPost left rt.tex bound on texture unit 0 after the blit; the next scene
+pass (into the same FBO) with an untextured material sampled rt.tex while it was
+attached -> drawElementsInstanced raised GL_INVALID_OPERATION (1282) and the
+scene silently vanished. Fixed: unbind TEXTURE_2D on unit 0 after the blit
+(wl.js renderPost). Verified: GL error cleared, example 02 golden unchanged
+0xd6939835f4fba2af. Still open: example 16 cube still not visible in the rt
+pass (no GL error, rt readback = clear colour 29, default-framebuffer render of
+the same frame draws fine with bright max 765) — next step: probe default vs rt
+render of the identical frame (aspect/viewport/clear differences).
