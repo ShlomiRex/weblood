@@ -160,3 +160,14 @@ Not a three.js suite scenario (suite stays 20/20) — Flamingo.glb morph wing fl
 Probe evidence: morph.gltf quad t0 y[62,136] -> t1 (weight 1) y[84,168] -> t2 back; Flamingo.glb
 weights [1,0,0,0] -> [0,0,0,.5] -> 0, wing bbox x[86,240] -> [46,278] at t=0.25, n 3518 -> 4303;
 demo 24: morph meshes 2, calls 3, tris 550, HUD weights live. Golden 0xd6939835f4fba2af held.
+
+
+## G10 picking & controls showcase (examples/25-picking)
+
+Not a three.js suite scenario (suite stays 20/20) — 8 meshes + 2 sprites + line with triangle-accurate
+picking and OrbitControls. Probe evidence: entity cube centre hit d 6.25 face 2 point [0,0,0.75],
+just-outside-face null (exact), layers 0/near 10/far 1 -> null, line p[0,1.2,0], point p[0,-1.49,0],
+rotated corner x 0.81, instanced 6.5/7.5; sprite [255,38,64] billboard, pick kind sprite; orbit drag
+yaw -0.3 / wheel dist 8->7.1 / pan target moved; trackball moved 2.36 dist kept 8; pointerlock yaw
+3.054 pitch 0.044 z 6->4.01; demo 25: box click mesh id 2 d 8.35 face 1 selected "box #1", sprite click
+d 7.77, calls 9 / tris 1972. Golden 0xd6939835f4fba2af held throughout.

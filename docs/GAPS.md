@@ -372,3 +372,14 @@ manual override. End-to-end Flamingo.glb verified (weights [1,0,0,0] -> [0,0,0,.
 x[86,240] -> [46,278] at t=0.25) plus morph.gltf quad (t0 y[62,136] -> t1 y[84,168] -> t2 back).
 Morph colour targets (COLOR_0) explicitly waived (positions + normals only). Demo examples/24-morph.
 GL golden 0xd6939835f4fba2af held throughout.
+
+
+## G10 exit note (picking & interaction)
+
+Every §9 row is ✅ GL or explicitly waived with a reason: triangle-accurate Raycaster ✅ (meshes,
+instanced positions, lines, points, sprites, visible, recursive list, layers, near/far/maxDist),
+sprites/billboards ✅ (addSprite camera-facing quads, pickable), host controls ✅ (OrbitControls,
+TrackballControls, PointerLockControls via createControls), mouse/touch -> game input ✅ (existing).
+Explicit waivers: Fly/Drag controls, TransformControls/gizmos (UI tooling, not engine core). Also
+fixed setQuat/setScale/setTint to write the static transform region (they were no-ops). Demo
+examples/25-picking; GL golden 0xd6939835f4fba2af held throughout.

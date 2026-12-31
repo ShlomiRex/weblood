@@ -170,6 +170,13 @@ H_ANIM_T with a host clock for skinless docs, setMorphWeights override; end-to-e
 morph.gltf verified; demo examples/24-morph. Morph colour targets waived. GL golden 0xd6939835f4fba2af
 held throughout; §12 parity debt rows updated.
 
+**G10 (Picking & controls) — COMPLETE.** Every §9 row ✅ GL or explicitly waived (Fly/Drag controls,
+TransformControls/gizmos waived). Shipped: triangle-accurate Raycaster (Möller–Trumbore; meshes,
+instanced positions, lines, points, sprites, recursive lists, layers, near/far/maxDist), upgraded
+pick(); sprites/billboards (addSprite, camera-facing, pickable); OrbitControls / TrackballControls /
+PointerLockControls (createControls); fixed setQuat/setScale/setTint (static transform region); demo
+examples/25-picking. GL golden 0xd6939835f4fba2af held throughout; §12 parity debt rows updated.
+
 Pins: `blood test` 55/55 · checksum `334276854849676808` · webgl2 golden
 `0xd6939835f4fba2af` · webgpu = metal golden `0x92cd3d0bb5ac71bd` (native
 `--golden-only` match=YES) · gate script `./scripts/check-pins.sh`.
