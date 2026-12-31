@@ -1,2 +1,2 @@
-/// wl.gltf — stub created by Phase 0; implementation lands in its plan phase.
+/// wl.gltf — glTF 2.0 parsing into arenas (Phase 4; stub in Phase 2).
 namespace wl.gltf

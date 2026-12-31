@@ -11,6 +11,14 @@
 </head>
 <body>
 <div id="out">loading kernel…</div>
-<script type="module" src="./wl.js"></script>
+<script type="module">
+  // Phase-0 smoke test, still useful: the host can load the kernel and read its ABI.
+  import { Weblood } from './wl.js';
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 64;
+  const w = await Weblood.load(canvas);
+  document.getElementById('out').textContent = `weblood ABI ${w.abi}`;
+  window.__weblood = { abi: w.abi };
+</script>
 </body>
 </html>

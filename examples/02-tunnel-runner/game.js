@@ -1,0 +1,69 @@
+// Examples 02 — tunnel-runner, reborn on the weblood engine.
+// The game logic lives entirely in the Blood kernel; this file is just the
+// demo: keyboard -> input region, one rAF loop, an HUD with the CPU cost.
+import { Weblood, ABI } from '../../host/web/wl.js';
+
+const canvas = document.getElementById('view');
+canvas.width = innerWidth; canvas.height = innerHeight;
+const w = await Weblood.load(canvas);
+w.resize(canvas.width, canvas.height);
+
+const KEYMAP = {
+  ArrowLeft: ABI.KEY_LEFT, a: ABI.KEY_LEFT,
+  ArrowRight: ABI.KEY_RIGHT, d: ABI.KEY_RIGHT,
+  r: ABI.KEY_RESTART, R: ABI.KEY_RESTART,
+  Escape: ABI.KEY_ESC,
+};
+addEventListener('keydown', e => { const b = KEYMAP[e.key]; if (b) { w.setKey(b, true); e.preventDefault(); } });
+addEventListener('keyup', e => { const b = KEYMAP[e.key]; if (b) w.setKey(b, false); });
+addEventListener('resize', () => { canvas.width = innerWidth; canvas.height = innerHeight; w.resize(canvas.width, canvas.height); });
+
+const hud = document.getElementById('hud');
+let frames = 0, cpuSum = 0, cpuN = 0, fpsN = 0, fpsT0 = performance.now();
+let deadFrames = 0;
+let last = performance.now();
+
+function frame() {
+  try {
+    frameBody();
+  } catch (err) {
+    window.__frameErr = String(err.message) + ' @ ' + String(err.stack || '').slice(0, 300);
+    requestAnimationFrame(frame);   // keep the loop alive so the error is visible
+  }
+}
+function frameBody() {
+  const now = performance.now();
+  const dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+
+  const c0 = performance.now();
+  w.step(dt);
+  w.render();
+  const ms = performance.now() - c0;
+  if (frames > 30) { cpuSum += ms; cpuN++; }   // skip warm-up frames
+  frames++;
+
+  // auto-restart shortly after a crash, exercising the kernel's restart edge:
+  // hold the key bit while dead, release it the moment the world is alive again
+  if (w.state[ABI.H_ALIVE] < 0.5) {
+    deadFrames++;
+    if (deadFrames >= 40) w.setKey(ABI.KEY_RESTART, true);
+  } else {
+    deadFrames = 0;
+    w.setKey(ABI.KEY_RESTART, false);
+  }
+
+  fpsN++;
+  if (now - fpsT0 >= 250) {
+    const fps = fpsN * 1000 / (now - fpsT0);
+    const cpu = cpuN ? cpuSum / cpuN : 0;
+    hud.textContent = `weblood · tunnel-runner — ABI ${w.abi}\n` +
+      `distance ${w.state[ABI.H_DIST].toFixed(0)}   speed ${w.state[ABI.H_SPEED].toFixed(1)}   visible ${w.state[ABI.H_VISIBLE].toFixed(0)}\n` +
+      `cpu/frame ${cpu.toFixed(3)} ms   fps ${fps.toFixed(0)}` +
+      (w.state[ABI.H_ALIVE] < 0.5 ? '\nCRASHED — press R to restart' : '');
+    cpuSum = 0; cpuN = 0; fpsN = 0; fpsT0 = now;
+  }
+  requestAnimationFrame(frame);
+}
+window.__wl = { w, ABI };
+requestAnimationFrame(frame);

@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: Phase 1 complete** — Phase 0: workspace + wasm build gates + host shell. Phase 1: `wl.math` (Vec3, Mat4, Quat, LCG) and `wl.pool` (fixed-capacity SOA pool), 23 tests green. Phase 2 (scene + sim: playable tunnel-runner) is next.
+**Status: Phase 2 complete** — the engine runs a playable 3D tunnel-runner in the browser: 42 kernel tests green, native ↔ wasm checksum gate (`4968370717843453237`), 500 obstacles → 501 instances at ~0.2 ms CPU/frame, 16 KB zero-import wasm. Open `examples/02-tunnel-runner/` over any static server. Phase 3 (WebGL2 renderer v1: meshes, materials, lights) is next.
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

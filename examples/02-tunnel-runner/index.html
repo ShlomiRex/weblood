@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>weblood — 02 tunnel-runner</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c10; overflow: hidden; }
+  canvas { width: 100vw; height: 100vh; display: block; }
+  #hud { position: absolute; top: 12px; left: 12px; color: #e8e8ef; font: 13px/1.5 "SF Mono", Menlo, monospace;
+    background: rgba(10,12,18,.88); border: 1px solid #2a2f3e; border-radius: 8px; padding: 10px 14px; white-space: pre; }
+  #hud b { color: #7fd7ff; font-weight: normal; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud"><b>weblood</b> loading kernel…</div>
+<script type="module" src="./game.js"></script>
+</body>
+</html>
