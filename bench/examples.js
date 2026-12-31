@@ -135,12 +135,14 @@ async function benchPaired(blood, three) {
   await settle();
   const bs = [], ts = [];
   for (let r = 0; r < R; r++) {
-    let t0 = performance.now();
-    for (let i = 0; i < B; i++) blood();
-    bs.push((performance.now() - t0) / B);
-    t0 = performance.now();
-    for (let i = 0; i < B; i++) three();
-    ts.push((performance.now() - t0) / B);
+    let t0;
+    if ((r & 1) === 0) {                       // even rounds: blood block first
+      t0 = performance.now(); for (let i = 0; i < B; i++) blood(); bs.push((performance.now() - t0) / B);
+      t0 = performance.now(); for (let i = 0; i < B; i++) three(); ts.push((performance.now() - t0) / B);
+    } else {                                   // odd rounds: three block first
+      t0 = performance.now(); for (let i = 0; i < B; i++) three(); ts.push((performance.now() - t0) / B);
+      t0 = performance.now(); for (let i = 0; i < B; i++) blood(); bs.push((performance.now() - t0) / B);
+    }
   }
   const med = (a) => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
   const b = med(bs), t = med(ts);

@@ -694,3 +694,27 @@ account for flush-stall ordering. Next session: either restart Chrome between
 runs for solo medians, or build the in-page paired protocol that does not
 suffer ordering bias (e.g. randomise who goes first per round and report both
 orders).
+
+
+## Order-balanced paired protocol (even rounds blood-first, odd three-first)
+
+Result (same-run, 40 rounds x 50-frame blocks per side, median):
+| scenario | blood | three | ratio |
+|---|---|---|---|
+| geometries_12 | 0.070 ms | 0.032 ms | 0.46x FAIL |
+| instancing_dynamic_1000 | 0.18 ms | 1.502 ms | 8.34x PASS (three-side variance) |
+| animation_skinning_blending | 0.152 ms | 0.058 ms | 0.38x FAIL |
+
+Alternating order does not remove the flush-stall bias: in the sequence
+b,t | t,b | b,t | t,b, half of our blocks still follow a three block, and the
+median mixes penalised and clean blocks. Same-run paired still moves every
+verdict (Xbot solo 1.85x -> paired 0.38x; dynamic_1000 solo 0.48x -> paired
+8.34x) — i.e. on this machine the ordering of GPU work, not our CPU code,
+decides most sub-ms scenario verdicts. Xbot's own CPU work is measured at
+0.019 ms (animator) with the render kernel at 0.0008 ms; the rest is
+environment-dependent GL stall.
+
+Next protocol idea (needs real code): drain the GPU between blocks (gl.finish
++ a readPixels fence on the finished context) inside the paired loop so each
+block starts from an idle GPU; if ANGLE's finish is lazy, a 1x1 readPixels
+forces completion. Only then can paired blocks be compared fairly.
