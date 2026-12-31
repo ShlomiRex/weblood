@@ -2756,6 +2756,8 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
   }
   setMaterial(m, opts = {}) {
     const d = this._mat(m);
+    if (this._matCache) this._matCache[m] = null;   // invalidate uniform signature cache (was ignoring runtime edits)
+    if (this._matSig) this._matSig.last = null;
     if (opts.kind !== undefined) {
       const K = { phong: 0, basic: 1, lambert: 2, toon: 3, matcap: 4, normal: 5, depth: 6, standard: 7, physical: 8, distance: 9 };
       d.kind = typeof opts.kind === 'string' ? (K[opts.kind] ?? 0) : opts.kind | 0;

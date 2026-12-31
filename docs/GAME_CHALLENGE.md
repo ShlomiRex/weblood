@@ -358,3 +358,16 @@ hemisphere 0.17. Terrain vertex colours (green 0.48 0.89 0.61) still do not tint
 (v_colv appears to be white in the draw), so vcol path in the GL draw is the next bug to fix.
 Change: shim light intensities scaled by 1/pi to match three r160 physical light units (uncommitted at
 time of writing; host still clamps sun colour).
+
+
+### Visual-parity probes (round 2, 2026-12-31)
+- Fix: setMaterial() now invalidates _matCache[m] (runtime material edits were ignored by the uniform
+  signature cache). Pins 55/55, native match=YES.
+- Verified light units: u_ld sun = [0.43, 0.41, 0.36] = colour(1.0,0.957,0.839) * 1.35/pi; env hemisphere
+  0.17; exposure 1.05 -> host light path is now correct (earlier probe read w.view kernel copy, not u_ld).
+- wl_noterrain=1 removes the white hills -> the white hills ARE the terrain (mesh with 40401 verts, matId 5);
+  a white rounded blob (water) stays.
+- BUT: setMaterial(5,{color:[1,0.1,0.1]}) produces NO visual change even with the cache invalidated ->
+  the standard-kind draw for terrain does not use matDB[5]'s edited uniforms (upload site mismatch or
+  another material id used in the draw command). Next: trace which matIx the terrain draw command carries
+  and which upload site feeds u_matA/u_matD.
