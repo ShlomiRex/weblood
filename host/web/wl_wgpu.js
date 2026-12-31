@@ -190,6 +190,20 @@ fn tmNeutral(c: vec3<f32>) -> vec3<f32> {
       amb = amb + textureSample(envTex, samp, euv).rgb * M.matB.w;
     }
     col = ((kD * albedo * (1.0 / 3.14159265) + specT) * ndl * G.ld[1].rgb + kD * albedo * amb) * i.fog;
+    let coat = clamp(M.matC.z, 0.0, 1.0);
+    if (coat > 0.0) {                           // G14.9: clearcoat extra specular lobe (F0 0.04, fixed coat roughness 0.1)
+      let ca = 0.01; let ca2 = ca * ca;
+      let cdd = ndh * ndh * (ca2 - 1.0) + 1.0;
+      let cD = ca2 / (3.14159265 * cdd * cdd);
+      let cF = 0.04 + 0.96 * pow(1.0 - vdh, 5.0);
+      let cSpec = min(cD * 0.25, 8.0) * cF;
+      col = col + coat * (vec3<f32>(cSpec) * 0.08 * G.ld[1].rgb * ndl + amb * 0.25) * i.fog;
+    }
+    let sheen = clamp(M.matC.w, 0.0, 1.0);
+    if (sheen > 0.0) {                          // G14.9: sheen fresnel grazing lift
+      let fres = pow(1.0 - ndv, 4.0);
+      col = col + sheen * fres * (amb * 0.5 + G.ld[1].rgb * ndl * 0.3) * i.fog;
+    }
   } else if (kind == 3) {                      // toon (2-band ramp on sun ndl)
     let ndl = max(dot(i.wn, normalize(G.ld[0].xyz)), 0.0);
     let band = select(select(0.35, 0.75, ndl > 0.55), 1.0, ndl > 0.85);
@@ -726,6 +740,8 @@ export class WeBloodWgpu {
     if (opts.envIntensity !== undefined) u[7] = opts.envIntensity;
     if (opts.roughness !== undefined) u[6] = opts.roughness;
     if (opts.alphaTest !== undefined) u[9] = opts.alphaTest;
+    if (opts.clearcoat !== undefined) u[10] = opts.clearcoat;
+    if (opts.sheen !== undefined) u[11] = opts.sheen;
     if (opts.maps !== undefined) {
       this.matMaps = this.matMaps || [];
       const mm = this.matMaps[m] = this.matMaps[m] || {};
@@ -752,7 +768,7 @@ export class WeBloodWgpu {
     const u = this.matU && this.matU[m];
     if (!u) return null;
     const kind = ['phong', 'basic', 'lambert', 'toon', 'matcap', 'normal', 'depth', 'standard', 'physical'][u[8] | 0] || 'phong';
-    return { kind: kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15], metalness: u[5], roughness: u[6], alphaTest: u[9], uvTransform: { offset: [u[16], u[17]], repeat: [u[18], u[19]], rotation: Math.atan2(u[21], u[20]) }, maps: { mr: u[24] > 0.5, ao: u[25] > 0.5, emis: u[26] > 0.5, nrm: u[28] > 0.5, env: u[29] > 0.5 }, envIntensity: u[7], side: (this.matSide && this.matSide[m]) || 'none', polygonOffset: (this.matBias && this.matBias[m]) || [0, 0] };
+    return { kind: kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15], metalness: u[5], roughness: u[6], alphaTest: u[9], clearcoat: u[10], sheen: u[11], uvTransform: { offset: [u[16], u[17]], repeat: [u[18], u[19]], rotation: Math.atan2(u[21], u[20]) }, maps: { mr: u[24] > 0.5, ao: u[25] > 0.5, emis: u[26] > 0.5, nrm: u[28] > 0.5, env: u[29] > 0.5 }, envIntensity: u[7], side: (this.matSide && this.matSide[m]) || 'none', polygonOffset: (this.matBias && this.matBias[m]) || [0, 0] };
   }
 
   /** Cull + emit in the kernel, then record one instanced drawIndexed per command. */
