@@ -135,3 +135,23 @@ Note: an ENT_CAP 2048 resize (state 0.59 → 0.29 MB) was attempted and reverted
 after the resize the native test checksum diverged from the wasm one
 (16700982940700059144 vs 5983276141713307400) — target-dependent numeric
 difference to investigate; tree kept at v11 green.
+
+
+## Scene-data RAM column (criterion 4 measurement)
+
+The suite now also reports our scene-data bytes next to three's data column.
+Current state (honest): only TEXTURES are being counted — `glMem.mesh` is 0 in
+all scenarios (mesh VBO/EBO accounting is missing since the v10 initGL rewrite),
+and the instancing/extrude closures report 0 (their engine binding lacks glMem).
+
+| scenario | weblood scene-data (tex only) | three data | note |
+|---|---|---|---|
+| loader_gltf DamagedHelmet | 21.81 MB | 106.93 MB | wins (baseColor-only decode) |
+| geometry_terrain 256 | 5.32 MB | 8.81 MB | texture only; mesh bytes untracked |
+| geometries 12 | 5.32 MB | 5.48 MB | texture only; mesh bytes untracked |
+| instancing_performance / _dynamic | 0 MB (untracked) | 0.08–0.26 MB | glMem missing in closure |
+| geometry_extrude_shapes | 0 MB (untracked) | 0.43 MB | glMem missing in closure |
+
+M11 work item: make `glMem.mesh` count every VBO/EBO/ibo allocation (initGL,
+incremental mesh builds, instance buffer) so criterion 4 is measurable; then
+the remaining gap is the kernel geo transient (wasm) and textures.
