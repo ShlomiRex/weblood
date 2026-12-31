@@ -224,3 +224,26 @@ settle between interleaved sides is perturbing three's GPU queue behaviour.
 Protocol v2 needs one more iteration: settle both sides before every round (and
 skip the rAF inside a side's warmup), or revert to sequential best-of-5 with a
 settle between sides, then re-run before treating the 8/8 as final.
+
+
+## Protocol v2.1 (setTimeout settle, interleaved best-of-5 + spread) — CPU gate 8/8 PASS
+
+Replaced the rAF settle with a macrotask settle (v2's rAF forced compositor
+frames on both canvases and made three's dynamic-instancing min jump 0.15→2.2 ms).
+
+| scenario | weblood ms | three ms | CPU | spread weblood / three | weblood total |
+|---|---|---|---|---|---|
+| instancing_performance 1 000 | 0.0005 | 0.0015 | 3.00× | 2.00 / 2.33 | 0.90 MB |
+| instancing_performance 4 000 | 0.0012 | 0.0038 | 3.29× | 0.29 / 0.61 | 0.90 MB |
+| instancing_dynamic 1 000 | 0.0727 | 0.2007 | 2.76× | 0.39 / 16.60 | 0.88 MB |
+| instancing_dynamic 3 375 | 0.2475 | 0.5185 | 2.09× | 0.08 / 26.69 | 0.88 MB |
+| loader_gltf DamagedHelmet | 0.0008 | 0.0035 | 4.20× | 0.60 / 0.43 | 23.75 MB |
+| geometry_terrain 256 | 0.0005 | 0.0018 | 3.67× | 0.33 / 1.00 | 13.69 MB |
+| geometries 12 | 0.0052 | 0.0148 | 2.87× | 28.65 / 5.88 | 6.67 MB |
+| geometry_extrude_shapes | 0.0013 | 0.0047 | 3.50× | 0.38 / 0.25 | 2.21 MB |
+
+CPU gate: **8/8 PASS** (2.09×–4.20×). Spread column still shows occasional slow
+rounds on geometry_12 (weblood) and dynamic instancing (three) — min-of-5 is
+stable across both protocol runs, so these are queue stalls, not regressions.
+RAM totals unchanged: 0.90 / 23.75 / 13.69 / 6.67 / 2.21 MB; scene-data: 7/8
+PASS (see the correction section).

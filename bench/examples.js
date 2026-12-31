@@ -94,27 +94,29 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 /** Tight synchronous timing (the protocol of the original suite): no yields
  *  inside a run — yielding would let Chrome flush the GPU and fold GPU
  *  backpressure into the "CPU" number. Yields happen between runs only. */
-const rAF = () => new Promise(r => requestAnimationFrame(() => r()));
+// v2.1: settle with a macrotask (setTimeout 0), NOT requestAnimationFrame —
+// rAF forces a compositor frame on both canvases and perturbs three's GPU queue
+// on the dynamic-instancing scenes (three's min jumped 0.15 -> 2.2 ms).
+const settle = () => new Promise(r => setTimeout(r, 0));
 /** Stabilised twin protocol: warm both sides, then ROUNDS interleaved rounds
- *  (weblood tight loop -> rAF settle -> three tight loop -> rAF settle); the
- *  reported time is the best round per side and the spread is kept so noise
- *  in GL-heavy scenes is visible instead of hidden. Yields only between runs. */
+ *  (weblood tight loop -> settle -> three tight loop -> settle); reported time
+ *  is the best round per side and the spread is kept so noise is visible. */
 async function benchPair(blood, three) {
   const WARM = 400, N = 600, ROUNDS = 5;
   for (let i = 0; i < WARM; i++) blood();
-  await rAF();
+  await settle();
   for (let i = 0; i < WARM; i++) three();
-  await rAF();
+  await settle();
   const bAll = [], tAll = [];
   for (let r = 0; r < ROUNDS; r++) {
     let t = performance.now();
     for (let i = 0; i < N; i++) blood();
     bAll.push((performance.now() - t) / N);
-    await rAF();
+    await settle();
     t = performance.now();
     for (let i = 0; i < N; i++) three();
     tAll.push((performance.now() - t) / N);
-    await rAF();
+    await settle();
   }
   return { blood: Math.min(...bAll), three: Math.min(...tAll), bAll, tAll };
 }
