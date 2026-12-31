@@ -74,8 +74,21 @@ Each sub-phase: implement, then re-run the official-example suite (CPU + RAM che
   attributes POSITION/COLOR_0/TEXCOORD_0, 1 animation with 1 channel targeting
   weights = **morph targets**. The loader is correct to load it static; morph
   targets are a missing feature bucket (recorded under M8/M10 in GOAL.md).
-- 4.4b-remaining (next): 2-clip animation blending (crossfade, anim block holds
-  1 clip today).
+- 4.4b-part4 DONE (ABI v14): 2-clip animation blending. The geo anim block now
+  holds clip A at `ab` and clip B at `ab + ANIM_FLOATS` (ANIM_HDR = 4544: 8-float
+  per-clip header [tracks, dur]; clip B absent marker = -1 tracks; ANIM_FLOATS
+  4552). The loader parses `animations[0]` → A and `animations[1]` → B (clip B
+  shares the base node table; IBM stays in A). The animator reads the track
+  count from the per-clip header and blends the two clips' world matrices by
+  `state[H_ANIM_W]` (0..1, state header slot 26, default 0 = clip A only —
+  single-clip golden/checksum unaffected). Animator unit test updated to write
+  the per-clip header. 55/55, checksum 14048567845041923592, replay OK, native
+  golden match=YES, GL golden 0xd6939835f4fba2af, skinned example 05 deforms
+  (j1 palette moved), suite unchanged (CPU 2.18×–7.5×, RAM 0.88/23.75/10.95/
+  6.51/1.75 MB).
+- 4.4b-remaining: 2-clip demo asset + point-weight/normalize blend (matrix lerp
+  now; matrix blend is approximate for large angle differences — replace with
+  TRS slerp when a real 2-clip character asset lands).
   NOTE: r160 Flamingo.glb (skinned, multi-clip) is rejected by the current
   kernel loader and the failure surfaces as the grow-retry trapping in
   `_growGeo` — fix that error path (distinguish 'doc rejected' from 'region too

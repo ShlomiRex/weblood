@@ -36,7 +36,7 @@ fn node_local(geo: [f32], ab: u64, node: u64, t: f32) -> wl.math.Mat4 {
     let sx: f32 = geo[nb + 8u64]
     let sy: f32 = geo[nb + 9u64]
     let sz: f32 = geo[nb + 10u64]
-    let ntr: u64 = geo[wl.scene.G_TRACK_COUNT].to_u64()
+    let ntr: u64 = geo[ab + wl.scene.ANIM_HDR].to_u64()
     let k: u64 = 0
     while k < ntr && k < wl.scene.ANIM_MAX_TRACKS {
         let tb: u64 = ab + wl.scene.ANIM_TRACKS + k * 4u64
@@ -115,13 +115,27 @@ pub fn evaluate(mut state: [f32], geo: [f32], dt: f32) {
     state[wl.scene.H_ANIM_T] = t
     let nn: u64 = geo[wl.scene.G_NODE_COUNT].to_u64()
     let nj: u64 = if joints > wl.scene.MAX_BONES { wl.scene.MAX_BONES } else { joints }
+    // 2-clip crossfade: clip B lives at ab + ANIM_FLOATS; weight = state[H_ANIM_W]
+    let ab2: u64 = ab + wl.scene.ANIM_FLOATS
+    let has_b: bool = geo[ab2 + wl.scene.ANIM_HDR] >= 0.0
+    let wb: f32 = clamp01(state[wl.scene.H_ANIM_W])
     let i: u64 = 0
     while i < nn && i < wl.scene.ANIM_MAX_NODES {
         let jix: f32 = geo[ab + wl.scene.ANIM_NODES + i * 12u64 + 11u64]
         if jix >= 0.0 {
             let j: u64 = jix.to_u64()
             if j < nj {
-                let w = node_world(geo, ab, i, t)
+                let wa = node_world(geo, ab, i, t)
+                let w = if has_b && wb > 0.001 {
+                    let wbb = node_world(geo, ab2, i, t)
+                    let mm: [f32; 16] = [0.0; 16]
+                    let q: u64 = 0
+                    while q < 16u64 {
+                        mm[q] = wa.m[q] + (wbb.m[q] - wa.m[q]) * wb
+                        q += 1u64
+                    }
+                    wl.math.Mat4 { m: mm }
+                } else { wa }
                 let ibm = read_mat4(geo, ab + wl.scene.ANIM_IBM + j * 16u64)
                 let m = w.mul(ibm)
                 let po: u64 = wl.scene.PALETTE_BASE + j * 16u64
@@ -149,6 +163,9 @@ test "animator samples a rotating joint and writes its bone matrix" {
         geo[wl.scene.G_SKIN_JOINTS] = 1.0
         geo[wl.scene.G_NODE_COUNT] = 1.0
         geo[wl.scene.G_TRACK_COUNT] = 1.0
+        geo[ab + wl.scene.ANIM_HDR] = 1.0                              // clip A: 1 track, 2 s
+        geo[ab + wl.scene.ANIM_HDR + 1u64] = 2.0
+        geo[ab + wl.scene.ANIM_FLOATS + wl.scene.ANIM_HDR] = -1.0      // no clip B
         // node 0: root joint, base identity, joint index 0
         let nb: u64 = ab + wl.scene.ANIM_NODES
         geo[nb] = 999.0

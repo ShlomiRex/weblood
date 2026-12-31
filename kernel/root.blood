@@ -14,7 +14,7 @@ namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 13u32 }
+pub fn version() -> u32 { 14u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).
@@ -148,10 +148,10 @@ pub fn wl_render(mut state: [f32], mut view: [f32], mut dl: [f32], geo: [f32]) -
 /// Keep-alive anchor for the export set.
 @export("wl_root")
 pub fn root(flag: u32) -> u32 {
-    if flag == 0x574c_3133u32 {
+    if flag == 0x574c_3134u32 {
         let _ = version()
     }
-    0x574c_3133u32
+    0x574c_3134u32
 }
 
 // ── tests ────────────────────────────────────────────────────────────────────

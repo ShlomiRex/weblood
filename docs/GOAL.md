@@ -56,7 +56,7 @@ benchmark suite (`bench/EXAMPLES.md`, `bench/examples.html`) and the pins
 | M3 | PBR-ish materials + ACES tone mapping | DONE (4.3a) |
 | M4 | Normal maps (FS lighting + TBN) | DONE (4.3b) |
 | M5 | GLB container | DONE (4.4a) |
-| M6 | >32 joints + animation blending + loader-reject error path | PARTIAL — caps v13, error path, 64-node loader fix done; blending open |
+| M6 | >32 joints + animation blending + loader-reject error path | DONE (v14) — caps, error path, 64-node guards, 2-clip blend (demo asset pending) |
 | M7 | Lines / points / sprites; raycast picking | OPEN (4.5) |
 | M8 | Custom shader hook + env/IBL + KTX2/Draco + morph targets (Flamingo.glb) | OPEN |
 | M9 | Physics/particles | OUT OF SCOPE (not three.js core) |

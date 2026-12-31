@@ -316,9 +316,9 @@ fn load_skin_anim(j: [u8], bin: [u8], mut geo: [f32], root: u64, nodes: u64,
     let nanims = arr_len(j, anims)
     if nskins == 0u64 && nanims == 0u64 { return d }
     let ab: u64 = d
-    if ab + wl.scene.ANIM_FLOATS > geo.len { return d }
+    if ab + wl.scene.ANIM_FLOATS * 2u64 > geo.len { return d }
     let z: u64 = 0
-    while z < wl.scene.ANIM_FLOATS { geo[ab + z] = 0.0; z += 1u64 }
+    while z < wl.scene.ANIM_FLOATS * 2u64 { geo[ab + z] = 0.0; z += 1u64 }
     let nn: u64 = arr_len(j, nodes)
     if nn > wl.scene.ANIM_MAX_NODES { nn = wl.scene.ANIM_MAX_NODES }
 
@@ -392,14 +392,31 @@ fn load_skin_anim(j: [u8], bin: [u8], mut geo: [f32], root: u64, nodes: u64,
         ni += 1u64
     }
 
-    let ntr: u64 = 0
-    let keyoff: u64 = 0
-    let maxt: f32 = 0.0
-    if nanims > 0u64 {
-        let an = arr_at(j, anims, 0u64)
+    // clip B shares the base node table (rest pose)
+    let ncopy: u64 = nn * 12u64
+    let nc: u64 = 0
+    while nc < ncopy {
+        geo[ab + wl.scene.ANIM_FLOATS + wl.scene.ANIM_NODES + nc] = geo[ab + wl.scene.ANIM_NODES + nc]
+        nc += 1u64
+    }
+    // per-clip headers: [tracks, dur]; clip B absent marker = -1 tracks
+    geo[ab + wl.scene.ANIM_HDR] = 0.0
+    geo[ab + wl.scene.ANIM_HDR + 1u64] = 0.0
+    geo[ab + wl.scene.ANIM_FLOATS + wl.scene.ANIM_HDR] = -1.0
+    geo[ab + wl.scene.ANIM_FLOATS + wl.scene.ANIM_HDR + 1u64] = 0.0
+
+    let ntr_a: u64 = 0
+    let dur_a: f32 = 0.0
+    let ai: u64 = 0
+    while ai < 2u64 && ai < nanims {
+        let abx: u64 = ab + ai * wl.scene.ANIM_FLOATS
+        let an = arr_at(j, anims, ai)
         let channels = obj_get(j, an, b"channels")
         let samplers = obj_get(j, an, b"samplers")
         let nch = arr_len(j, channels)
+        let ntr: u64 = 0
+        let keyoff: u64 = 0
+        let maxt: f32 = 0.0
         let c: u64 = 0
         while c < nch && ntr < wl.scene.ANIM_MAX_TRACKS {
             let ch = arr_at(j, channels, c)
@@ -423,16 +440,16 @@ fn load_skin_anim(j: [u8], bin: [u8], mut geo: [f32], root: u64, nodes: u64,
                     let k: u64 = 0
                     while k < cnt {
                         let tt = rd_f32(bin, i_off + k * 4u64)
-                        geo[ab + wl.scene.ANIM_TIMES + keyoff + k] = tt
+                        geo[abx + wl.scene.ANIM_TIMES + keyoff + k] = tt
                         if tt > maxt { maxt = tt }
                         let v: u64 = 0
                         while v < ncomp {
-                            geo[ab + wl.scene.ANIM_VALS + (keyoff + k) * 4u64 + v] = rd_f32(bin, o_off + (k * ncomp + v) * 4u64)
+                            geo[abx + wl.scene.ANIM_VALS + (keyoff + k) * 4u64 + v] = rd_f32(bin, o_off + (k * ncomp + v) * 4u64)
                             v += 1u64
                         }
                         k += 1u64
                     }
-                    let tb: u64 = ab + wl.scene.ANIM_TRACKS + ntr * 4u64
+                    let tb: u64 = abx + wl.scene.ANIM_TRACKS + ntr * 4u64
                     geo[tb] = node_i.to_f32()
                     geo[tb + 1u64] = pcode.to_f32()
                     geo[tb + 2u64] = keyoff.to_f32()
@@ -443,13 +460,17 @@ fn load_skin_anim(j: [u8], bin: [u8], mut geo: [f32], root: u64, nodes: u64,
             }
             c += 1u64
         }
+        geo[abx + wl.scene.ANIM_HDR] = ntr.to_f32()
+        geo[abx + wl.scene.ANIM_HDR + 1u64] = maxt
+        if ai == 0u64 { ntr_a = ntr; dur_a = maxt }
+        ai += 1u64
     }
     geo[wl.scene.G_ANIM_BASE] = ab.to_f32()
-    geo[wl.scene.G_ANIM_DUR] = maxt
+    geo[wl.scene.G_ANIM_DUR] = dur_a
     geo[wl.scene.G_SKIN_JOINTS] = nj.to_f32()
     geo[wl.scene.G_NODE_COUNT] = nn.to_f32()
-    geo[wl.scene.G_TRACK_COUNT] = ntr.to_f32()
-    ab + wl.scene.ANIM_FLOATS
+    geo[wl.scene.G_TRACK_COUNT] = ntr_a.to_f32()
+    ab + wl.scene.ANIM_FLOATS * 2u64
 }
 
 /// Loads glTF meshes into `geo` (after the built-in registry). Returns the
