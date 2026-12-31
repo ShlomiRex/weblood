@@ -54,8 +54,8 @@ pub const INST_STRIDE: u64 = 16
 pub const MAX_INST: u64 = 8192
 pub const DRAWLIST_FLOATS: u64 = D_INST + MAX_INST * INST_STRIDE   // 131600
 
-// ── view region (16 in + 16 vp out = 32) ────────────────────────────────────
-pub const VIEW_FLOATS: u64 = 32
+// ── view region (16 in + 16 vp + 44 lights out = 76, padded to 96) ──────────
+pub const VIEW_FLOATS: u64 = 96
 pub const V_EYE: u64 = 0
 pub const V_TARGET: u64 = 3
 pub const V_UP: u64 = 6
@@ -66,6 +66,11 @@ pub const V_FAR: u64 = 12
 pub const V_TIME: u64 = 13
 pub const V_FRAME: u64 = 14
 pub const V_VP: u64 = 16
+/// Staged light block: 11 vec4 (44 floats) written by wl_render.
+/// ld[0]=sun dir xyz | ld[1]=sun color rgb | ld[2].x=point-light count |
+/// ld[3+2i]=(pos.xyz, radius) | ld[4+2i]=(color.rgb, intensity), i = 0..3
+pub const V_LIGHTS: u64 = 32
+pub const LIGHTS_FLOATS: u64 = 44
 
 // ── input region ────────────────────────────────────────────────────────────
 pub const INPUT_FLOATS: u64 = 16
@@ -82,3 +87,38 @@ pub const KEY_RESTART: u64 = 4
 pub const KEY_ESC: u64 = 8
 pub const KEY_UP: u64 = 16
 pub const KEY_DOWN: u64 = 32
+
+// ── geo region (static geometry + material staging) ─────────────────────────
+pub const GEO_FLOATS: u64 = 16384
+pub const G_MESH_COUNT: u64 = 0
+pub const G_MAT_COUNT: u64 = 1
+pub const G_MESH_TBL: u64 = 8
+pub const MESH_HDR: u64 = 8
+pub const MAX_MESH: u64 = 8
+pub const G_MAT_TBL: u64 = G_MESH_TBL + MAX_MESH * MESH_HDR    // 72
+pub const MAT_HDR: u64 = 8
+pub const MAX_MAT: u64 = 8
+pub const G_DATA: u64 = G_MAT_TBL + MAX_MAT * MAT_HDR          // 136
+
+// mesh header fields: [vert_off(f32), vert_count, idx_off(f32), idx_count, mat_id, 0,0,0]
+pub const MESH_VOFF: u64 = 0
+pub const MESH_VCOUNT: u64 = 1
+pub const MESH_IOFF: u64 = 2
+pub const MESH_ICOUNT: u64 = 3
+pub const MESH_MAT: u64 = 4
+
+// material header fields: [albedo r, albedo g, albedo b, spec_power, spec_intensity, 0,0,0]
+pub const MAT_R: u64 = 0
+pub const MAT_G: u64 = 1
+pub const MAT_B: u64 = 2
+pub const MAT_SPEC_POW: u64 = 3
+pub const MAT_SPEC_INT: u64 = 4
+
+/// Vertex layout in geo data: 6 floats per vertex (pos xyz, normal xyz).
+pub const VERT_FLOATS_GEO: u64 = 6
+
+pub const MESH_CUBE: u64 = 0
+pub const MESH_PYRAMID: u64 = 1
+pub const MESH_QUAD: u64 = 2
+pub const MATERIAL_MATTE: u64 = 0
+pub const MATERIAL_SHINY: u64 = 1

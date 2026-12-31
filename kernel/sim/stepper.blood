@@ -29,7 +29,7 @@ pub fn reset(mut state: [f32], seed: f32) {
     state[wl.scene.H_CAP] = DEFAULT_CAP
     state[wl.scene.H_SEED] = seed
     // The player ship: a small cyan box at the lane-1 position, z = 0.
-    let h = wl.scene.spawn(mut state, wl.scene.KIND_PLAYER, 0.0)
+    let h = wl.scene.spawn(mut state, wl.scene.KIND_PLAYER, 1.0)
     state[wl.scene.H_PLAYER_H] = h.to_f32()
     wl.scene.set_pos(mut state, h, wl.math.Vec3.new(0.0, -0.35, 0.0))
     wl.scene.set_scale(mut state, h, wl.math.Vec3.new(0.35, 0.25, 0.35))
@@ -300,6 +300,6 @@ test "600-step state checksum is pinned (must equal the wasm value)" {
             j += 1
         }
         // Pinned: equals bench/sums.tsv and the wasm hash (verified bit-exact).
-        assert h == 4968370717843453237
+        assert h == 7362266153932223797
     }
 }

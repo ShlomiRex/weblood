@@ -1,0 +1,204 @@
+/// Static geometry + material tables, built into the "geo" region once at
+/// startup and uploaded to the GPU by the host.
+///
+/// Meshes are flat-shaded: every vertex carries pos(3) + normal(3); indices
+/// are f32 integers relative to the mesh's own vertex block. Materials are
+/// data: [albedo r,g,b, spec_power, spec_intensity, 0, 0, 0].
+namespace wl.drawlist
+
+fn put_v(mut geo: [f32], d: u64, x: f32, y: f32, z: f32, nx: f32, ny: f32, nz: f32) -> u64 {
+    geo[d] = x
+    geo[d + 1] = y
+    geo[d + 2] = z
+    geo[d + 3] = nx
+    geo[d + 4] = ny
+    geo[d + 5] = nz
+    d + 6u64
+}
+
+/// One quad face from 4 corners (a, b, c, d) and an explicit normal.
+fn face4(mut geo: [f32], d: u64,
+         ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32,
+         cx: f32, cy: f32, cz: f32, dx: f32, dy: f32, dz: f32,
+         nx: f32, ny: f32, nz: f32) -> u64 {
+    let d = put_v(mut geo, d, ax, ay, az, nx, ny, nz)
+    let d = put_v(mut geo, d, bx, by, bz, nx, ny, nz)
+    let d = put_v(mut geo, d, cx, cy, cz, nx, ny, nz)
+    let d = put_v(mut geo, d, dx, dy, dz, nx, ny, nz)
+    d
+}
+
+/// One flat-shaded triangle; normal = normalize((b - a) x (c - a)).
+fn tri(mut geo: [f32], d: u64,
+       ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32,
+       cx: f32, cy: f32, cz: f32) -> u64 {
+    let a = wl.math.Vec3.new(ax, ay, az)
+    let b = wl.math.Vec3.new(bx, by, bz)
+    let c = wl.math.Vec3.new(cx, cy, cz)
+    let n = b.sub(a).cross(c.sub(a)).norm()
+    let d = put_v(mut geo, d, ax, ay, az, n.x, n.y, n.z)
+    let d = put_v(mut geo, d, bx, by, bz, n.x, n.y, n.z)
+    let d = put_v(mut geo, d, cx, cy, cz, n.x, n.y, n.z)
+    d
+}
+
+fn write_header(mut geo: [f32], m: u64, v_off: u64, vc: u64, i_off: u64, ic: u64, mat: f32) {
+    let b = wl.scene.G_MESH_TBL + m * wl.scene.MESH_HDR
+    geo[b + wl.scene.MESH_VOFF] = v_off.to_f32()
+    geo[b + wl.scene.MESH_VCOUNT] = vc.to_f32()
+    geo[b + wl.scene.MESH_IOFF] = i_off.to_f32()
+    geo[b + wl.scene.MESH_ICOUNT] = ic.to_f32()
+    geo[b + wl.scene.MESH_MAT] = mat
+}
+
+fn write_material(mut geo: [f32], m: u64, r: f32, g: f32, b: f32, spec_pow: f32, spec_int: f32) {
+    let o = wl.scene.G_MAT_TBL + m * wl.scene.MAT_HDR
+    geo[o + wl.scene.MAT_R] = r
+    geo[o + wl.scene.MAT_G] = g
+    geo[o + wl.scene.MAT_B] = b
+    geo[o + wl.scene.MAT_SPEC_POW] = spec_pow
+    geo[o + wl.scene.MAT_SPEC_INT] = spec_int
+}
+
+/// Material id for a mesh (v1: material is a property of the mesh).
+@budget(max_heap_allocs: 0)
+@inline
+pub fn mesh_material(mesh: u64) -> f32 {
+    if mesh == wl.scene.MESH_PYRAMID { 1.0 } else { 0.0 }
+}
+
+/// Builds materials + meshes (cube, pyramid, quad) into `geo`.
+/// Returns the mesh count.
+@budget(max_heap_allocs: 0)
+pub fn geo_build(mut geo: [f32]) -> u32 {
+    geo[wl.scene.G_MESH_COUNT] = 3.0
+    geo[wl.scene.G_MAT_COUNT] = 2.0
+    write_material(mut geo, 0u64, 1.0, 1.0, 1.0, 1.0, 0.0)      // matte
+    write_material(mut geo, 1u64, 1.0, 1.0, 1.0, 48.0, 0.9)     // shiny
+
+    let d: u64 = wl.scene.G_DATA
+
+    // ── mesh 0: cube (24 verts, 36 idx, matte) ─────────────────────────────
+    let v_off: u64 = d
+    let d = face4(mut geo, d, -0.5, -0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, -0.5, 0.5, -0.5, 0.0, 0.0, -1.0)
+    let d = face4(mut geo, d, 0.5, -0.5, 0.5, -0.5, -0.5, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.0, 0.0, 1.0)
+    let d = face4(mut geo, d, -0.5, -0.5, 0.5, -0.5, -0.5, -0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -1.0, 0.0, 0.0)
+    let d = face4(mut geo, d, 0.5, -0.5, -0.5, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, -0.5, 1.0, 0.0, 0.0)
+    let d = face4(mut geo, d, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.0, 1.0, 0.0)
+    let d = face4(mut geo, d, -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, -0.5, -0.5, -0.5, -0.5, -0.5, 0.0, -1.0, 0.0)
+    let i_off: u64 = d
+    let f: u64 = 0
+    let dd: u64 = d
+    while f < 6u64 {
+        let base: u64 = f * 4u64
+        let ix = dd + f * 6u64
+        geo[ix] = base.to_f32()
+        geo[ix + 1] = (base + 1u64).to_f32()
+        geo[ix + 2] = (base + 2u64).to_f32()
+        geo[ix + 3] = base.to_f32()
+        geo[ix + 4] = (base + 2u64).to_f32()
+        geo[ix + 5] = (base + 3u64).to_f32()
+        f += 1
+    }
+    let d: u64 = i_off + 36u64
+    write_header(mut geo, 0u64, v_off, 24u64, i_off, 36u64, 0.0)
+
+    // ── mesh 1: pyramid (18 flat verts, 18 seq idx, shiny) ─────────────────
+    // base: b0 (-.5,-.5,-.5) b1 (.5,-.5,-.5) b2 (.5,-.5,.5) b3 (-.5,-.5,.5), apex (0,.6,0)
+    let v_off: u64 = d
+    let d = tri(mut geo, d, 0.5, -0.5, -0.5, -0.5, -0.5, -0.5, 0.0, 0.6, 0.0)   // front
+    let d = tri(mut geo, d, 0.5, -0.5, 0.5, 0.5, -0.5, -0.5, 0.0, 0.6, 0.0)     // right
+    let d = tri(mut geo, d, -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.0, 0.6, 0.0)     // back
+    let d = tri(mut geo, d, -0.5, -0.5, -0.5, -0.5, -0.5, 0.5, 0.0, 0.6, 0.0)   // left
+    let d = tri(mut geo, d, -0.5, -0.5, -0.5, 0.5, -0.5, -0.5, 0.5, -0.5, 0.5)  // base 1
+    let d = tri(mut geo, d, -0.5, -0.5, -0.5, 0.5, -0.5, 0.5, -0.5, -0.5, 0.5)  // base 2
+    let i_off: u64 = d
+    let k: u64 = 0
+    while k < 18u64 {
+        geo[i_off + k] = k.to_f32()
+        k += 1
+    }
+    let d: u64 = i_off + 18u64
+    write_header(mut geo, 1u64, v_off, 18u64, i_off, 18u64, 1.0)
+
+    // ── mesh 2: unit quad in the xz plane, normal +y (4 verts, 6 idx) ──────
+    let v_off: u64 = d
+    let d = face4(mut geo, d, -0.5, 0.0, -0.5, 0.5, 0.0, -0.5, 0.5, 0.0, 0.5, -0.5, 0.0, 0.5, 0.0, 1.0, 0.0)
+    let i_off: u64 = d
+    geo[i_off] = 0.0
+    geo[i_off + 1] = 1.0
+    geo[i_off + 2] = 2.0
+    geo[i_off + 3] = 0.0
+    geo[i_off + 4] = 2.0
+    geo[i_off + 5] = 3.0
+    write_header(mut geo, 2u64, v_off, 4u64, i_off, 6u64, 0.0)
+    3u32
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+fn geo_test_slice() -> [f32] needs { std.mem.Arena } {
+    // allocates from the default arena; callers must `provide { std.mem.Arena }`
+    std.slice.new<f32>(wl.scene.GEO_FLOATS, 0.0)
+}
+
+test "geo_build lays out three meshes and two materials" {
+    provide { std.mem.Arena } {
+        let geo = geo_test_slice()
+        let n = geo_build(mut geo)
+        assert n == 3
+        assert geo[wl.scene.G_MESH_COUNT] == 3.0
+        assert geo[wl.scene.G_MAT_COUNT] == 2.0
+        // mesh table sanity: counts, ranges, materials
+        let m: u64 = 0
+        while m < 3u64 {
+            let b = wl.scene.G_MESH_TBL + m * wl.scene.MESH_HDR
+            let voff = geo[b + wl.scene.MESH_VOFF].to_u64()
+            let vc = geo[b + wl.scene.MESH_VCOUNT].to_u64()
+            let ioff = geo[b + wl.scene.MESH_IOFF].to_u64()
+            let ic = geo[b + wl.scene.MESH_ICOUNT].to_u64()
+            assert vc > 0 && ic > 0
+            assert voff >= wl.scene.G_DATA && voff + vc * 6u64 <= ioff
+            assert ioff >= wl.scene.G_DATA && ioff + ic <= wl.scene.GEO_FLOATS
+            // every index points inside the mesh's vertex block
+            let k: u64 = 0
+            while k < ic {
+                let ix = geo[ioff + k].to_u64()
+                assert ix < vc
+                k += 1
+            }
+            // every normal is unit length
+            let k: u64 = 0
+            while k < vc {
+                let nx = geo[voff + k * 6u64 + 3]
+                let ny = geo[voff + k * 6u64 + 4]
+                let nz = geo[voff + k * 6u64 + 5]
+                let l2: f32 = nx * nx + ny * ny + nz * nz
+                assert (l2 - 1.0).abs() < 0.001
+                k += 1
+            }
+            m += 1
+        }
+        // mesh materials: cube matte, pyramid shiny, quad matte
+        assert geo[wl.scene.G_MESH_TBL + 0u64 * wl.scene.MESH_HDR + wl.scene.MESH_MAT] == 0.0
+        assert geo[wl.scene.G_MESH_TBL + 1u64 * wl.scene.MESH_HDR + wl.scene.MESH_MAT] == 1.0
+        assert mesh_material(1u64) == 1.0
+        assert mesh_material(0u64) == 0.0
+    }
+}
+
+test "pyramid faces point outward" {
+    provide { std.mem.Arena } {
+        let geo = geo_test_slice()
+        let _ = geo_build(mut geo)
+        let b = wl.scene.G_MESH_TBL + 1u64 * wl.scene.MESH_HDR
+        let voff = geo[b + wl.scene.MESH_VOFF].to_u64()
+        // first triangle (front face): normal has -z and +y components
+        let nz = geo[voff + 5]
+        let ny = geo[voff + 4]
+        assert nz < -0.5 && ny > 0.0
+        // base triangle (5th tri, vertex index 12): normal is straight down
+        let bx = voff + 12u64 * 6u64
+        assert geo[bx + 4] < -0.99
+    }
+}
