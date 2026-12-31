@@ -833,9 +833,10 @@ export class Weblood {
     return o;
   }
   /** M7b: world-space point list (xyz triplets), 5 px points. */
-  addPoints(positions, color = [1, 1, 1]) {
+  addPoints(positions, color = [1, 1, 1], size = 5.0) {
     const o = this.addLines(positions, color);
     o.mode = this.gl.POINTS;
+    o.size = size;
     return o;
   }
   _evalScalarAnim(times, values, n, t) {
@@ -1116,6 +1117,7 @@ export class Weblood {
     gl.uniformMatrix4fv(this.uLineVp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
     for (const o of this.overlays) {
       gl.uniform3f(this.uLineCol, o.color[0], o.color[1], o.color[2]);
+      gl.uniform1f(this.uLinePt, o.size !== undefined ? o.size : 5.0);
       gl.bindVertexArray(o.vao);
       this._countDraw(o.mode, o.count); gl.drawArrays(o.mode, 0, o.count);
     }
@@ -3511,7 +3513,8 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       const lvs = `#version 300 es
         layout(location=0) in vec3 a_pos;
         uniform mat4 u_vp;
-        void main() { gl_Position = u_vp * vec4(a_pos, 1.0); gl_PointSize = 5.0; }`;
+        uniform float u_pt;
+        void main() { gl_Position = u_vp * vec4(a_pos, 1.0); gl_PointSize = u_pt; }`;
       const lfs = `#version 300 es
         precision mediump float;
         uniform vec3 u_col; out vec4 o;
@@ -3525,6 +3528,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       if (!gl.getProgramParameter(this.lineProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(this.lineProg));
       this.uLineVp = gl.getUniformLocation(this.lineProg, 'u_vp');
       this.uLineCol = gl.getUniformLocation(this.lineProg, 'u_col');
+      this.uLinePt = gl.getUniformLocation(this.lineProg, 'u_pt');
     }
     this.overlays = this.overlays || [];
     this.sprites = this.sprites || [];

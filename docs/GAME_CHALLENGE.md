@@ -289,3 +289,10 @@ stale vertexColors note, PointsMaterial size/additive/opacity/vertexColours.
    single colour, normal blend). Engine milestone: overlay point pipeline with per-vertex colour and
    size/blend mode.
 3. Paired/drained median benchmark table (both engines, order-balanced) into bench/BENCHMARKS.md.
+
+
+### G-GAME-5: per-overlay point size (2026-12-31)
+GL host: overlay shader has `uniform float u_pt` (was hardcoded `gl_PointSize = 5.0`); `addPoints(positions,
+color, size)` stores `o.size`, draw sets `u_pt` (default 5.0 -> bit-identical, GL golden 0xd6939835f4fba2af
+verified twice; pins 55/55, native match=YES). Shim passes PointsMaterial.size (approx: three size is world
+units attenuated, host is pixels). Still open: per-vertex point colours, additive blend, opacity.
