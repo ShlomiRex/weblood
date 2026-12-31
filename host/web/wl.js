@@ -268,6 +268,44 @@ export class Weblood {
         const r = await fetch(new URL(im.uri, base).href);
         return await createImageBitmap(await r.blob());
       }));
+      // G1 vertex colours: host-side COLOR_0 extraction (kernel vertices stay 32 B).
+      const accsC = doc.accessors || [], bvsC = doc.bufferViews || [];
+      const binSrc = glbBin || bb;
+      const binBytes = binSrc ? new Uint8Array(binSrc instanceof ArrayBuffer ? binSrc : binSrc.buffer, binSrc instanceof ArrayBuffer ? 0 : binSrc.byteOffset) : null;
+      const readCol = (ai) => {
+        const a = accsC[ai];
+        if (!a || (a.type !== 'VEC4' && a.type !== 'VEC3')) return null;
+        const comps = a.type === 'VEC4' ? 4 : 3, ct = a.componentType;
+        const bv = bvsC[a.bufferView];
+        if (!bv || !binBytes) return null;
+        if (ct !== 5126 && ct !== 5121 && ct !== 5123) return null;
+        const sz = ct === 5126 ? 4 : ct === 5123 ? 2 : 1;
+        const stride = bv.byteStride || comps * sz;
+        const o0 = (bv.byteOffset || 0) + (a.byteOffset || 0);
+        const dv = new DataView(binBytes.buffer, binBytes.byteOffset, binBytes.byteLength);
+        const out = new Float32Array(a.count * 4); out.fill(1);
+        for (let i = 0; i < a.count; i++) for (let cc = 0; cc < comps; cc++) {
+          const o = o0 + i * stride + cc * sz;
+          out[i * 4 + cc] = ct === 5126 ? dv.getFloat32(o, true) : ct === 5121 ? dv.getUint8(o) / 255 : dv.getUint16(o, true) / 65535;
+        }
+        return out;
+      };
+      this.meshColors = this.meshColors || {};
+      let mk = before;
+      for (const mesh of (doc.meshes || [])) {
+        for (const prim of (mesh.primitives || [])) {
+          const attrs = prim.attributes || {};
+          if (attrs.COLOR_0 != null) {
+            const arr = readCol(attrs.COLOR_0);
+            const pa = accsC[attrs.POSITION];
+            if (arr && pa && arr.length === (pa.count | 0) * 4) {
+              this.meshColors[mk] = arr;
+              if (prim.material != null) { this._vcolMats = this._vcolMats || []; this._vcolMats.push(prim.material | 0); }
+            }
+          }
+          mk++;
+        }
+      }
       this.gltfBitmaps = bitmaps;   // released after the texture upload below
       this.initGL(this.canvas);     // rebuild VAOs + textures
       const gl = this.gl;
@@ -296,6 +334,7 @@ export class Weblood {
         const matIx = 2 + firstNew + k;
         const texSlot = this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + ABI.MAT_TEX] | 0;
         const md = extra.find(e => e.base + 1 === texSlot) || extra[Math.min(k, extra.length - 1)] || { ao: 0, emis: 0, nrm: 0, metal: 0, rough: 1 };
+        md.matIx = matIx;
         this.matExtra[matIx] = { aoSlot: md.ao, emisSlot: md.emis, nrmSlot: md.nrm || 0, metal: md.metal, rough: md.rough };
         { const d = this._mat(matIx);
           d.maps.ao = md.ao || 0; d.maps.emis = md.emis || 0; d.maps.nrm = md.nrm || 0;
@@ -305,6 +344,7 @@ export class Weblood {
           this._invalidateDlist(); }
       }
       this._matLoaded = firstNew + newCount;
+      if (this._vcolMats) { for (const ei of this._vcolMats) { const e = extra[ei]; if (e && e.matIx != null) this._mat(e.matIx).vcol = true; } this._vcolMats = null; this._invalidateDlist(); }
     }
     if (total > 0 && !jsonUrl) this.initGL(this.canvas);   // no doc images: still rebuild VAOs (+ glMem.mesh)
     return total;
@@ -912,6 +952,10 @@ export class Weblood {
             gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, 0);
             gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 32, 16);
           }
+          if (mesh.colVbo) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, mesh.colVbo);
+            gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 4, gl.FLOAT, false, 16, 0);
+          }
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ebo);
           const base = first * 16;
           gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
@@ -1016,7 +1060,7 @@ export class Weblood {
         kind: 0, r: base.r, g: base.g, b: base.b, specPow: base.specPow, specInt: base.specInt,
         metal: ex.metal || 0, rough: ex.rough !== undefined ? ex.rough : 1,
         emis: [1, 1, 1], emisInt: 0, aoInt: 0.8, alphaTest: 0, side: 2, wire: false, polyOff: [0, 0],
-        envInt: 1, matcapInt: 1, bumpScale: 1, dispScale: 0, custom: null, customSrc: null,
+        envInt: 1, matcapInt: 1, bumpScale: 1, dispScale: 0, custom: null, customSrc: null, vcol: false,
         maps: { ao: ex.aoSlot || 0, emis: ex.emisSlot || 0, nrm: ex.nrmSlot || 0, bump: 0, alpha: 0, matcap: 0, disp: 0, env: 0 },
       };
     }
@@ -1044,6 +1088,7 @@ export class Weblood {
     if (opts.matcapIntensity !== undefined) d.matcapInt = opts.matcapIntensity;
     if (opts.bumpScale !== undefined) d.bumpScale = opts.bumpScale;
     if (opts.dispScale !== undefined) d.dispScale = opts.dispScale;
+    if (opts.vertexColors !== undefined) d.vcol = !!opts.vertexColors;
     if (opts.maps) for (const k of Object.keys(opts.maps)) if (d.maps[k] !== undefined) d.maps[k] = opts.maps[k] | 0;
     this._invalidateDlist();
     return this;
@@ -1078,7 +1123,7 @@ export class Weblood {
       gl.uniform4f(L.uMatB, mat.specInt, 0, 0, 0);
       gl.uniform1i(L.uKind, mat.kind);
       gl.uniform4f(L.uMatC, mat.metal, mat.rough, mat.matcapInt, mat.alphaTest);
-      gl.uniform4f(L.uMatD, mat.emisInt, mat.aoInt, mat.envInt, 0);
+      gl.uniform4f(L.uMatD, mat.emisInt, mat.aoInt, mat.envInt, mat.vcol ? 1 : 0);
       gl.uniform3f(L.uEmis, mat.emis[0], mat.emis[1], mat.emis[2]);
       gl.uniform4f(L.u_mapB, aoOn, mat.metal, mat.rough, emisOn);
       gl.uniform4f(L.u_mapOn, m.bump ? 1 : 0, m.alpha ? 1 : 0, 0, 0);
@@ -1113,7 +1158,7 @@ export class Weblood {
       gl.uniform4f(this.uMatB, mat.specInt, 0, 0, 0);
       gl.uniform1i(this.uKind, mat.kind);
       gl.uniform4f(this.uMatC, mat.metal, mat.rough, mat.matcapInt, mat.alphaTest);
-      gl.uniform4f(this.uMatD, mat.emisInt, mat.aoInt, mat.envInt, 0);
+      gl.uniform4f(this.uMatD, mat.emisInt, mat.aoInt, mat.envInt, mat.vcol ? 1 : 0);
       gl.uniform3f(this.uEmis, mat.emis[0], mat.emis[1], mat.emis[2]);
       gl.uniform4f(this.uMapB, useMaps ? aoOn : 0, useMaps ? mat.metal : 0, useMaps ? mat.rough : 1, useMaps ? emisOn : 0);
       gl.uniform4f(this.uMapOn, m.bump ? 1 : 0, m.alpha ? 1 : 0, 0, 0);
@@ -1196,6 +1241,7 @@ export class Weblood {
       layout(location=4) in vec2 a_uv;
       layout(location=5) in vec4 a_j;
       layout(location=6) in vec4 a_w;
+      layout(location=7) in vec4 a_col;   // G1 vertex colours (COLOR_0; constant 1,1,1,1 when absent)
       uniform mat4 u_bones[64];      // bone palette (world * inverseBind)
       uniform sampler2D u_static;   // 3 RGBA32F texels per slot: quat | scale+pad | tint+pad
       uniform mat4 u_vp;
@@ -1216,6 +1262,7 @@ export class Weblood {
       out vec3 v_wp;
       out vec3 v_wn;
       out vec3 v_tint;
+      out vec3 v_colv;
       vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
       void main() {
         int slot = int(a_slot + 0.5);
@@ -1242,7 +1289,7 @@ export class Weblood {
         vec3 wn = normalize(qrot(q, ln));
         if (u_dispScale != 0.0) wp += wn * (textureLod(u_dispMap, a_uv, 0.0).r * u_dispScale);
         v_shadow = u_shadowVp * vec4(wp, 1.0);
-        v_wp = wp; v_wn = wn; v_tint = tn;
+        v_wp = wp; v_wn = wn; v_tint = tn; v_colv = a_col.rgb;
         gl_Position = u_vp * vec4(wp, 1.0);
         vec2 envUV = vec2(atan(wn.z, wn.x) * 0.15915494 + 0.5, acos(clamp(wn.y, -1.0, 1.0)) * 0.31830989);
         vec3 lit = u_ambient + u_envOn * mix(u_envBot, u_envTop, wn.y * 0.5 + 0.5) + u_envMapOn * texture(u_envMap, envUV).rgb + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
@@ -1279,7 +1326,7 @@ export class Weblood {
       uniform highp vec4 u_ld[11]; uniform highp vec3 u_ambient; uniform highp vec4 u_matA; uniform highp vec4 u_matB;
       uniform highp vec3 u_envTop; uniform highp vec3 u_envBot; uniform highp float u_envOn;
       uniform highp sampler2D u_envMap; uniform highp float u_envMapOn;
-      in highp vec3 v_wp; in highp vec3 v_wn; in highp vec3 v_tint;
+      in highp vec3 v_wp; in highp vec3 v_wn; in highp vec3 v_tint; in highp vec3 v_colv;
       vec3 litFS(vec3 wp, vec3 wn) {
         vec2 envUV = vec2(atan(wn.z, wn.x) * 0.15915494 + 0.5, acos(clamp(wn.y, -1.0, 1.0)) * 0.31830989);
         vec3 lit = u_ambient + u_envOn * mix(u_envBot, u_envTop, wn.y * 0.5 + 0.5) + u_envMapOn * texture(u_envMap, envUV).rgb + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
@@ -1434,6 +1481,7 @@ export class Weblood {
             c = base * lightDiffuse(N) + emisC;
           }
         }
+        if (u_matD.w > 0.5) c *= v_colv;
         float sh = 1.0;
         if (u_shadowOn > 0.5) {
           vec3 sc = v_shadow.xyz * 0.5 + 0.5;
@@ -1594,6 +1642,15 @@ export class Weblood {
         gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, 0);
         gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 32, 16);
       }
+      let colVbo = null;
+      const colArr = (this.meshColors && this.meshColors[m]) || null;
+      if (colArr && colArr.length === vcount * 4) {
+        colVbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, colVbo);
+        gl.bufferData(gl.ARRAY_BUFFER, colArr, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 4, gl.FLOAT, false, 16, 0);
+      }
+      gl.vertexAttrib4f(7, 1, 1, 1, 1);
       const idx = new Uint16Array(icount);
       const words = new Uint32Array(this.e.memory.buffer, this.gp + ioff * 4, Math.ceil(icount / 2));
       for (let k = 0; k < icount; k++) idx[k] = (k & 1) ? (words[k >> 1] >>> 16) : (words[k >> 1] & 0xffff);
@@ -1601,8 +1658,8 @@ export class Weblood {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
       gl.bindVertexArray(null);
-      this.glMem.mesh += vcount * 32 + icount * 2 + (skinVbo ? vcount * 32 : 0);
-      this.meshes.push({ vao, vbo, ebo, skinVbo, idxCount: icount, matId: this.geo[ho + ABI.MESH_MAT] | 0 });
+      this.glMem.mesh += vcount * 32 + icount * 2 + (skinVbo ? vcount * 32 : 0) + (colVbo ? vcount * 16 : 0);
+      this.meshes.push({ vao, vbo, ebo, skinVbo, colVbo, idxCount: icount, matId: this.geo[ho + ABI.MESH_MAT] | 0 });
     }
     // M7b overlay program: unlit lines / points (addLines / addPoints)
     {

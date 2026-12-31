@@ -49,7 +49,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Light map (`lightMap`, `lightMapIntensity`, UV2) | ❌ | — |
 | AO map | ✅ GL | `maps.ao` slot + aoIntensity; loader parses occlusionTexture (decoded when `setMaps(true)`) |
 | Alpha map / alphaTest | ⚠ GL | `setMaterial(m,{alphaTest, maps:{alpha}})` works (discard); loader parses alphaMode MASK + alphaCutoff -> alphaTest; alphaMode BLEND parsed+recorded but blending/sorting is G4 |
-| Vertex colours | ❌ | COLOR_0 still ignored by loader / shaders (G1 pending) |
+| Vertex colours | ✅ GL | glTF `COLOR_0` extracted host-side from the bin (VEC3/VEC4, f32/u8/u16 normalized) -> per-mesh colour VBO at attribute location 7 -> `v_colv` varying x `u_matD.w` gate; auto-enabled on the loaded material, `setMaterial(m,{vertexColors})` toggles. Kernel vertex format unchanged (32 B) |
 | Per-instance colour (InstancedMesh.instanceColor) | ✅ | host setTint (⚠ renders pale in Star Swarm) |
 | Wireframe / polygon offset / flatShading controls | ✅ GL | `setMaterial(m,{wireframe, polygonOffset:[f,u]})` (wire = LINES draw of the index buffer); flatShading only via baked normals |
 | Material `side` (FrontSide/BackSide/DoubleSide) | ✅ GL | `setMaterial(m,{side:'front'|'back'|'double'})` per material (cull state cached) |
@@ -201,6 +201,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | bump map (derivative) + displacement | ✅ GL | ❌ debt | ❌ debt |
 | per-material env/IBL (prefilter-lite) | ✅ GL | ❌ debt | ❌ debt |
 | main-pass custom shader hook (fragment + hook + user uniforms) | ✅ GL | ❌ debt | ❌ debt |
+| vertex colours (COLOR_0, host-extracted stream) | ✅ GL | ❌ debt | ❌ debt |
 | material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ❌ debt | ❌ debt |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ❌ | ❌ |
