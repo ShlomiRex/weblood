@@ -1030,6 +1030,9 @@ export class Weblood {
     gl.uniform1f(this.uBumpScale, mat.bumpScale);
     gl.uniform1f(this.uDispScale, mat.dispScale);
     gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.disp] || white);
+    const envSlot = m.env | 0;
+    gl.uniform1f(this.uMatEnvOn, envSlot ? 1.0 : 0.0);
+    gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, this.textures[envSlot] || white);
     gl.activeTexture(gl.TEXTURE1);
     const side = mat.side | 0;
     if (side === 2) { if (this._cullOn) { gl.disable(gl.CULL_FACE); this._cullOn = false; } }
@@ -1214,6 +1217,7 @@ export class Weblood {
       uniform vec4 u_mapOn;        // x bumpOn | y alphaMapOn | z -
       uniform highp vec3 u_camPos; // camera world position (PBR view vector)
       uniform sampler2D u_bumpMap; uniform sampler2D u_alphaMap; uniform sampler2D u_matcapMap;
+      uniform sampler2D u_matEnvMap; uniform float u_matEnvOn;   // G1 per-material env (equirect, roughness-LOD prefilter-lite)
       vec3 lightDiffuse(vec3 wn) {
         vec2 envUV = vec2(atan(wn.z, wn.x) * 0.15915494 + 0.5, acos(clamp(wn.y, -1.0, 1.0)) * 0.31830989);
         vec3 lit = u_ambient + u_envOn * mix(u_envBot, u_envTop, wn.y * 0.5 + 0.5) + u_envMapOn * texture(u_envMap, envUV).rgb + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
@@ -1330,7 +1334,9 @@ export class Weblood {
             vec3 kD = (1.0 - F) * (1.0 - metal);
             vec3 direct = (kD * albedo / 3.14159 + specP) * u_ld[1].rgb * ndl;
             vec2 euv = vec2(atan(N.z, N.x) * 0.15915494 + 0.5, acos(clamp(N.y, -1.0, 1.0)) * 0.31830989);
-            vec3 envC = u_ambient + u_envOn * mix(u_envBot, u_envTop, N.y * 0.5 + 0.5) + u_envMapOn * texture(u_envMap, euv).rgb * (1.0 + u_matD.z);
+            vec3 envMapC = u_envMapOn * texture(u_envMap, euv).rgb;
+            if (u_matEnvOn > 0.5) envMapC += textureLod(u_matEnvMap, euv, clamp(rough, 0.0, 1.0) * 5.0).rgb * 2.0;
+            vec3 envC = u_ambient + u_envOn * mix(u_envBot, u_envTop, N.y * 0.5 + 0.5) + envMapC * (1.0 + u_matD.z);
             vec3 ambD = envC * albedo * (1.0 - metal) * 0.9;
             vec3 ambS = envC * F0 * (1.0 - rough * 0.6) * u_matD.z;
             c = direct + ambD + ambS + emisC;
@@ -1406,6 +1412,9 @@ export class Weblood {
     this.uDispScale = gl.getUniformLocation(prog, 'u_dispScale');
     this.uDispMap = gl.getUniformLocation(prog, 'u_dispMap');
     gl.uniform1i(this.uDispMap, 11);
+    this.uMatEnvMap = gl.getUniformLocation(prog, 'u_matEnvMap');
+    this.uMatEnvOn = gl.getUniformLocation(prog, 'u_matEnvOn');
+    gl.uniform1i(this.uMatEnvMap, 12);
     this.uNrmMap = gl.getUniformLocation(prog, 'u_nrmMap');
     gl.uniform1i(this.uNrmMap, 6);
     this.uNrmOn = gl.getUniformLocation(prog, 'u_nrmOn');

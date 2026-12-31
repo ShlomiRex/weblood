@@ -54,7 +54,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Wireframe / polygon offset / flatShading controls | ✅ GL | `setMaterial(m,{wireframe, polygonOffset:[f,u]})` (wire = LINES draw of the index buffer); flatShading only via baked normals |
 | Material `side` (FrontSide/BackSide/DoubleSide) | ✅ GL | `setMaterial(m,{side:'front'|'back'|'double'})` per material (cull state cached) |
 | Texture transform (offset/repeat/rotation, KHR_texture_transform) | ❌ | UVs used as authored |
-| envMap on materials (cube/equirect, PMREM IBL) | ⚠ GL | PBR kinds use scene env (setEnv/setEnvMap) + envIntensity; no per-material env map / PMREM prefilter yet |
+| envMap on materials (cube/equirect, PMREM IBL) | ⚠ GL | per-material env map slot (`maps.env`, unit 12, equirect sampled with roughness-based `textureLod` — prefilter-lite approximation; no true PMREM/split-sum BRDF LUT; cube maps not supported yet); scene env still applies |
 | Morph targets (position/normal/colour) | ❌ | not in loader or shaders (Flamingo.glb is morph-only → unusable) |
 | Skinning weights (4 per vertex, 8 in new pipelines) | ⚠ | 4 weights, GL only |
 
@@ -199,6 +199,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | tone mapping + exposure (ACES) | ✅ | ✅ (P2) | ✅ (P2) |
 | per-pixel FS lighting | ✅ | ✅ (P3 base) | ✅ (P3 base) |
 | bump map (derivative) + displacement | ✅ GL | ❌ debt | ❌ debt |
+| per-material env/IBL (prefilter-lite) | ✅ GL | ❌ debt | ❌ debt |
 | material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ❌ debt | ❌ debt |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ❌ | ❌ |
