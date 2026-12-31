@@ -568,6 +568,14 @@ export class CanvasTexture extends Texture {
     else { const q = (window.__texEarly = window.__texEarly || []); q.push(this); }
   }
 }
+export class DataTexture extends Texture {
+  constructor(data, width, height, format) {
+    super(null); this.isDataTexture = true; this.__data = { w: width, h: height, d: data }; this.image = { data, width, height }; this.needsUpdate = true;
+    const r = window.__threeCompat && window.__threeCompat.renderer; const w = r && r._engine;
+    const up = (ww) => { try { this.__slot = ww.addTextureData(width, height, data) | 0; if (ww.setMaps) ww.setMaps(true); } catch (e) { if (r) r._gap('DataTexture: ' + (e && e.message)); } };
+    if (w) up(w); else if (r) { r._texQueue = r._texQueue || []; r._texQueue.push(this); } else { (window.__texEarly = window.__texEarly || []).push(this); }
+  }
+}
 export class TextureLoader {
   load(src, onLoad, onProgress, onError) {
     const tex = new Texture(null);
@@ -622,7 +630,7 @@ export class WebGLRenderer {
       this._engine = w; this._ready = true;
       if (w.setMaps) w.setMaps(true);
       w.resize(this._size.w, this._size.h, this._pr);
-      for (const tex of (this._texQueue || [])) { try { tex.__slot = w.addTextureCanvas(tex.image) | 0; try { if (w.setTextureParams && (tex.wrapS === RepeatWrapping || tex.repeat.x !== 1 || tex.repeat.y !== 1)) w.setTextureParams(tex.__slot, { wrap: tex.wrapS === RepeatWrapping ? 'repeat' : 'clamp' }); } catch (e) {} this._bindTextureToMats(tex); } catch (e) { this._gap('queued addTexture: ' + (e && e.message)); } }
+      for (const tex of (this._texQueue || [])) { try { tex.__slot = (tex.__data ? w.addTextureData(tex.__data.w, tex.__data.h, tex.__data.d) : w.addTextureCanvas(tex.image)) | 0; try { if (w.setTextureParams && (tex.wrapS === RepeatWrapping || tex.repeat.x !== 1 || tex.repeat.y !== 1)) w.setTextureParams(tex.__slot, { wrap: tex.wrapS === RepeatWrapping ? 'repeat' : 'clamp' }); } catch (e) {} this._bindTextureToMats(tex); } catch (e) { this._gap('queued addTexture: ' + (e && e.message)); } }
       this._texQueue = [];
       if (window.__threeCompat) window.__threeCompat.engine = w;
     } catch (e) { console.error('[three-compat] engine init failed:', e); window.__threeCompatError = String(e && (e.stack || e)); }
