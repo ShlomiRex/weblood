@@ -333,6 +333,8 @@ async function testSoak() {
       if (ONLY.includes('pick')) OUT.tests.pick_1000 = testPick(1000);
       if (ONLY.includes('draw4096')) OUT.tests.drawcalls_4096 = testDrawcalls(4096);
       if (ONLY.includes('cap')) OUT.tests.instanced_static_16384 = testInstancedStatic(16384);
+      if (ONLY.includes('cap65')) OUT.tests.instanced_static_65536 = testInstancedStatic(65536);
+      if (ONLY.includes('cap131')) OUT.tests.instanced_static_131072 = testInstancedStatic(131072);
       if (ONLY.includes('batch4')) OUT.tests.batch_4096 = testBatchDynamic(4096);
       if (ONLY.includes('batch16')) OUT.tests.batch_16384 = testBatchDynamic(16384);
       OUT.done = true; log('done'); return;

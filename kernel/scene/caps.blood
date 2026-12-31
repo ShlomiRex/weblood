@@ -7,7 +7,7 @@ namespace wl.scene
 
 // ── state region ────────────────────────────────────────────────────────────
 pub const STATE_HDR: u64 = 32
-pub const ENT_CAP: u64 = 16384
+pub const ENT_CAP: u64 = 131072
 pub const ENT_STRIDE: u64 = 20
 pub const ENT_DATA: u64 = 32
 pub const ENT_FLAGS: u64 = ENT_DATA + ENT_CAP * ENT_STRIDE   // 163872
@@ -83,7 +83,7 @@ pub const D_INST: u64 = D_CMDS + MAX_CMD * CMD_STRIDE        // 32784 (v17)
 /// Compact instance record: x, y, z, slot (static pose/scale/tint live in the
 /// static region, fetched on the GPU by slot).
 pub const INST_STRIDE: u64 = 4
-pub const MAX_INST: u64 = 16384
+pub const MAX_INST: u64 = 131072
 pub const DRAWLIST_FLOATS: u64 = D_INST + MAX_INST * INST_STRIDE   // 49168 (v17)
 
 // ── view region (16 in + 16 vp + 44 lights out = 76, padded to 96) ──────────

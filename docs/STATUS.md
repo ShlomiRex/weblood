@@ -91,3 +91,9 @@ arrays (VIS_MESH_BASE) because slot*4096 exceeded f32 exact integers at slot > 4
 Host ABI (wl.js), native/main.m, bench/hash.mjs, bench/replay-check.mjs and packages/core updated; wl_version 19.
 Sim checksum re-pinned (state layout changed): wasm 2490059443981788680 (0x228e77df14242608). Pins 55/55, GL golden
 0xd6939835f4fba2af unchanged, native golden 0x92cd3d0bb5ac71bd match=YES. Kernel 62564 B.
+
+
+## Optimization pass 2 — ENT_CAP 131072 (ABI 20, 2027-01-01)
+Static texture tiled 24 x 16384 (slot -> row slot>>3, col (slot&7)*3) allowing ENT_CAP 131072 (8x original 4096).
+State 18.5 MB, drawlist 557k floats, wl_version 20, checksum re-pinned 5480145569830020616, pins 55/55 + goldens unchanged.
+Probes: 16k/65k/131k entities static -> 2 draw calls each, 0.0 ms CPU median. Bulk dynamic API: 4096 = 0.2 ms, 16384 = 0.7 ms.

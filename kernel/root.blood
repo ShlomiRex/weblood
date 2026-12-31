@@ -14,7 +14,7 @@ namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 19u32 }
+pub fn version() -> u32 { 20u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).

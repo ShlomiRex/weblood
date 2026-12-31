@@ -13,8 +13,8 @@ import { AnimationMixer, createTween } from './wl_anim.js';
 import { Raycaster } from './wl_pick.js?v=2';
 import { OrbitControls, TrackballControls, PointerLockControls } from './wl_controls.js?v=1';
 export const ABI = {
-  VERSION: 19,
-  STATE_FLOATS: 608032, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 98320,
+  VERSION: 20,
+  STATE_FLOATS: 4851488, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 557072,
   GEO_FLOATS: 8388608, MAX_GEO_FLOATS: 8388608, DEFAULT_GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
@@ -22,14 +22,14 @@ export const ABI = {
   H_ACTIVE: 11, H_VISIBLE: 12, H_PLAYER_H: 13,
   H_DENSE_N: 17, H_DIRTY_MIN: 18, H_DIRTY_MAX: 19, H_EV_COUNT: 20, H_ANIM_T: 21, H_ANIM_W: 26,
   H_SCENE_GEN: 22, H_DLIST_GEN: 23, H_DLIST_VIEWH: 24, H_DLIST_FRESH: 25,
-  PALETTE_BASE: 606496, MAX_BONES: 64,
-  EVENTS_BASE: 606240, EV_MAX: 64, EV_STRIDE: 4,
-  STATIC_BASE: 409632, STATIC_STRIDE: 12, ENT_CAP: 16384, ENT_FLAGS: 327712,
+  PALETTE_BASE: 4849952, MAX_BONES: 64,
+  EVENTS_BASE: 4849696, EV_MAX: 64, EV_STRIDE: 4,
+  STATIC_BASE: 3276832, STATIC_STRIDE: 12, ENT_CAP: 131072, ENT_FLAGS: 2621472,
   ENT_DATA: 32, ENT_STRIDE: 20, E_QUAT_X: 3, E_SCALE_X: 7, E_MESH: 10,
   G_ANIM_BASE: 3, G_ANIM_DUR: 4, G_SKIN_JOINTS: 5, G_NODE_COUNT: 6, G_TRACK_COUNT: 7,
   // draw-list
   D_CMD_COUNT: 0, D_INST_COUNT: 1, D_CMDS: 16, CMD_STRIDE: 8, D_INST: 32784, INST_STRIDE: 4,
-  MAX_INST_FLOATS: 16384 * 4,
+  MAX_INST_FLOATS: 131072 * 4,
   // view (input part) + output blocks
   V_EYE: 0, V_TARGET: 3, V_UP: 6, V_FOV: 9, V_ASPECT: 10, V_NEAR: 11, V_FAR: 12,
   V_TIME: 13, V_FRAME: 14, V_VP: 16, V_LIGHTS: 32, LIGHTS_FLOATS: 44,
@@ -790,6 +790,31 @@ export class Weblood {
     if (slot < s[ABI.H_DIRTY_MIN]) s[ABI.H_DIRTY_MIN] = slot;
     if (slot + 1 > s[ABI.H_DIRTY_MAX]) s[ABI.H_DIRTY_MAX] = slot + 1;
     s[ABI.H_SCENE_GEN] += 1;
+  }
+  // ── bulk instance API: spawn N entities of one mesh once, then rewrite all
+  //    transforms per frame with one state write + one static-texture dirty band.
+  //    data layout per entity (13 floats): x y z | qx qy qz qw | sx sy sz | r g b
+  spawnBatch(mesh, n) {
+    const ids = new Uint32Array(n);
+    let got = 0;
+    for (let i = 0; i < n; i++) { const id = this.e.wl_spawn(this.sp, ABI.STATE_FLOATS, mesh, 0, 0, 0, 1) >>> 0; if (id === 0) break; ids[i] = id; got++; }
+    if (!this._batches) { this._batches = []; this._batchN = []; }
+    this._batches.push(ids); this._batchN.push(got);
+    return this._batches.length - 1;
+  }
+  batchCount(bi) { return this._batchN ? this._batchN[bi] : 0; }
+  setBatchTransforms(bi, data, n) {
+    const ids = this._batches[bi], s = this.state, st = ABI.STATIC_BASE;
+    if (n > this._batchN[bi]) n = this._batchN[bi];
+    let mn = ABI.ENT_CAP, mx = 0;
+    for (let i = 0; i < n; i++) {
+      const id = ids[i], e = ABI.ENT_DATA + (id - 1) * ABI.ENT_STRIDE, sl = id - 1, b = st + sl * ABI.STATIC_STRIDE, o = i * 13;
+      const x = data[o], y = data[o + 1], z = data[o + 2], qx = data[o + 3], qy = data[o + 4], qz = data[o + 5], qw = data[o + 6], sx = data[o + 7], sy = data[o + 8], sz = data[o + 9];
+      s[e] = x; s[e + 1] = y; s[e + 2] = z; s[e + 3] = qx; s[e + 4] = qy; s[e + 5] = qz; s[e + 6] = qw; s[e + 7] = sx; s[e + 8] = sy; s[e + 9] = sz;
+      s[b] = qx; s[b + 1] = qy; s[b + 2] = qz; s[b + 3] = qw; s[b + 4] = sx; s[b + 5] = sy; s[b + 6] = sz; s[b + 7] = 0; s[b + 8] = data[o + 10]; s[b + 9] = data[o + 11]; s[b + 10] = data[o + 12]; s[b + 11] = 1;
+      if (sl < mn) mn = sl; if (sl + 1 > mx) mx = sl + 1;
+    }
+    s[ABI.H_DIRTY_MIN] = mn; s[ABI.H_DIRTY_MAX] = mx; s[ABI.H_SCENE_GEN] += 1;
   }
   setPos(id, x, y, z) {
     // position lives in the drawlist instance record (uploaded every fresh frame)
@@ -2151,8 +2176,9 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         vec4 qrot(vec4 q, vec3 v) { return vec4(2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v), 0.0) + vec4(v, 0.0); }
         void main() {
           int slot = int(a_slot + 0.5);
-          vec4 q = texelFetch(u_static, ivec2(0, slot), 0);
-          vec3 sc = texelFetch(u_static, ivec2(1, slot), 0).xyz;
+          int stCol = (slot & 7) * 3; int stRow = slot >> 3;
+          vec4 q = texelFetch(u_static, ivec2(stCol, stRow), 0);
+          vec3 sc = texelFetch(u_static, ivec2(stCol + 1, stRow), 0).xyz;
           vec3 wp = qrot(q, a_pos * sc).xyz + a_ipos;
           gl_Position = u_shadowVp * vec4(wp, 1.0);
         }`;
@@ -2604,8 +2630,16 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       if (dmax > dmin) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.tex);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, dmin, 3, dmax - dmin, gl.RGBA, gl.FLOAT,
-          st.subarray(ABI.STATIC_BASE + dmin * ABI.STATIC_STRIDE, ABI.STATIC_BASE + dmax * ABI.STATIC_STRIDE));
+        if (dmax - dmin > 4096) {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 24, ABI.ENT_CAP >> 3, 0, gl.RGBA, gl.FLOAT,
+            st.subarray(ABI.STATIC_BASE, ABI.STATIC_BASE + ABI.ENT_CAP * ABI.STATIC_STRIDE));
+        } else {
+          for (let r = dmin >> 3; r <= (dmax - 1) >> 3; r++) {
+            const s0 = Math.max(dmin, r << 3), s1 = Math.min(dmax, (r + 1) << 3);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, (s0 & 7) * 3, r, (s1 - s0) * 3, 1, gl.RGBA, gl.FLOAT,
+              st.subarray(ABI.STATIC_BASE + s0 * ABI.STATIC_STRIDE, ABI.STATIC_BASE + s1 * ABI.STATIC_STRIDE));
+          }
+        }
         st[ABI.H_DIRTY_MIN] = ABI.ENT_CAP;
         st[ABI.H_DIRTY_MAX] = 0;
       }
@@ -3092,9 +3126,10 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
       void main() {
         int slot = int(a_slot + 0.5);
-        vec4 q = texelFetch(u_static, ivec2(0, slot), 0);
-        vec3 sc = texelFetch(u_static, ivec2(1, slot), 0).xyz;
-        vec3 tn = texelFetch(u_static, ivec2(2, slot), 0).xyz;
+        int stCol = (slot & 7) * 3; int stRow = slot >> 3;
+        vec4 q = texelFetch(u_static, ivec2(stCol, stRow), 0);
+        vec3 sc = texelFetch(u_static, ivec2(stCol + 1, stRow), 0).xyz;
+        vec3 tn = texelFetch(u_static, ivec2(stCol + 2, stRow), 0).xyz;
         v_uv = a_uv;
         vec3 lp = a_pos;
         vec3 ln = a_nrm;
@@ -3502,7 +3537,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     this.tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 3, ABI.ENT_CAP, 0, gl.RGBA, gl.FLOAT,
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 24, ABI.ENT_CAP >> 3, 0, gl.RGBA, gl.FLOAT,
       this.state.subarray(ABI.STATIC_BASE, ABI.STATIC_BASE + ABI.ENT_CAP * ABI.STATIC_STRIDE));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);

@@ -491,3 +491,17 @@ Capacity: weblood cannot exceed 4096 entities per scene (kernel ENT_CAP), so its
   | dynamic 16384 rewrite | not possible (cap) | **0.7 ms med / p95 1.1**, sim 0.2 ms, 0.813 MiB/f, calls 2, 42822 tris (visible 3569) |
   | three r160 InstancedMesh 10k dynamic | 0.3 ms med / p95 1.6-4.1, 0.61 MiB/f | reference |
   Target < 0.3 ms @10k not hit yet (16384 costs 0.7 ms, of which ~0.2 ms is the JS sim rewrite loop and ~0.3 ms kernel render).
+
+
+## Optimization pass 2 — ENT_CAP 131072 (8x) with tiled static texture (ABI 20)
+- ENT_CAP/MAX_INST 16384 -> 131072. Static per-slot GPU texture retiled: 24 x (ENT_CAP/8) RGBA32F (slot -> row slot>>3, col (slot&7)*3), fits 16384 texture height.
+- Dirty upload: small bands upload row-wise texSubImage2D; spans > 4096 slots do one whole-texture texImage2D.
+- State 18.5 MB (4,851,488 floats), drawlist 557,072 floats, wl_version 20, packages/core repacked, native mirrors updated.
+- Sim checksum re-pinned: 5480145569830020616 / 0x4c0d635c57262608 (bench/sums.tsv). Pins 55/55, GL golden 0xd6939835f4fba2af, native 0x92cd3d0bb5ac71bd match=YES.
+- Campaign probes:
+  | entities (static, 1 shared mesh) | draw calls | triangles (culled) | CPU med / p95 |
+  |---|---|---|---|
+  | 16,384 | 2 | 41,454 | 0.0 / 0.1 ms |
+  | 65,536 | 2 | 95,670 | 0.0 / 0.1 ms |
+  | 131,072 | 2 | 147,762 | 0.0 / 0.1 ms |
+  Capacity now 131,071 usable entities (pool metadata uses one slot) = 8x original; still short of playcanvas 576k / three-instanced 288k in the OSS suite (needs another tiling step + viewer-side fill).

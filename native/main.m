@@ -15,10 +15,10 @@
 #include "build/weblood.h"
 
 // ── ABI v7 constants (mirror host/web/wl.js) ────────────────────────────────
-#define STATE_FLOATS 608032
+#define STATE_FLOATS 4851488
 #define INPUT_FLOATS 16
 #define VIEW_FLOATS 96
-#define DRAWLIST_FLOATS 98320
+#define DRAWLIST_FLOATS 557072
 #define GEO_FLOATS 8388608
 #define H_DIST 0
 #define H_SPEED 1
@@ -33,10 +33,10 @@
 #define H_DIRTY_MIN 18
 #define H_DIRTY_MAX 19
 #define H_EV_COUNT 20
-#define PALETTE_BASE 606496
-#define STATIC_BASE 409632
+#define PALETTE_BASE 4849952
+#define STATIC_BASE 3276832
 #define STATIC_STRIDE 12
-#define ENT_CAP 16384
+#define ENT_CAP 131072
 #define D_CMD_COUNT 0
 #define D_CMDS 16
 #define CMD_STRIDE 8
