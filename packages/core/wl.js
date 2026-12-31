@@ -859,6 +859,14 @@ export class Weblood {
     if (mode === this.gl.TRIANGLES) this._info.triangles += (count / 3) * inst;
     else this._info.lines += count * inst;
   }
+  /** G17/K2: deterministic memory accounting (bytes) — replaces the non-deterministic browser JS-heap capture.
+   *  Sums tracked host buffers (mesh/tex VBO+IBO bytes) plus the fixed kernel regions. */
+  memBytes() {
+    const gm = this.glMem || { mesh: 0, tex: 4 };
+    const kernel = (ABI.STATE_FLOATS + ABI.INPUT_FLOATS + ABI.VIEW_FLOATS + ABI.DRAWLIST_FLOATS + (this.geoCap || 0)) * 4;
+    return { meshBytes: gm.mesh, texBytes: gm.tex, kernelBytes: kernel, total: gm.mesh + gm.tex + kernel,
+      textures: this.textures ? this.textures.length : 0, geometries: this.meshes ? this.meshes.length : 0 };
+  }
   /** G4: renderer.info-equivalent counters for the last render() call. */
   info() {
     return {
