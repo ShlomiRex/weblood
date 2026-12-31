@@ -278,6 +278,7 @@ export class TetrahedronGeometry extends BufferGeometry { constructor(r = 1) { s
 class Material {
   constructor(o = {}) {
     this.isMaterial = true; this.id = ++_oid; this.uuid = MathUtils.generateUUID();
+    this.userData = o.userData ? Object.assign({}, o.userData) : {};
     this.color = new Color(o.color !== undefined ? o.color : 0xffffff);
     this.emissive = new Color(o.emissive !== undefined ? o.emissive : 0x000000);
     this.emissiveIntensity = o.emissiveIntensity !== undefined ? o.emissiveIntensity : 1;
