@@ -330,6 +330,7 @@ export class SpotLight extends Light {
     super(color, intensity); this.type = 'SpotLight'; this.isSpotLight = true;
     this.distance = distance; this.angle = angle; this.penumbra = penumbra; this.decay = decay;
     this.target = new Object3D();
+    this.shadow = { mapSize: new Vector2(512, 512), camera: { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 500 }, bias: 0, normalBias: 0, radius: 1, autoUpdate: true };
   }
 }
 export class Fog {
