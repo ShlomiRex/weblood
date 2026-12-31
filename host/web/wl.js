@@ -419,6 +419,7 @@ export class Weblood {
           d.maps.ao = md.ao || 0; d.maps.emis = md.emis || 0; d.maps.nrm = md.nrm || 0; d.maps.mr = md.mr || 0;
           d.metal = md.metal; d.rough = md.rough;
           d.alphaTest = md.alphaTest || 0; d.alphaMode = md.alphaMode || 'OPAQUE';
+          if (d.alphaMode === 'BLEND') { d.transparent = true; d.opacity = (md.alphaFactor != null ? md.alphaFactor : 1.0); }
           if (md.emisFactor && (md.emisFactor[0] + md.emisFactor[1] + md.emisFactor[2]) > 0) { d.emis = md.emisFactor.slice(0, 3); d.emisInt = md.emisInt || 1; }
           if (md.uv) d.uvX = { offset: md.uv.offset || [0, 0], repeat: md.uv.scale || [1, 1], rot: md.uv.rotation || 0 };
           this._invalidateDlist(); }
@@ -494,6 +495,76 @@ export class Weblood {
     o.mode = this.gl.POINTS;
     return o;
   }
+  /** G4: transparent pass — back-to-front sorted per command, blend modes, no depth write. */
+  _drawTransparent(dl) {
+    const gl = this.gl;
+    const cmds = dl[ABI.D_CMD_COUNT] | 0;
+    const eye = this.camEye;
+    let any = false;
+    for (let c = 0; c < cmds; c++) {
+      const o = ABI.D_CMDS + c * ABI.CMD_STRIDE;
+      const meshIx = dl[o + 1] | 0, first = dl[o + 3] | 0, count = dl[o + 4] | 0;
+      const mesh = this.meshes[meshIx];
+      if (!mesh || count <= 0) continue;
+      const matIx = this.geo[ABI.G_MESH_TBL + meshIx * ABI.MESH_HDR + 4] | 0;
+      const mat = this._mat(matIx);
+      if (!mat.transparent) continue;
+      any = true;
+      const arr = [];
+      for (let k = 0; k < count; k++) {
+        const io = ABI.D_INST + (first + k) * 4;
+        const x = dl[io], y = dl[io + 1], z = dl[io + 2], slot = dl[io + 3];
+        const dx = x - eye[0], dy = y - eye[1], dz = z - eye[2];
+        arr.push([dx * dx + dy * dy + dz * dz, x, y, z, slot]);
+      }
+      arr.sort((a, b) => b[0] - a[0]);
+      const buf = this._transBuf || (this._transBuf = new Float32Array(4096));
+      for (let k = 0; k < count; k++) { const it = arr[k]; buf[k * 4] = it[1]; buf[k * 4 + 1] = it[2]; buf[k * 4 + 2] = it[3]; buf[k * 4 + 3] = it[4]; }
+      if (!this.transIbo) this.transIbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.transIbo);
+      gl.bufferData(gl.ARRAY_BUFFER, buf.subarray(0, count * 4), gl.DYNAMIC_DRAW);
+      let tv = this._transVaos && this._transVaos[c];
+      if (!tv || tv.meshIx !== meshIx) {
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+        gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
+        gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 32, 24);
+        if (mesh.skinVbo) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, mesh.skinVbo);
+          gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, 0);
+          gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 32, 16);
+        }
+        if (mesh.colVbo) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, mesh.colVbo);
+          gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 4, gl.FLOAT, false, 16, 0);
+        }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ebo);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.transIbo);
+        gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 16, 0); gl.vertexAttribDivisor(2, 1);
+        gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 16, 12); gl.vertexAttribDivisor(3, 1);
+        tv = { vao, meshIx };
+        if (!this._transVaos) this._transVaos = [];
+        this._transVaos[c] = tv;
+      } else gl.bindVertexArray(tv.vao);
+      if (matIx !== this._lastMat) { this._bindMaterial(matIx); this._lastMat = matIx; }
+      gl.enable(gl.BLEND);
+      gl.depthMask(false);
+      const B = mat.blending || 'normal';
+      gl.blendEquation(gl.FUNC_ADD);
+      if (B === 'additive') gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      else if (B === 'multiply') gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+      else if (B === 'subtract') { gl.blendEquation(gl.FUNC_REVERSE_SUBTRACT); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); }
+      else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawElementsInstanced(mat.wire ? gl.LINES : gl.TRIANGLES, mesh.idxCount, gl.UNSIGNED_SHORT, 0, count);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.blendEquation(gl.FUNC_ADD);
+    }
+    if (any) { gl.bindVertexArray(null); this._lastMat = -1; }
+  }
+
   _drawOverlays() {
     if (!this.overlays || this.overlays.length === 0) return;
     const gl = this.gl;
@@ -1391,6 +1462,7 @@ export class Weblood {
         } else {
           gl.bindVertexArray(cv.vao);
         }
+        if (this._mat(cv.matIx).transparent) continue;
         if (cv.matIx !== this._lastMat) { this._bindMaterial(cv.matIx); this._lastMat = cv.matIx; }
         gl.drawElementsInstanced(gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
       }
@@ -1423,12 +1495,14 @@ export class Weblood {
       for (let c = 0; c < cmds; c++) {
         const cv = this._cmdVaos[c];
         if (!cv) continue;
+        if (this._mat(cv.matIx).transparent) continue;
         gl.bindVertexArray(cv.vao);
         if (cv.matIx !== this._lastMat) { this._bindMaterial(cv.matIx); this._lastMat = cv.matIx; }
         gl.drawElementsInstanced(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
       }
       gl.bindVertexArray(null);
     }
+    this._drawTransparent(dl);
     this._drawOverlays();
     if (_p) this.prof.g += performance.now() - _t1;
     return n;
@@ -1461,7 +1535,7 @@ export class Weblood {
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, frag));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc','u_toneMode','u_fogExp2'];
+    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc','u_toneMode','u_fogExp2','u_opacity'];
     const L = {};
     for (const n of names) L[n] = gl.getUniformLocation(prog, n);
     const samplers = { u_static: 0, u_tex: 1, u_shadowMap: 3, u_aoMap: 4, u_emisMap: 5, u_nrmMap: 6, u_bumpMap: 8, u_alphaMap: 9, u_matcapMap: 10, u_dispMap: 11, u_matEnvMap: 12 };
@@ -1484,7 +1558,7 @@ export class Weblood {
         kind: 0, r: base.r, g: base.g, b: base.b, specPow: base.specPow, specInt: base.specInt,
         metal: ex.metal || 0, rough: ex.rough !== undefined ? ex.rough : 1,
         emis: [1, 1, 1], emisInt: 0, aoInt: 0.8, alphaTest: 0, side: 2, wire: false, polyOff: [0, 0],
-        envInt: 1, matcapInt: 1, bumpScale: 1, dispScale: 0, custom: null, customSrc: null, vcol: false, coat: 0, coatRough: 0.1, sheen: 0, uvX: null,
+        envInt: 1, matcapInt: 1, bumpScale: 1, dispScale: 0, custom: null, customSrc: null, vcol: false, coat: 0, coatRough: 0.1, sheen: 0, uvX: null, transparent: false, opacity: 1.0, blending: 'normal',
         maps: { ao: ex.aoSlot || 0, emis: ex.emisSlot || 0, nrm: ex.nrmSlot || 0, bump: 0, alpha: 0, matcap: 0, disp: 0, env: 0, mr: ex.mrSlot || 0 },
       };
     }
@@ -1518,6 +1592,9 @@ export class Weblood {
     if (opts.sheen !== undefined) d.sheen = opts.sheen;
     if (opts.uvTransform !== undefined) { const u = opts.uvTransform || {}; d.uvX = { offset: u.offset || [0, 0], repeat: u.repeat || u.scale || [1, 1], rot: u.rotation || 0 }; }
     if (opts.maps) for (const k of Object.keys(opts.maps)) if (d.maps[k] !== undefined) d.maps[k] = opts.maps[k] | 0;
+    if (opts.transparent !== undefined) d.transparent = !!opts.transparent;
+    if (opts.opacity !== undefined) { d.opacity = opts.opacity; if (opts.transparent === undefined && opts.opacity < 1) d.transparent = true; }
+    if (opts.blending !== undefined) d.blending = opts.blending;
     this._invalidateDlist();
     return this;
   }
@@ -1567,6 +1644,7 @@ export class Weblood {
       gl.uniform1f(L.u_tone, this.toneMapping ? 1.0 : 0.0);
       if (L.u_toneMode) gl.uniform1f(L.u_toneMode, this.toneMode || 1);
       if (L.u_fogExp2) gl.uniform1f(L.u_fogExp2, this.fogExp2 || 0);
+      if (L.u_opacity) gl.uniform1f(L.u_opacity, mat.transparent ? mat.opacity : 1.0);
       gl.uniform1f(L.u_exposure, this.exposure);
       if (L.u_outEnc) gl.uniform1f(L.u_outEnc, this.colorManagement ? 1.0 : 0.0);
       gl.uniform3fv(L.u_camPos, this.camEye);
@@ -1605,6 +1683,7 @@ export class Weblood {
       gl.uniform1f(this.uDispScale, mat.dispScale);
       gl.uniform1f(this.uMatEnvOn, envSlot ? 1.0 : 0.0);
       if (this.uEnvCubeOn) gl.uniform1f(this.uEnvCubeOn, this.envCubeOn || 0.0);
+      gl.uniform1f(this.uOpacity, mat.transparent ? mat.opacity : 1.0);
     }
     const side = mat.side | 0;
     if (side === 2) { if (this._cullOn) { gl.disable(gl.CULL_FACE); this._cullOn = false; } }
@@ -1654,7 +1733,7 @@ export class Weblood {
         if (this.prog) gl.deleteProgram(this.prog);
       } catch (e) { /* context gone */ }
     }
-    this._cmdVaos = []; this.meshes = []; this.textures = [];
+    this._cmdVaos = []; this._transVaos = []; this.meshes = []; this.textures = [];
     try {
       this.e.blood_free(this.sp, ABI.STATE_FLOATS * 4);
       this.e.blood_free(this.ip, ABI.INPUT_FLOATS * 4);
@@ -1825,6 +1904,7 @@ export class Weblood {
         return normalize(abs(det) * N - u_bumpScale * grad);
       }
       uniform float u_tone; uniform float u_exposure;
+      uniform float u_opacity;   // G4 alpha blending: material opacity (1.0 = opaque, default)
       uniform float u_toneMode;   // tone curve: 1 ACES | 2 Reinhard | 3 Cineon | 4 AgX(approx) | 5 Neutral | 6 linear
       uniform float u_fogExp2;    // FogExp2 density (0 = use linear fog)
       vec3 tmACES(vec3 x) { return (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14); }
@@ -1852,6 +1932,7 @@ export class Weblood {
         vec2 xuv = vec2(u_uvA.x * v_uv.x * u_uvB.x - u_uvA.y * v_uv.y * u_uvB.y + u_uvA.z,
                         u_uvA.y * v_uv.x * u_uvB.x + u_uvA.x * v_uv.y * u_uvB.y + u_uvA.w);
         vec3 c;
+        float alphaF = 1.0;
         if (u_kind == 0) {
           c = v_col;
           if (u_nrmOn > 0.5 || u_mapOn.x > 0.5) {
@@ -1868,6 +1949,7 @@ export class Weblood {
             c = litFS(v_wp, N);
           }
           c *= texture(u_tex, xuv).rgb;
+          alphaF = texture(u_tex, xuv).a;
           if (u_mapB.x > 0.5) { float ao = texture(u_aoMap, xuv).r; c *= mix(1.0, ao, 0.8); }
           if (u_mapB.w > 0.5) { c += texture(u_emisMap, xuv).rgb * u_emis; }
           c *= mix(1.0, 0.8, u_mapB.y);
@@ -1882,6 +1964,7 @@ export class Weblood {
           float alphaV = texS.a;
           if (u_mapOn.y > 0.5) alphaV *= texture(u_alphaMap, xuv).r;
           if (u_matC.w > 0.0 && alphaV < u_matC.w) discard;
+          alphaF = alphaV;
           vec3 N = normalize(v_wn);
           if (u_nrmOn > 0.5) {
             vec3 dpdx = dFdx(v_wp), dpdy = dFdy(v_wp);
@@ -1998,7 +2081,7 @@ export class Weblood {
           c = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
         }
         if (u_outEnc > 0.5) c = pow(max(c, 0.0), vec3(0.45454545));
-        o = vec4(c, 1.0);
+        o = vec4(c, u_opacity < 0.999 ? clamp(u_opacity * alphaF, 0.0, 1.0) : 1.0);
       }`;
     const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
@@ -2062,20 +2145,21 @@ export class Weblood {
     gl.uniform1i(this.uNrmMap, 6);
     this.uNrmOn = gl.getUniformLocation(prog, 'u_nrmOn');
     this.uTone = gl.getUniformLocation(prog, 'u_tone');
+    this.uOpacity = gl.getUniformLocation(prog, 'u_opacity');
     this.uToneMode = gl.getUniformLocation(prog, 'u_toneMode');
     this.uFogExp2 = gl.getUniformLocation(prog, 'u_fogExp2');
     this.uExposure = gl.getUniformLocation(prog, 'u_exposure');
     this.uOutEnc = gl.getUniformLocation(prog, 'u_outEnc');
-    this.mapsEnabled = false;
+    if (this.mapsEnabled === undefined) this.mapsEnabled = false;
     if (this.toneMapping === undefined) this.toneMapping = false;
     if (this.exposure === undefined) this.exposure = 1.0;
-    this.matExtra = [];
+    if (!this.matExtra) this.matExtra = [];
     if (!this.ambient) this.ambient = [0, 0, 0];
     if (!this.camEye) this.camEye = [0, 0, 0];   // keep the camera across initGL rebuilds (addGeometry)
-    this.matDB = [];
+    if (!this.matDB) this.matDB = [];
     this._cullOn = false; this._polyOn = false;
     if (!this.envTop) { this.envTop = [0, 0, 0]; this.envBot = [0, 0, 0]; this.envOn = 0; }
-    this.envMapSlot = -1; this.envMapOn = 0;
+    if (this.envMapSlot === undefined) { this.envMapSlot = -1; this.envMapOn = 0; }
     this.uFogCol = gl.getUniformLocation(prog, 'u_fogCol');
     if (!this.fogFar) { this.fogFar = 46.0; this.fogCol = [0.043, 0.047, 0.063]; this.clearCol = [0.043, 0.047, 0.063]; }
     gl.enable(gl.DEPTH_TEST);
