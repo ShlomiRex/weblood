@@ -322,7 +322,7 @@ fn load_skin_anim(j: [u8], bin: [u8], mut geo: [f32], root: u64, nodes: u64,
     let nn: u64 = arr_len(j, nodes)
     if nn > wl.scene.ANIM_MAX_NODES { nn = wl.scene.ANIM_MAX_NODES }
 
-    let parent: [u64; 32] = [999u64; 32]
+    let parent: [u64; 64] = [999u64; 64]
     let ni: u64 = 0
     while ni < nn {
         let kids = obj_get(j, arr_at(j, nodes, ni), b"children")
@@ -330,7 +330,7 @@ fn load_skin_anim(j: [u8], bin: [u8], mut geo: [f32], root: u64, nodes: u64,
         let ki: u64 = 0
         while ki < nk {
             let c = int_at(j, arr_at(j, kids, ki))
-            if c < 32u64 { parent[c] = ni }
+            if c < wl.scene.ANIM_MAX_NODES { parent[c] = ni }
             ki += 1u64
         }
         ni += 1u64
@@ -409,7 +409,7 @@ fn load_skin_anim(j: [u8], bin: [u8], mut geo: [f32], root: u64, nodes: u64,
             let pcode: u64 = if str_at_eq(j, pathp, b"translation") { 0u64 }
                 else if str_at_eq(j, pathp, b"rotation") { 1u64 }
                 else if str_at_eq(j, pathp, b"scale") { 2u64 } else { 9u64 }
-            if pcode < 3u64 && node_i < 32u64 {
+            if pcode < 3u64 && node_i < wl.scene.ANIM_MAX_NODES {
                 let smp = arr_at(j, samplers, int_at(j, obj_get(j, ch, b"sampler")))
                 let in_acc = arr_at(j, accessors, int_at(j, obj_get(j, smp, b"input")))
                 let cnt = int_at(j, obj_get(j, in_acc, b"count"))

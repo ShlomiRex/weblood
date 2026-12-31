@@ -64,9 +64,18 @@ Each sub-phase: implement, then re-run the official-example suite (CPU + RAM che
   base exists, empty).  So the remaining 4.4b work is the kernel loader's
   skin/animation path for docs like Flamingo (skins[] + animation channels not
   being consumed) and animation blending — not a caps problem.
-- 4.4b-remaining (next): fix the loader's skin/animation path for
-  skins[]-referenced docs (Flamingo.glb → 30+ joint skin, LINEAR tracks) and
-  add 2-clip crossfade blending (anim block holds 1 clip today).
+- 4.4b-part3 DONE (kernel): `load_skin_anim` still hardcoded 32 nodes in three
+  places (parent table size, children guard, channel target guard) despite
+  ANIM_MAX_NODES = 64 — raised to ANIM_MAX_NODES (`parent: [u64; 64]`).
+  55/55, checksum unchanged 14048567845041923592, replay OK, native golden
+  match=YES, GL golden 0xd6939835f4fba2af, suite unchanged (CPU 2.15×–9.67×,
+  RAM 0.88/23.75/10.95/6.51/1.75 MB).
+- Finding: r160 Flamingo.glb is NOT skinned — its JSON has 0 skins, 1 node,
+  attributes POSITION/COLOR_0/TEXCOORD_0, 1 animation with 1 channel targeting
+  weights = **morph targets**. The loader is correct to load it static; morph
+  targets are a missing feature bucket (recorded under M8/M10 in GOAL.md).
+- 4.4b-remaining (next): 2-clip animation blending (crossfade, anim block holds
+  1 clip today).
   NOTE: r160 Flamingo.glb (skinned, multi-clip) is rejected by the current
   kernel loader and the failure surfaces as the grow-retry trapping in
   `_growGeo` — fix that error path (distinguish 'doc rejected' from 'region too
