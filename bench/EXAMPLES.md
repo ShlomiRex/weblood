@@ -1,15 +1,15 @@
 ## Results — 2026-12-31, ABI v10.3 (`--wasm-stack-size 128 KiB`), Chrome/Metal, 1024×640
 
-| official example scenario | weblood ms | three.js ms | speedup | weblood RAM | three data |
+| official example scenario | weblood ms | three.js ms | CPU speedup | weblood RAM | three data | RAM vs three |
 |---|---|---|---|---|---|
-| instancing_performance — 1 000 static | 0.0007 | 0.0020 | **3.00×** | 0.88 MB | 0.08 MB |
-| instancing_performance — 4 000 static | 0.0005 | 0.0020 | **4.00×** | 0.88 MB | 0.26 MB |
-| instancing_dynamic — 1 000 (JS update/frame) | 0.0717 | 0.1488 | **2.08×** | 0.88 MB | 0.08 MB |
-| instancing_dynamic — 3 375 (JS update/frame) | 0.2417 | 0.5220 | **2.16×** | 0.88 MB | 0.22 MB |
-| loader_gltf — DamagedHelmet | 0.0008 | 0.0030 | **3.60×** | **23.81 MB** | 106.93 MB |
-| geometry_terrain — 256×256 | 0.0003 | 0.0018 | **5.50×** | 11.70 MB | 8.81 MB |
-| geometries — 12 primitives, orbit cam + rotation | 0.0052 | 0.0143 | **2.77×** | 6.57 MB | 5.48 MB |
-| geometry_extrude_shapes — 3 extruded shapes | 0.0007 | 0.0052 | **7.75×** | 1.81 MB | 0.43 MB |
+| instancing_performance — 1 000 static | 0.0007 | 0.0020 | **3.00×** | 0.88 MB | 0.08 MB  **11.0× more** |
+| instancing_performance — 4 000 static | 0.0005 | 0.0020 | **4.00×** | 0.88 MB | 0.26 MB  **3.4× more** |
+| instancing_dynamic — 1 000 (JS update/frame) | 0.0717 | 0.1488 | **2.08×** | 0.88 MB | 0.08 MB  **11.0× more** |
+| instancing_dynamic — 3 375 (JS update/frame) | 0.2417 | 0.5220 | **2.16×** | 0.88 MB | 0.22 MB  **4.0× more** |
+| loader_gltf — DamagedHelmet | 0.0008 | 0.0030 | **3.60×** | **23.81 MB** | 106.93 MB  **4.5× less** |
+| geometry_terrain — 256×256 | 0.0003 | 0.0018 | **5.50×** | 11.70 MB | 8.81 MB  **1.3× more** |
+| geometries — 12 primitives, orbit cam + rotation | 0.0052 | 0.0143 | **2.77×** | 6.57 MB | 5.48 MB  **1.2× more** |
+| geometry_extrude_shapes — 3 extruded shapes | 0.0007 | 0.0052 | **7.75×** | 1.81 MB | 0.43 MB  **4.2× more** |
 
 ABI v10.3: kernel links with `--wasm-stack-size 131072` — Blood's default wasm
 shadow stack is **1 MiB**, which was the 1.06 MB "empty instance" floor. Our
