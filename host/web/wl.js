@@ -639,6 +639,49 @@ export class Weblood {
     return this;
   }
 
+  /** G2: DDS loader — uncompressed RGBA8 or compressed S3TC (DXT1/DXT3/DXT5) with full mip chain. */
+  async addTextureDDS(url, opts = {}) {
+    const buf = await (await fetch(url, { cache: 'no-store' })).arrayBuffer();
+    if (buf.byteLength < 128 || new Uint8Array(buf, 0, 4)[0] !== 0x44) throw new Error('DDS: bad file (len=' + buf.byteLength + ' url=' + url + ')');
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    const fourcc = String.fromCharCode(u8[84], u8[85], u8[86], u8[87]);
+    const height = dv.getUint32(12, true), width = dv.getUint32(16, true);
+    const mips = Math.max(1, dv.getUint32(28, true));
+    const gl = this.gl;
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    const dataOff = 128;
+    let usedMips = 0;
+    if (fourcc === 'DXT1' || fourcc === 'DXT3' || fourcc === 'DXT5') {
+      if (!this._s3tc) this._s3tc = gl.getExtension('EXT_texture_compression_s3tc') || gl.getExtension('WEBGL_compressed_texture_s3tc');
+      if (!this._s3tc) throw new Error('DDS: S3TC extension unavailable');
+      const fmt = fourcc === 'DXT1' ? this._s3tc.COMPRESSED_RGBA_S3TC_DXT1_EXT : fourcc === 'DXT3' ? this._s3tc.COMPRESSED_RGBA_S3TC_DXT3_EXT : this._s3tc.COMPRESSED_RGBA_S3TC_DXT5_EXT;
+      const bs = fourcc === 'DXT1' ? 8 : 16;
+      let off = dataOff, w = width, h = height;
+      for (let m = 0; m < mips; m++) {
+        const sz = Math.max(1, (w + 3) >> 2) * Math.max(1, (h + 3) >> 2) * bs;
+        if (off + sz > buf.byteLength) break;
+        gl.compressedTexImage2D(gl.TEXTURE_2D, m, fmt, w, h, 0, new Uint8Array(buf, off, sz));
+        off += sz; usedMips++;
+        w = Math.max(1, w >> 1); h = Math.max(1, h >> 1);
+      }
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(buf, dataOff));
+      gl.generateMipmap(gl.TEXTURE_2D);
+      usedMips = 1;
+    }
+    const info = Object.assign({ wrap: 'repeat', filter: usedMips > 1 || fourcc.indexOf('DXT') < 0 ? 'trilinear' : 'linear' }, opts);
+    this._texParams(t, info);
+    const slot = this.textures.length;
+    this.textures[slot] = t;
+    this.texInfo = this.texInfo || [];
+    this.texInfo[slot] = Object.assign(this._normTexInfo(info), { src: { kind: 'dds', fourcc, width, height, mips: usedMips } });
+    this.glMem.tex += Math.round((buf.byteLength - 128) * 1.05);
+    this._lastMat = -1; this._invalidateDlist();
+    return slot;
+  }
+
   /** G2: Radiance .hdr (RGBE) loader -> RGBA16F float texture slot (use for env maps / HDR base). */
   _parseHDR(b) {
     let p = 0;

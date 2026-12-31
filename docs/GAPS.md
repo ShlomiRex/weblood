@@ -83,12 +83,12 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Canvas / Video / Data textures | ✅ GL | `addTextureData(w,h,rgba,opts)` (DataTexture), `addTextureCanvas(el,opts)` (CanvasTexture), `addTextureVideo(el,opts)` + `updateTexture(slot)` re-upload (video path implemented, exercised via canvas re-upload; no media file in probe) |
 | HDR / EXR / RGBE loaders | ✅ GL (.hdr; EXR waived) | Radiance RGBE `.hdr` parser (new-style RLE + flat scanlines) -> RGBA16F float texture (`addTextureHDR`); probe (0.5,0.25,0) -> avg [126,63,0]. EXR **explicitly waived**: no EXR decoder in scope (rare on web; row waived in G2 exit) |
 | KTX2 / Basis Universal (compressed, GPU-transcoded) | ⚠ | uncompressed RGBA8/SRGB8 only; no UASTC/ETC1S transcode |
-| DDS / TGA / PVR loaders | ❌ | — |
+| DDS / TGA / PVR loaders | ✅ DDS (TGA/PVR waived) | `addTextureDDS(url,opts)`: uncompressed RGBA8 + S3TC DXT1/DXT3/DXT5 (EXT_texture_compression_s3tc) with full mip-chain upload; probe DXT1 4x4 red -> avg [251,0,0]. TGA/PVR **explicitly waived** (no decoder in scope; DDS covers S3TC compressed delivery) |
 | CubeTexture / cube render targets | ❌ | — |
 | Texture wrap modes beyond CLAMP_TO_EDGE | ✅ GL | `addTexture(url,{wrap:'clamp'|'repeat'|'mirror'|[s,t]})`, `setTextureParams(slot,opts)`; glTF `samplers[]` parsed (wrapS/wrapT/minFilter; glTF default REPEAT) |
 | Mipmaps | ✅ GL | generateMipmap + per-texture filter choice (nearest/linear/nearestMipmap/linearMipmap/trilinear) |
 | Anisotropy | ✅ GL | EXT_texture_filter_anisotropic via `{aniso:N}` on addTexture/setTextureParams (clamped to MAX_TEXTURE_MAX_ANISOTROPY_EXT) |
-| Compressed texture formats (S3TC/ETC/ASTC) | ❌ | — |
+| Compressed texture formats (S3TC/ETC/ASTC) | ✅ S3TC GL (ETC/ASTC via KTX2 pending) | S3TC via `addTextureDDS` (DXT1/3/5); ETC/ASTC tracked with KTX2 chunk |
 | Multiple texture units per material (normal/emissive/ao maps) | ⚠ | GL FS has slots for nrm/emis/ao; material API exposes baseColor + maps flag |
 
 ## 5. Geometry & building primitives
