@@ -314,6 +314,7 @@ async function testSoak() {
       if (ONLY.includes('texup')) OUT.tests.tex_upload = testTextureUpload();
       if (ONLY.includes('pick')) OUT.tests.pick_1000 = testPick(1000);
       if (ONLY.includes('draw4096')) OUT.tests.drawcalls_4096 = testDrawcalls(4096);
+      if (ONLY.includes('cap')) OUT.tests.instanced_static_16384 = testInstancedStatic(16384);
       OUT.done = true; log('done'); return;
     }
     OUT.tests.memoryBase = memNow();
