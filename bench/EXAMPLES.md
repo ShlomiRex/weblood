@@ -641,3 +641,25 @@ this fix the geometry scenario emits per frame (fresh path: emit 13 entities,
 static band upload, instance upload, 12 commands) — re-measure solo median
 before drawing any conclusion about the 12-command cost. Same applies to the
 dynamic-instancing scenarios' weblood side (they use setPos/setQuat per frame).
+
+
+## Post scene-gen-fix solo medians (reps=7) — real baseline for host-driven scenes
+
+| scenario | weblood solo now | before (stale replay) | three solo | ratio |
+|---|---|---|---|---|
+| geometries_12 | 0.0477 ms | 0.0430 ms | 0.0165 ms | 0.35x FAIL |
+| instancing_dynamic_1000 | 0.3372 ms | 0.072-0.077 ms | 0.1610 ms | 0.48x FAIL |
+| instancing_dynamic_3375 | 0.2585 ms | 0.2502 ms | 0.5405 ms | 2.09x PASS |
+
+instancing_dynamic_1000 was 4.5x under-reported while the drawlist was stale:
+real per-frame work now = 1000 JS setPos + kernel emit of 1000 entities + 12 KB
+static band texSubImage2D + 16 KB instance bufferSubData. three: 0.161 ms
+(JS matrix update + instanceMatrix upload).
+Two real CPU FAILs to fix: instancing_dynamic_1000 (0.48x) and geometries_12
+(0.35x). Both are per-frame upload breadth:
+- dynamic_1000: quat/scale don't change, only pos -> band upload of 1000 rows
+  (12 KB) is wasteful; upload only what changed per-instance (instance record
+  already carries pos) and drop quat/scale from the per-frame texture path for
+  pos-only changes;
+- geometries_12: 12 commands, all fresh per frame (emit 13, band 12 rows, 12
+  draws); lever 2 (quat/scale into instance record) removes the band upload.
