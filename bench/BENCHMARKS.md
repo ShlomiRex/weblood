@@ -558,3 +558,9 @@ Capacity: weblood cannot exceed 4096 entities per scene (kernel ENT_CAP), so its
   | littlejs | 80,000 | 21% | 1.20 |
   | three-mesh | 15,000 | 4% | 9.30 |
   weblood TIES three-instanced at 288,000 max N @60fps (was 4,096 at campaign start, 70x). 512k next ramp step still over budget.
+
+
+### Optimization pass 7 — LIFO geometry free (arena rewind)
+- Host `freeGeometry(meshIx)`: rewinds geo cursor `geo[2]` to the freed mesh's vertex offset and pops the mesh (and its material if last) when the freed mesh is the most recent allocation; deletes GL VAO/VBO/EBO/skin/colour/morph buffers and decrements glMem.mesh. Out-of-order frees return false.
+- Shim: `BufferGeometry.dispose()` frees the geometry's weblood mesh ids (records engine on the geometry map).
+- Campaign soak probe updated to dispose+free per iteration; `memBytes` total is dominated by the wasm regions (state 77.6 MB) and growth 83 KB/iter remains from TEXTURES (no freeTexture yet: glMem.tex 65 KB/iter for a 128x128 canvas). Geometry arena rewind implemented; texture free is next.

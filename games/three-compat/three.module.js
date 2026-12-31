@@ -459,6 +459,14 @@ export class Matrix4 extends Float32Array {
 }
 export class BufferGeometry {
   constructor() { this.attributes = {}; this.index = null; this.groups = []; this.userData = {}; this._wl = null; this.drawRange = { start: 0, count: Infinity }; }
+  dispose() {
+    if (this._wl && this._wlEng && this._wlEng.freeGeometry) {
+      const ids = Array.from(this._wl.values()).sort((a, b) => b - a);
+      for (const id of ids) { try { this._wlEng.freeGeometry(id); } catch (e) {} }
+      this._wl = null;
+    }
+    return this;
+  }
   setDrawRange(start, count) { this.drawRange = { start, count }; return this; }
   setUsage() { return this; }
   toNonIndexed() { return this; }
@@ -929,6 +937,7 @@ export class WebGLRenderer {
     if (mat.type === 'ShaderMaterial') this._applyShaderMat(id, mat);
     if (!geo._wl) geo._wl = new Map();
     geo._wl.set(key, id);
+    geo._wlEng = w;
     return id;
   }
   _bindTextureToMats(tex) {

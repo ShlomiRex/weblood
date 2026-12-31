@@ -294,6 +294,7 @@ async function testSoak() {
       const gid = eng.addGeometry(G.box(1, 1, 1, 4, 4, 4), { color: [0.6, 0.5, 0.4], kind: 'standard', texSlot: eng.addTextureCanvas(c), metalness: 0.1, roughness: 0.7 });
       const e = eng.spawn(gid, (i % 5) - 2, 0.5, -3 - (i % 3), 0.5);
       eng.render();
+      eng.despawn(e); eng.freeGeometry(gid);   // LIFO rewind (new free API)
       if (i % 6 === 5) { await sleep(0); samples.push({ i, ...memNow() }); }
     }
     // (b) full engine dispose/recreate loop: checks GL resources are released
@@ -336,6 +337,7 @@ async function testSoak() {
       if (ONLY.includes('cap65')) OUT.tests.instanced_static_65536 = testInstancedStatic(65536);
       if (ONLY.includes('cap131')) OUT.tests.instanced_static_131072 = testInstancedStatic(131072);
       if (ONLY.includes('batch4')) OUT.tests.batch_4096 = testBatchDynamic(4096);
+      if (ONLY.includes('soak')) { OUT.soak = await testSoak(); }
       if (ONLY.includes('batch16')) OUT.tests.batch_16384 = testBatchDynamic(16384);
       OUT.done = true; log('done'); return;
     }

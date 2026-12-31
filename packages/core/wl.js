@@ -441,6 +441,45 @@ export class Weblood {
     return meshIx;
   }
 
+  /** LIFO rewind: frees the most recently added geometry (and its material if last).
+   *  Out-of-order frees return false (no tombstoning yet). Flat churn for create/dispose loops. */
+  freeGeometry(m) {
+    const geo = this.geo;
+    if (!geo || m < 3 || m !== (geo[ABI.G_MESH_COUNT] | 0) - 1) return false;
+    const ho = ABI.G_MESH_TBL + m * ABI.MESH_HDR;
+    const voff = geo[ho + ABI.MESH_VOFF] | 0, vcount = geo[ho + ABI.MESH_VCOUNT] | 0, icount = geo[ho + ABI.MESH_ICOUNT] | 0;
+    geo[2] = voff;
+    geo[ABI.G_MESH_COUNT] = m;
+    const matIx = geo[ho + ABI.MESH_MAT] | 0;
+    if (matIx === (geo[ABI.G_MAT_COUNT] | 0) - 1) {
+      geo[ABI.G_MAT_COUNT] = matIx;
+      if (this.materials) this.materials[matIx] = null;
+      if (this.matDB) delete this.matDB[matIx];
+      if (this._matCache) delete this._matCache[matIx];
+    }
+    const mm = this.meshes && this.meshes[m];
+    if (mm && this.gl) {
+      const gl = this.gl;
+      try {
+        if (mm.vao) gl.deleteVertexArray(mm.vao);
+        if (mm.vbo) gl.deleteBuffer(mm.vbo);
+        if (mm.ebo) gl.deleteBuffer(mm.ebo);
+        if (mm.skinVbo) gl.deleteBuffer(mm.skinVbo);
+        if (mm.colVbo) gl.deleteBuffer(mm.colVbo);
+        if (mm.morphVbos) for (const b of mm.morphVbos) gl.deleteBuffer(b);
+      } catch (e) {}
+    }
+    if (mm && this.glMem) {
+      const extra = (mm.skinVbo ? vcount * 32 : 0) + (mm.colVbo ? vcount * 16 : 0) + (mm.morphVbos ? vcount * 24 * (mm.morphCount || 0) : 0);
+      this.glMem.mesh = Math.max(0, this.glMem.mesh - (vcount * 32 + icount * 2 + extra));
+    }
+    if (this.meshes) this.meshes.length = Math.min(this.meshes.length, m);
+    if (this.meshColors) this.meshColors.length = Math.min(this.meshColors.length, m);
+    if (this.meshMorph) this.meshMorph.length = Math.min(this.meshMorph.length, m);
+    this.meshCount = m; this.geoArenaUse = voff;
+    this._invalidateDlist();
+    return true;
+  }
   /** Loads glTF 2.0 (json + external .bin) through the kernel loader into the
    *  geo registry, then rebuilds the GL mesh table. Returns total mesh count (0 = failed). */
   async loadGltf(jsonUrl, binUrl) {
