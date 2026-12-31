@@ -10,6 +10,9 @@ const core = path.join(root, 'packages', 'core');
 
 copyFileSync(path.join(root, 'host/web/wl.js'), path.join(core, 'wl.js'));
 copyFileSync(path.join(root, 'host/web/wl.wasm'), path.join(core, 'wl.wasm'));
+for (const f of ['wl_geo.js', 'wl_loaders.js', 'wl_anim.js', 'wl_pick.js', 'wl_controls.js']) {
+  copyFileSync(path.join(root, 'host/web', f), path.join(core, f));
+}
 
 const pkg = JSON.parse(readFileSync(path.join(core, 'package.json'), 'utf8'));
 const wasm = readFileSync(path.join(core, 'wl.wasm'));

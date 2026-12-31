@@ -1,14 +1,35 @@
 {
   "name": "@weblood/core",
-  "version": "0.7.0",
-  "description": "weblood engine host: thin WebGL2 host + zero-import Blood wasm kernel (ABI v7)",
+  "version": "0.8.0",
+  "description": "weblood engine host: thin WebGL2/WebGPU host + zero-import Blood wasm kernel (ABI v15) \u2014 mats, textures, geometry, shadows, post/bloom, animation, morph, picking",
   "type": "module",
   "main": "./index.js",
   "types": "./index.d.ts",
   "exports": {
-    ".": { "types": "./index.d.ts", "import": "./index.js" }
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    }
   },
-  "files": ["index.js", "index.d.ts", "wl.js", "wl.wasm", "README.md"],
-  "keywords": ["weblood", "blood", "wasm", "webgl2", "game-engine", "instancing"],
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "wl.js",
+    "wl_geo.js",
+    "wl_loaders.js",
+    "wl_anim.js",
+    "wl_pick.js",
+    "wl_controls.js",
+    "wl.wasm",
+    "README.md"
+  ],
+  "keywords": [
+    "weblood",
+    "blood",
+    "wasm",
+    "webgl2",
+    "game-engine",
+    "instancing"
+  ],
   "license": "MIT"
 }
