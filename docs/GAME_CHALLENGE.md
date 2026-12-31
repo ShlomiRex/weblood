@@ -212,3 +212,13 @@ VBO. Visual unchanged: pale octagon ~ centred + player dot, identical with wl_no
 without -> the blob is not the sky dome and not affected by vertex-colour flag. Terrain data verified
 green in geometry/meshColors/colVbo earlier. Next diagnostic: read back the framebuffer and isolate by
 disabling groups (terrain, MeshBasicMaterial, MeshStandardMaterial) one at a time; also verify uMatD.w.
+
+
+### Blob identified; terrain drawn but invisible (2026-12-31)
+- wl_nobasic=1: blob persists (calls 6037) -> not a MeshBasicMaterial.
+- wl_noterrain=1: triangle count drops 623036 -> 463036 (terrain = 160k tris, 2 passes) but blob persists
+  -> blob is another standard mesh (water disc, 8-sided silhouette, fills view at eye height 3).
+- Consequence: terrain IS drawn (160k tris) yet leaves no visible pixels (pink clear/fog where ground
+  should be) -> terrain transform/degenerate geometry/near-clip/wrong entity scale. Debug flags added:
+  wl_nobasic, wl_noterrain (plus wl_nosky). Next: print terrain entity pos/quat/scale vs its three
+  object's world pose and camera, and check terrain vertex positions are finite (NaN?).
