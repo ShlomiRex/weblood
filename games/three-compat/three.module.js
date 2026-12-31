@@ -255,6 +255,7 @@ export class Group extends Object3D { constructor() { super(); this.type = 'Grou
 export class Scene extends Object3D {
   constructor() { super(); this.type = 'Scene'; this.isScene = true; this.background = null; this.fog = null; this.environment = null; }
 }
+export class Camera extends Object3D { constructor() { super(); this.type = 'Camera'; this.isCamera = true; this.matrixWorldInverse = new Matrix4(); this.projectionMatrix = new Matrix4(); this.layers = new Layers(); } }
 export class PerspectiveCamera extends Object3D {
   constructor(fov = 50, aspect = 1, near = 0.1, far = 2000) { super(); this.type = 'PerspectiveCamera'; this.isCamera = true; this.fov = fov; this.aspect = aspect; this.near = near; this.far = far; this.zoom = 1; this._lookOrigin = null; }
   updateProjectionMatrix() { return this; }
@@ -683,6 +684,9 @@ export class WebGLRenderer {
   }
   getContext() { return (this._engine && this._engine.gl) || null; }
   setScissorTest(on) { this._scissorTest = !!on; return this; }
+  getScissorTest() { return !!this._scissorTest; }
+  getViewport(t) { return t || this._vp || { x: 0, y: 0, w: this._size.w, h: this._size.h }; }
+  getPixelRatio() { return this._pr; }
   setViewport(x, y, w, h) { this._vp = { x, y, w, h }; return this; }
   setScissor(x, y, w, h) { this._sc = { x, y, w, h }; return this; }
   clearDepth() { return this; }
