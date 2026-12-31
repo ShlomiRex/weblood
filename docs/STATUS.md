@@ -48,3 +48,14 @@ WebGPU golden 0x92cd3d0bb5ac71bd · GL golden 0xd6939835f4fba2af unchanged.
 ### Post/bloom perf fix 2026-12-31
 `renderChain` ping-pong RT cache (`_chainBufs`) — post_bloom 0.720→0.044 ms (0.10×→1.69×). Suite now
 25/25 ≥1.0×, 24/25 ≥1.25×.
+
+
+## Game challenge 3 — Turbo Tour on weblood (2026-12-31)
+Unmodified game (games/turbo-tour, 93 files) runs end-to-end through the SW shim: menu -> Quick Race
+-> Sunrise Speedway -> race loop (HUD, minimap, car, track, gantry banner, trees, crowd, rival cars,
+sky). 355+ frames, ~190 calls, 1.2M tris, 0 JS errors; only gap note: ShaderMaterial particle FX skipped.
+Documented approximations (see GAME_CHALLENGE.md): clouds (sky RT -> gradient fallback), car paint/glass
+onBeforeCompile livery patches, mirrored banner back face, slightly darker tone, HDR post skipped, LOD
+highest level only, Split-screen scissor. Benchmark (2 order-balanced rounds, Sunrise race): rAF fps
+21.75 vs 23.45 (~0.93x), frame median 3.8 vs 3.4 ms, p90 5.3 vs 7.0 ms (tighter tail), heap 84-125 vs
+73-158 MB; memBytes 34.47 MB total / 26.27 MB resident. High run-to-run variance.
