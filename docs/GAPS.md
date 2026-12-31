@@ -43,12 +43,12 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | ShaderMaterial / RawShaderMaterial (custom main-pass shaders) | ⚠ GL | only the custom **post** shader hook (`setPostShader`); main-pass ShaderMaterial + onBeforeCompile-style hook still missing |
 | onBeforeCompile / shader chunk overrides | ❌ | no shader hooking |
 | Normal map (tangent-space) | ✅ | 4.3b: per-pixel FS lighting + derivative TBN (GL only, §12) |
-| Emissive colour / emissive map | ✅ GL | `setMaterial(m, {emissive:[r,g,b], emissiveIntensity})` works for all kinds; `maps.emis` slot bound; needs `mapsEnabled`; not in WGPU/Metal |
+| Emissive colour / emissive map | ✅ GL | `setMaterial(m, {emissive, emissiveIntensity})` all kinds; `maps.emis` slot; loader parses emissiveFactor + KHR_materials_emissive_strength; needs `mapsEnabled` for the map; not in WGPU/Metal |
 | Bump map | ✅ GL | derivative bump (Mikkelsen screen-space gradients, no tangents): `maps.bump` + `bumpScale`; works in kind 0 (switches to FS lighting) and all other kinds |
 | Displacement / vertex shaders maps | ✅ GL | `maps.disp` + `dispScale`: VS height sample offsets along world normal (textureLod); needs tessellated geometry for detail |
 | Light map (`lightMap`, `lightMapIntensity`, UV2) | ❌ | — |
-| AO map | ⚠ GL | `maps.ao` slot + aoIntensity work; loader still does not parse occlusionTexture |
-| Alpha map / alphaTest | ⚠ GL | `setMaterial(m,{alphaTest, maps:{alpha}})` works (discard); loader does not parse alphaMode/alphaCutoff yet |
+| AO map | ✅ GL | `maps.ao` slot + aoIntensity; loader parses occlusionTexture (decoded when `setMaps(true)`) |
+| Alpha map / alphaTest | ⚠ GL | `setMaterial(m,{alphaTest, maps:{alpha}})` works (discard); loader parses alphaMode MASK + alphaCutoff -> alphaTest; alphaMode BLEND parsed+recorded but blending/sorting is G4 |
 | Vertex colours | ❌ | COLOR_0 still ignored by loader / shaders (G1 pending) |
 | Per-instance colour (InstancedMesh.instanceColor) | ✅ | host setTint (⚠ renders pale in Star Swarm) |
 | Wireframe / polygon offset / flatShading controls | ✅ GL | `setMaterial(m,{wireframe, polygonOffset:[f,u]})` (wire = LINES draw of the index buffer); flatShading only via baked normals |

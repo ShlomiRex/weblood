@@ -238,7 +238,11 @@ export class Weblood {
         const pbr = m && m.pbrMetallicRoughness;
         let bc = 0;
         if (pbr && pbr.baseColorTexture && pbr.baseColorTexture.index != null) { bc = srcOf(pbr.baseColorTexture); used.add(bc); }
-        const e = { base: bc, ao: 0, emis: 0, nrm: 0, metal: (pbr && pbr.metallicFactor != null) ? pbr.metallicFactor : 1, rough: (pbr && pbr.roughnessFactor != null) ? pbr.roughnessFactor : 1 };
+        const e = { base: bc, ao: 0, emis: 0, nrm: 0, metal: (pbr && pbr.metallicFactor != null) ? pbr.metallicFactor : 1, rough: (pbr && pbr.roughnessFactor != null) ? pbr.roughnessFactor : 1,
+          alphaMode: m.alphaMode || 'OPAQUE', alphaTest: m.alphaMode === 'MASK' ? (m.alphaCutoff != null ? m.alphaCutoff : 0.5) : 0,
+          emisFactor: m.emissiveFactor || [0, 0, 0],
+          emisInt: ((m.emissiveFactor && (m.emissiveFactor[0] + m.emissiveFactor[1] + m.emissiveFactor[2]) > 0)
+            ? ((m.extensions && m.extensions.KHR_materials_emissive_strength && m.extensions.KHR_materials_emissive_strength.emissiveStrength) || 1) : 0) };
         if (this.mapsEnabled) {
           const occ = m.occlusionTexture, em = m.emissiveTexture;
           if (occ && occ.index != null) { e.ao = srcOf(occ) + 1; used.add(e.ao - 1); }
@@ -293,6 +297,12 @@ export class Weblood {
         const texSlot = this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + ABI.MAT_TEX] | 0;
         const md = extra.find(e => e.base + 1 === texSlot) || extra[Math.min(k, extra.length - 1)] || { ao: 0, emis: 0, nrm: 0, metal: 0, rough: 1 };
         this.matExtra[matIx] = { aoSlot: md.ao, emisSlot: md.emis, nrmSlot: md.nrm || 0, metal: md.metal, rough: md.rough };
+        { const d = this._mat(matIx);
+          d.maps.ao = md.ao || 0; d.maps.emis = md.emis || 0; d.maps.nrm = md.nrm || 0;
+          d.metal = md.metal; d.rough = md.rough;
+          d.alphaTest = md.alphaTest || 0; d.alphaMode = md.alphaMode || 'OPAQUE';
+          if (md.emisFactor && (md.emisFactor[0] + md.emisFactor[1] + md.emisFactor[2]) > 0) { d.emis = md.emisFactor.slice(0, 3); d.emisInt = md.emisInt || 1; }
+          this._invalidateDlist(); }
       }
       this._matLoaded = firstNew + newCount;
     }
