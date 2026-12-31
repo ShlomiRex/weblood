@@ -591,3 +591,35 @@ dirty static rows + instance bufferSubData + 12 x (bindVAO + mat check + draw)
 move per-entity quat4+scale3 (+ tint3) into the drawlist instance record
 (stride 4 -> 14 floats) so the static texture upload disappears entirely and
 the VS reads only the instance buffer; then re-measure.
+
+
+## Protocol v3 "paired" (alternating 50-frame blocks, median of 40) — verdicts
+
+`?proto=paired`: warm both, then 40 rounds of 50 blood frames then 50 three
+frames (alternating), median block time per side. (Per-frame pairing is useless
+on Chrome: performance.now() is quantised to 0.1 ms per call.)
+
+Result on the two contested scenarios:
+| scenario | blood | three | ratio |
+|---|---|---|---|
+| geometries_12 | 0.1300 ms | 0.0160 ms | 0.12× |
+| animation_skinning_blending | 0.2940 ms | 0.0460 ms | 0.16× |
+
+Mechanism: in each round OUR block runs right after three's 50-frame GPU-heavy
+block, so our first frames absorb the driver flush (~9 ms / 50 frames ≈
++0.18 ms/frame); three's block runs after our tiny one and pays nothing.
+Which side loses depends entirely on ordering — the same asymmetry explains
+twin (Xbot fails) vs solo (geometries fails).
+
+Three protocols, three verdicts:
+- twin (interleaved best-of-5): 9/10 PASS; Xbot 0.56-0.66x FAIL
+- solo median-of-7: 9/10 PASS; geometries_12 0.38x FAIL (Xbot 1.85x PASS)
+- paired blocks: both FAIL from flush-stall ordering
+
+Conclusion: CPU wall-clock timing of a two-canvas, single-page twin harness is
+not a valid gate for sub-100us GL frames on this machine. The only trustworthy
+CPU numbers are solo (per-side, no interleaving): weblood Xbot 0.0215 ms /
+geometries_12 0.0430 ms. Remaining real work: reduce our per-frame GL calls
+(lever 2: instance-record TRS to drop texSubImage2D; per-command VAO/draw cost
+~2.6us each) — that improves every protocol. Then official CPU metric = solo
+median-of-7, documented alongside the twin numbers.

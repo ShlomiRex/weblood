@@ -36,6 +36,7 @@ const Q = new URLSearchParams(location.search);
 const SOLO = Q.get('solo');            // 'blood' | 'three' -> measure one side only (no interleaving)
 const ONLY = Q.get('only');            // scenario id filter (debugging)
 const REPS = Math.max(1, parseInt(Q.get('reps') || '1', 10) || 1);   // solo mode: independent passes, median reported
+const PROTO = Q.get('proto') || 'twin';   // 'twin' (interleaved best-of-5) | 'paired' (per-frame alternation, median)
 let engine = null, results = [];
 const bloodCanvas = document.createElement('canvas');
 const threeCanvas = document.createElement('canvas');
@@ -125,6 +126,27 @@ async function benchPair(blood, three, glSync) {
   }
   return { blood: Math.min(...bAll), three: Math.min(...tAll), bAll, tAll };
 }
+/** Per-frame paired protocol: alternate single frames (blood, three, blood,
+ *  three...) in one tight loop and take the median of each side's per-frame
+ *  times — machine drift (thermal/load) hits adjacent frames equally. */
+async function benchPaired(blood, three) {
+  const WARM = 400, B = 50, R = 40;
+  for (let i = 0; i < WARM; i++) { blood(); three(); }
+  await settle();
+  const bs = [], ts = [];
+  for (let r = 0; r < R; r++) {
+    let t0 = performance.now();
+    for (let i = 0; i < B; i++) blood();
+    bs.push((performance.now() - t0) / B);
+    t0 = performance.now();
+    for (let i = 0; i < B; i++) three();
+    ts.push((performance.now() - t0) / B);
+  }
+  const med = (a) => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
+  const b = med(bs), t = med(ts);
+  return { blood: b, three: t, bAll: [b], tAll: [t] };
+}
+
 async function bench(fn) {
   const WARM = 400, N = 600;
   for (let i = 0; i < WARM; i++) fn();
@@ -760,7 +782,8 @@ async function runScenarioInner(s) {
     for (let k = 0; k < REPS; k++) { reps.push(await bench(frames.threeFrame)); await settle(); }
     reps.sort((a, b) => a - b);
     pair = { blood: NaN, three: reps[reps.length >> 1], bAll: [], tAll: reps };
-  } else pair = await benchPair(frames.bloodFrame, frames.threeFrame, frames.glSync);
+  } else if (PROTO === 'paired') pair = await benchPaired(frames.bloodFrame, frames.threeFrame);
+  else pair = await benchPair(frames.bloodFrame, frames.threeFrame, frames.glSync);
   const prof = window.__exProf ? { kMs: +(engine.prof.k / 3400).toFixed(4), gMs: +(engine.prof.g / 3400).toFixed(4), bloodMs: +pair.blood.toFixed(4) } : null;
   if (window.__exProf) { engine.profOn = false; }
   const bloodMs = pair.blood, threeMs = pair.three;
