@@ -244,6 +244,9 @@ export class BufferAttribute {
   constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array ? array.length / itemSize : 0; this.needsUpdate = false; this.usage = 0; }
   setXYZ(i, x, y, z) { const o = i * this.itemSize; this.array[o] = x; this.array[o + 1] = y; this.array[o + 2] = z; return this; }
   set(i, x, y, z) { return arguments.length === 2 ? this.setX(i, x) : this.setXYZ(i, x, y, z); }
+  getX(i) { return this.array[i * this.itemSize]; }
+  getY(i) { return this.array[i * this.itemSize + 1]; }
+  getZ(i) { return this.array[i * this.itemSize + 2]; }
   setX(i, x) { this.array[i * this.itemSize] = x; return this; }
   setY(i, y) { this.array[i * this.itemSize + 1] = y; return this; }
   setZ(i, z) { this.array[i * this.itemSize + 2] = z; return this; }
@@ -345,8 +348,22 @@ export class BufferGeometry {
   constructor() { this.attributes = {}; this.index = null; this.groups = []; this.userData = {}; this._wl = null; }
   setAttribute(name, attr) { this.attributes[name] = attr; this._wl = null; this._version = (this._version || 0) + 1; return this; }
   getAttribute(name) { return this.attributes[name]; }
-  setIndex(idx) { this.index = Array.isArray(idx) || ArrayBuffer.isView(idx) ? { array: idx, itemSize: 1, count: idx.length } : idx; return this; }
-  computeVertexNormals() { this._needNormals = true; this._wl = null; return this; }
+  setIndex(idx) { const wrap = (a) => ({ array: a, itemSize: 1, count: a.length, getX(i) { return this.array[i]; } }); this.index = Array.isArray(idx) || ArrayBuffer.isView(idx) ? wrap(idx) : idx; this._wl = null; return this; }
+  computeVertexNormals() {
+    const p = this.attributes.position; if (!p) return this;
+    const n = new Float32Array(p.count * 3); const idx = this.index ? this.index.array : null;
+    const tri = (a, b, c) => {
+      const ax=p.array[a*3],ay=p.array[a*3+1],az=p.array[a*3+2], bx=p.array[b*3],by=p.array[b*3+1],bz=p.array[b*3+2], cx=p.array[c*3],cy=p.array[c*3+1],cz=p.array[c*3+2];
+      const abx=bx-ax,aby=by-ay,abz=bz-az, acx=cx-ax,acy=cy-ay,acz=cz-az;
+      const nx=aby*acz-abz*acy, ny=abz*acx-abx*acz, nz=abx*acy-aby*acx;
+      n[a*3]+=nx; n[a*3+1]+=ny; n[a*3+2]+=nz; n[b*3]+=nx; n[b*3+1]+=ny; n[b*3+2]+=nz; n[c*3]+=nx; n[c*3+1]+=ny; n[c*3+2]+=nz;
+    };
+    if (idx) for (let t = 0; t + 2 < idx.length; t += 3) tri(idx[t], idx[t+1], idx[t+2]);
+    else for (let t = 0; t + 2 < p.count; t += 3) tri(t, t+1, t+2);
+    for (let i = 0; i < p.count; i++) { const x=n[i*3], y=n[i*3+1], z=n[i*3+2]; const l = Math.hypot(x,y,z) || 1; n[i*3]=x/l; n[i*3+1]=y/l; n[i*3+2]=z/l; }
+    this.attributes.normal = new BufferAttribute(n, 3);
+    this._needNormals = false; this._wl = null; return this;
+  }
   computeBoundingSphere() { return this; }
   computeBoundingBox() { return this; }
   translate(x, y, z) { this._wl = null; const p = this.attributes.position; if (p) for (let i = 0; i < p.count; i++) { p.array[i * 3] += x; p.array[i * 3 + 1] += y; p.array[i * 3 + 2] += z; } return this; }
