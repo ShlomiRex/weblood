@@ -255,3 +255,12 @@ Same page, browser, machine, session. rAF counter on gameplay (Start clicked), 5
   simplified visuals (no flatShading, 5px single-colour Points, approximated hemisphere light / shadow
   extents) and this is one run, not the paired/drained protocol — next: repeat with paired blocks and
   report median + RAM columns (memBytes/threeGpuBytes/heap).
+
+
+### RAM comparison — Sunny Meadow full scene (2026-12-31)
+
+- weblood shim: `memBytes()` = mesh 11.5 MB, kernel used 9.4 MB, wasm 25.4 MB, total 36.9 MB,
+  resident 20.9 MB (3,077 geometries); JS heap 57.6 MB (same scene, `performance.memory`).
+- three.js r160: JS heap 55.9 MB (geometry attribute arrays live on the JS heap; device GPU memory not
+  exposed by three without an extension probe). Heap is comparable: weblood 57.6 vs three 55.9 MB
+  (+3%), and weblood additionally reports deterministic engine memory (36.9 MB total / 20.9 MB resident).
