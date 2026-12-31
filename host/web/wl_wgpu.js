@@ -248,17 +248,21 @@ fn shade(i: VOut) -> vec4<f32> {
   if (M.emis.w != 0.0) {
     col = col + M.emis.rgb * M.emis.w;
   }
-  if (G.shadowP.x > 0.5) {                    // G15-rem: sun shadow (3x3 PCF)
-    let sp = G.shadowVP * vec4<f32>(i.wpos, 1.0);
+  if (G.shadowP.x > 0.5) {                    // G15-rem: sun shadow (mode in G.logD.y: 0 basic, 1 = 3x3 PCF)
+    let sp = G.shadowVP * vec4<f32>(i.wpos + i.wn * G.shadowP.w, 1.0);   // shadowP.w = normal bias
     let suv = vec2<f32>(sp.x / sp.w * 0.5 + 0.5, 0.5 - sp.y / sp.w * 0.5);
     let sz = sp.z / sp.w;
     if (suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0 && sz <= 1.0) {
       let t = G.shadowP.y;
       let zref = clamp(sz - G.shadowP.z, 0.0, 1.0);
       var sh = 0.0;
-      for (var dy = -1; dy <= 1; dy++) {
-        for (var dx = -1; dx <= 1; dx++) {
-          sh = sh + textureSampleCompareLevel(shadowTex, shadowSamp, suv + vec2<f32>(f32(dx), f32(dy)) * t, zref);
+      if (G.logD.y < 0.5) {
+        sh = textureSampleCompareLevel(shadowTex, shadowSamp, suv, zref) * 9.0;
+      } else {
+        for (var dy = -1; dy <= 1; dy++) {
+          for (var dx = -1; dx <= 1; dx++) {
+            sh = sh + textureSampleCompareLevel(shadowTex, shadowSamp, suv + vec2<f32>(f32(dx), f32(dy)) * t, zref);
+          }
         }
       }
       col = col * mix(0.45, 1.0, sh / 9.0);
@@ -895,9 +899,9 @@ export class WeBloodWgpu {
       let dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
       const svp = this._shadowMatrix(dx, dy, dz);
       this.gf.set(svp, 88);
-      this.gf[104] = 1; this.gf[105] = 1 / this.shadowSize; this.gf[106] = this.shadowBias; this.gf[107] = 0;
+      this.gf[104] = 1; this.gf[105] = 1 / this.shadowSize; this.gf[106] = this.shadowBias; this.gf[107] = this.shadowNormalBias || 0;
     } else { this.gf[104] = 0; this.gf[105] = 0; this.gf[106] = 0; this.gf[107] = 0; }
-    this.gf[108] = this.logDepthFc || 0; this.gf[109] = 0; this.gf[110] = 0; this.gf[111] = 0;
+    this.gf[108] = this.logDepthFc || 0; this.gf[109] = this.shadows ? (this.shadowMode || 0) : 0; this.gf[110] = 0; this.gf[111] = 0;
     q.writeBuffer(this.globalsBuf, 0, this.gf);
     q.writeBuffer(this.paletteBuf, 0, this.state.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
     const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;
@@ -915,7 +919,8 @@ export class WeBloodWgpu {
     const MS = (rt && rt.samples > 1) ? rt.samples : 1;
     const tw = rt ? rt.w : (this._targetW || this.canvas.width), th = rt ? rt.h : (this._targetH || this.canvas.height);
     const enc = device.createCommandEncoder();
-    if (this.shadows && this._shadowView && n > 0) {
+    if (this.shadows && this._shadowView && n > 0 && (this.shadowAutoUpdate !== false || this._shadowDirty)) {
+      this._shadowDirty = false;
       const sp = enc.beginRenderPass({
         colorAttachments: [],
         depthStencilAttachment: { view: this._shadowView, depthClearValue: 1.0, depthLoadOp: 'clear', depthStoreOp: 'store' },
@@ -1248,6 +1253,11 @@ struct SkyU { invVP: mat4x4<f32>, top: vec4<f32>, hor: vec4<f32>, gnd: vec4<f32>
     this.shadows = !!on;
     if (opts.size) this.shadowSize = opts.size | 0;
     if (opts.bias !== undefined) this.shadowBias = opts.bias;
+    if (opts.normalBias !== undefined) this.shadowNormalBias = opts.normalBias;
+    if (opts.mode !== undefined) this.shadowMode = opts.mode === 'basic' || opts.mode === 0 ? 0 : 1;
+    else if (this.shadowMode === undefined) this.shadowMode = 1;
+    if (opts.autoUpdate !== undefined) this.shadowAutoUpdate = !!opts.autoUpdate;
+    this._shadowDirty = true;
     if (this.shadows && !this._shadowView) {
       const size = this.shadowSize || 1024;
       this.shadowSize = size;
