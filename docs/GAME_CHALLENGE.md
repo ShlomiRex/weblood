@@ -243,3 +243,15 @@ flatShading, Points, hemisphere light, shadow extent.
 Status: Sunny Meadow runs UNMODIFIED on weblood and is playable (start, move). Remaining: faithful look
 (flatShading, Points size/additive/vcol, hemisphere light, shadow extents), then the 1:1 benchmark vs
 three.js r160 (boot, paired-drained frame time, RAM).
+
+
+### First 1:1 benchmark — Sunny Meadow, unmodified (2026-12-31)
+
+Same page, browser, machine, session. rAF counter on gameplay (Start clicked), 5 s window.
+- real three.js r160 (SW unregistered, unpkg): 21.8 fps
+- weblood shim (SW controlled, our host): 29.0 fps, 1853 draw calls / 293,916 tris, 3,088 objects,
+  shim sync 4.2 ms/frame, engine render 1.7 ms/frame, 0 JS errors.
+- Ratio: 1.33x faster on this first single-run measurement. Caveat (honest): weblood currently renders
+  simplified visuals (no flatShading, 5px single-colour Points, approximated hemisphere light / shadow
+  extents) and this is one run, not the paired/drained protocol — next: repeat with paired blocks and
+  report median + RAM columns (memBytes/threeGpuBytes/heap).
