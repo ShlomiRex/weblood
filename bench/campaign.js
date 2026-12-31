@@ -1,0 +1,268 @@
+// Benchmark campaign harness — runs the same test definitions on weblood (engine=blood)
+// and on three.js r160 (engine=three) in a fresh tab, 1280x720 DPR=1, verbose JSON in window.__campaign.
+import * as THREE from 'three';
+import * as G from '../host/web/wl_geo.js';
+import { Weblood } from '../host/web/wl.js';
+
+const W = 1280, H = 720, DPR = 1;
+const Q = new URLSearchParams(location.search);
+const ENGINE = Q.get('engine') || 'blood';
+const OUT = (window.__campaign = {
+  meta: { engine: ENGINE, ua: navigator.userAgent, viewport: [W, H], dpr: DPR, date: new Date().toISOString() },
+  startup: {}, memory: {}, tests: {}, soak: {}, done: false, error: null,
+});
+const logEl = document.getElementById('log');
+const log = (s) => { logEl.textContent = s; OUT.meta.progress = s; };
+const stats = (a) => {
+  const s = Array.from(a).sort((x, y) => x - y), n = s.length;
+  const med = s[Math.floor(n / 2)];
+  return { med: +med.toFixed(3), p95: +s[Math.max(0, Math.floor(n * 0.95) - 1)].toFixed(3), mean: +(s.reduce((x, y) => x + y, 0) / n).toFixed(3), fps: +(1000 / med).toFixed(1) };
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function gzipLen(buf) {
+  try { const cs = new CompressionStream('gzip'); const ab = await new Response(new Blob([buf]).stream().pipeThrough(cs)).arrayBuffer(); return ab.byteLength; } catch (e) { return null; }
+}
+
+const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+document.body.appendChild(canvas);
+let eng = null, renderer = null, scene = null, camera = null, IS_BLOOD = ENGINE === 'blood', gl = null, WeBloodCls = null;
+const tModStart = performance.now();
+
+function measure(renderFn, opts = {}) {
+  const warm = opts.warm ?? 30, frames = opts.frames ?? 90;
+  for (let i = 0; i < warm; i++) renderFn(i, true);
+  const cpu = [], sync = [];
+  for (let i = 0; i < frames; i++) {
+    const t0 = performance.now(); renderFn(i, false); const t1 = performance.now();
+    if (gl) gl.finish();
+    const t2 = performance.now();
+    cpu.push(t1 - t0); sync.push(t2 - t0);
+  }
+  const st = { cpu: stats(cpu), sync: stats(sync) };
+  if (IS_BLOOD) { try { st.render = eng.info().render; } catch (e) {} }
+  else { st.render = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; }
+  return st;
+}
+function memNow() {
+  const o = {};
+  try { if (performance.memory) o.heapMB = +(performance.memory.usedJSHeapSize / 1048576).toFixed(2); } catch (e) {}
+  try { const ext = gl.getExtension('GMAN_webgl_memory'); if (ext) { const i = ext.getMemoryInfo(); o.webglTotalMB = +(i.memory.total / 1048576).toFixed(2); o.webglTexMB = +(i.memory.texture / 1048576).toFixed(2); o.webglBufMB = +(i.memory.buffer / 1048576).toFixed(2); o.webglRes = i.resources; } } catch (e) {}
+  if (IS_BLOOD) { try { const m = eng.memBytes(); o.memTotalMB = +(m.total / 1048576).toFixed(2); o.memResidentMB = +(m.resident / 1048576).toFixed(2); } catch (e) {} }
+  return o;
+}
+
+// ── init ────────────────────────────────────────────────────────────────────
+async function init() {
+  const tInit0 = performance.now();
+  if (IS_BLOOD) {
+    eng = await Weblood.load(canvas, { wasmUrl: '../host/web/wl.wasm' });
+    eng.resize(W, H, 1);
+    eng.setClear(0.05, 0.06, 0.08);
+    eng.setCamera([0, 3, 8], [0, 1.2, 0], [0, 1, 0], (60 * Math.PI) / 180, 0.1, 2000);
+    eng.setToneMapping(true, 1.0, 'aces');
+    eng.setSun(3, 5, 2, 2.5, 2.5, 2.5);
+    eng.setEnv([0.35, 0.4, 0.5], [0.15, 0.15, 0.16]);
+    gl = eng.gl;
+    OUT.startup.loadMs = +(performance.now() - tInit0).toFixed(1);
+  } else {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1;
+    scene = new THREE.Scene(); scene.background = new THREE.Color(0x0d0f12);
+    camera = new THREE.PerspectiveCamera(60, W / H, 0.1, 2000); camera.position.set(0, 3, 8); camera.lookAt(0, 1.2, 0);
+    const sun = new THREE.DirectionalLight(0xffffff, 2.5); sun.position.set(3, 5, 2); scene.add(sun);
+    scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x404040, 0.8));
+    gl = renderer.getContext();
+    OUT.startup.loadMs = +(performance.now() - tInit0).toFixed(1);
+  }
+  try { const dbg = gl.getExtension('WEBGL_debug_renderer_info'); OUT.meta.gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch (e) {}
+  OUT.meta.glVersion = gl.getParameter(gl.VERSION);
+  // bundle sizes
+  try {
+    const files = IS_BLOOD ? ['../host/web/wl.js', '../host/web/wl.wasm'] : ['https://unpkg.com/three@0.160.0/build/three.module.js'];
+    const bundle = {};
+    for (const f of files) { const r = await fetch(f); const b = await r.arrayBuffer(); bundle[f.split('/').pop()] = { bytes: b.byteLength, gzip: await gzipLen(b) }; }
+    OUT.startup.bundle = bundle;
+  } catch (e) { OUT.startup.bundleError = String(e); }
+  // first frame (cold)
+  const t0 = performance.now();
+  if (IS_BLOOD) eng.render(); else renderer.render(scene, camera);
+  OUT.startup.firstFrameMs = +(performance.now() - t0).toFixed(2);
+  OUT.startup.totalToFirstFrameMs = +(performance.now() - tModStart).toFixed(1);
+  await sleep(50);
+  OUT.memory.afterInit = memNow();
+}
+
+// ── scene builders ──────────────────────────────────────────────────────────
+function boxColor(i) { const c = new THREE.Color(); c.setHSL((i * 0.618) % 1, 0.55, 0.55); return c; }
+function bloodGridBoxes(N) {
+  const mesh = eng.addGeometry(G.box(1, 1, 1), { color: [0.55, 0.65, 0.9], kind: 'standard', metalness: 0.1, roughness: 0.6 });
+  const ents = [], side = Math.ceil(Math.cbrt(N));
+  for (let i = 0; i < N; i++) {
+    const x = (i % side) - side / 2, y = Math.floor(i / side) % side, z = Math.floor(i / (side * side)) - side / 2;
+    ents.push(eng.spawn(mesh, x * 1.2, y * 1.2, z * 1.2 - 3, 0.7));
+  }
+  return ents;
+}
+function threeGridBoxes(N) {
+  const geo = new THREE.BoxGeometry(0.7, 0.7, 0.7);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x8ca6e6, metalness: 0.1, roughness: 0.6 });
+  const group = new THREE.Group(); const side = Math.ceil(Math.cbrt(N));
+  for (let i = 0; i < N; i++) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(((i % side) - side / 2) * 1.2, (Math.floor(i / side) % side) * 1.2, (Math.floor(i / (side * side)) - side / 2) * 1.2 - 3);
+    group.add(m);
+  }
+  scene.add(group);
+  return { objs: group.children, dispose: () => { scene.remove(group); geo.dispose(); mat.dispose(); } };
+}
+
+// test: N separate meshes, each rotating (JS loop + render)
+function testDrawcalls(N) {
+  if (IS_BLOOD) {
+    const ents = bloodGridBoxes(N);
+    const q = [0, 0, 0, 1];
+    const r = measure((i) => { const a = (i || 0) * 0.02; for (const e of ents) { q[1] = Math.sin(a / 2); q[3] = Math.cos(a / 2); eng.setQuat(e, q[0], q[1], q[2], q[3]); } eng.render(); });
+    for (const e of ents) eng.setScale(e, 0);
+    return r;
+  }
+  const { objs, dispose } = threeGridBoxes(N);
+  const r = measure((i) => { const a = (i || 0) * 0.02; for (const o of objs) o.rotation.y = a; renderer.render(scene, camera); });
+  dispose(); return r;
+}
+
+// test: instanced cubes static (three InstancedMesh; blood = N entities sharing 1 mesh)
+function testInstancedStatic(N) {
+  if (IS_BLOOD) {
+    const mesh = eng.addGeometry(G.box(1, 1, 1), { color: [0.8, 0.55, 0.3], kind: 'standard', metalness: 0.1, roughness: 0.6 });
+    const ents = [], side = Math.ceil(Math.cbrt(N));
+    for (let i = 0; i < N; i++) ents.push(eng.spawn(mesh, ((i % side) - side / 2) * 1.2, (Math.floor(i / side) % side) * 1.2, (Math.floor(i / (side * side)) - side / 2) * 1.2 - 3, 0.7));
+    const r = measure(() => eng.render());
+    for (const e of ents) eng.setScale(e, 0);
+    return r;
+  }
+  const geo = new THREE.BoxGeometry(0.7, 0.7, 0.7);
+  const mat = new THREE.MeshStandardMaterial({ color: 0xcc8c4d, metalness: 0.1, roughness: 0.6 });
+  const mesh = new THREE.InstancedMesh(geo, mat, N);
+  const dummy = new THREE.Object3D(); const side = Math.ceil(Math.cbrt(N));
+  for (let i = 0; i < N; i++) { dummy.position.set(((i % side) - side / 2) * 1.2, (Math.floor(i / side) % side) * 1.2, (Math.floor(i / (side * side)) - side / 2) * 1.2 - 3); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); }
+  mesh.instanceMatrix.needsUpdate = true; scene.add(mesh);
+  const r = measure(() => renderer.render(scene, camera));
+  scene.remove(mesh); geo.dispose(); mat.dispose(); mesh.dispose && mesh.dispose();
+  return r;
+}
+
+// test: dynamic instancing — rewrite N transforms every frame
+function testInstancedDynamic(N) {
+  if (IS_BLOOD) {
+    const mesh = eng.addGeometry(G.box(1, 1, 1), { color: [0.4, 0.8, 0.5], kind: 'standard', metalness: 0.1, roughness: 0.6 });
+    const ents = [], side = Math.ceil(Math.cbrt(N));
+    for (let i = 0; i < N; i++) ents.push(eng.spawn(mesh, ((i % side) - side / 2) * 1.2, 0, ((i % side) - side / 2) * 1.2 - 3, 0.6));
+    let simMs = 0;
+    const r = measure((i) => { const t0 = performance.now(); const a = (i || 0) * 0.02; for (let k = 0; k < ents.length; k++) eng.setPos(ents[k], ((k % side) - side / 2) * 1.2, Math.sin(a + k) * 1.5, ((k % side) - side / 2) * 1.2 - 3); simMs = performance.now() - t0; eng.render(); });
+    for (const e of ents) eng.setScale(e, 0);
+    return { ...r, simMs: +simMs.toFixed(3), uploadMiBPerFrame: +(N * 12 / 1048576).toFixed(4) };
+  }
+  const geo = new THREE.BoxGeometry(0.6, 0.6, 0.6);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x66cc80, metalness: 0.1, roughness: 0.6 });
+  const mesh = new THREE.InstancedMesh(geo, mat, N);
+  const dummy = new THREE.Object3D(); const side = Math.ceil(Math.cbrt(N)); let simMs = 0;
+  scene.add(mesh);
+  const r = measure((i) => {
+    const t0 = performance.now(); const a = (i || 0) * 0.02;
+    for (let k = 0; k < N; k++) { dummy.position.set(((k % side) - side / 2) * 1.2, Math.sin(a + k) * 1.5, ((k % side) - side / 2) * 1.2 - 3); dummy.updateMatrix(); mesh.setMatrixAt(k, dummy.matrix); }
+    mesh.instanceMatrix.needsUpdate = true; simMs = performance.now() - t0;
+    renderer.render(scene, camera);
+  });
+  scene.remove(mesh); geo.dispose(); mat.dispose(); mesh.dispose && mesh.dispose();
+  return { ...r, simMs: +simMs.toFixed(3), uploadMiBPerFrame: +(N * 64 / 1048576).toFixed(4) };
+}
+
+// test: N point lights on one lit sphere
+function testLights(N) {
+  if (IS_BLOOD) {
+    const mid = eng.addGeometry(G.sphere(1.2, 32, 16), { color: [0.8, 0.8, 0.8], kind: 'standard', metalness: 0.2, roughness: 0.5 });
+    const e = eng.spawn(mid, 0, 1.2, 0, 1);
+    const pts = Array.from({ length: N }, (_, i) => ({ pos: [Math.cos(i) * 3, 2 + (i % 3), Math.sin(i) * 3], color: [1, 0.9, 0.8], intensity: 4, range: 12 }));
+    eng.setLights({ points: pts });
+    const r = measure(() => eng.render());
+    const applied = Math.min(N, 4);
+    eng.setLights({ points: [] }); eng.setScale(e, 0);
+    return { ...r, requested: N, applied, appliedNote: 'host caps point lights at 4' };
+  }
+  const geo = new THREE.SphereGeometry(1.2, 32, 16);
+  const mat = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.2, roughness: 0.5 });
+  const m = new THREE.Mesh(geo, mat); m.position.set(0, 1.2, 0); scene.add(m);
+  const ls = [];
+  for (let i = 0; i < N; i++) { const l = new THREE.PointLight(0xffe6cc, 4, 12); l.position.set(Math.cos(i) * 3, 2 + (i % 3), Math.sin(i) * 3); scene.add(l); ls.push(l); }
+  const r = measure(() => renderer.render(scene, camera));
+  for (const l of ls) scene.remove(l); scene.remove(m); geo.dispose(); mat.dispose();
+  return { ...r, requested: N, applied: N };
+}
+
+// soak: create/dispose churn
+async function testSoak() {
+  const samples = [];
+  if (IS_BLOOD) {
+    // (a) arena growth: 24 geometries + textures + entities, no free API in host (grow-only arenas)
+    for (let i = 0; i < 24; i++) {
+      const c = document.createElement('canvas'); c.width = c.height = 128; const cx = c.getContext('2d'); cx.fillStyle = `hsl(${i * 15},60%,50%)`; cx.fillRect(0, 0, 128, 128);
+      const gid = eng.addGeometry(G.box(1, 1, 1, 4, 4, 4), { color: [0.6, 0.5, 0.4], kind: 'standard', texSlot: eng.addTextureCanvas(c), metalness: 0.1, roughness: 0.7 });
+      const e = eng.spawn(gid, (i % 5) - 2, 0.5, -3 - (i % 3), 0.5);
+      eng.render();
+      if (i % 6 === 5) { await sleep(0); samples.push({ i, ...memNow() }); }
+    }
+    // (b) full engine dispose/recreate loop: checks GL resources are released
+    const re = [];
+    for (let k = 0; k < 4; k++) {
+      const c2 = document.createElement('canvas'); c2.width = W; c2.height = H; document.body.appendChild(c2);
+      const e2 = await Weblood.load(c2, { wasmUrl: '../host/web/wl.wasm' });
+      e2.resize(W, H, 1); const gid = e2.addGeometry(G.box(1, 1, 1), { color: [0.5, 0.6, 0.7], kind: 'standard' });
+      e2.setCamera([0, 2, 5], [0, 0, 0], [0, 1, 0], 1.0, 0.1, 100); e2.spawn(gid, 0, 0, 0, 1); e2.render(); e2.render();
+      e2.dispose(); c2.remove();
+      re.push({ k, ...memNow() });
+      await sleep(30);
+    }
+    return { arenaGrowth: samples, reloadLoop: re };
+  }
+  const tex = document.createElement('canvas'); tex.width = tex.height = 128; tex.getContext('2d').fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 40; i++) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const cx = c.getContext('2d'); cx.fillStyle = `hsl(${i * 9},60%,50%)`; cx.fillRect(0, 0, 128, 128);
+    const g = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4);
+    const t = new THREE.CanvasTexture(c);
+    const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 });
+    const mesh = new THREE.Mesh(g, m); mesh.position.set((i % 5) - 2, 0.5, -3 - (i % 3)); scene.add(mesh);
+    renderer.render(scene, camera);
+    scene.remove(mesh); g.dispose(); m.dispose(); t.dispose();
+    if (i % 10 === 9) { await sleep(0); samples.push({ i, ...memNow() }); }
+  }
+  return { churn: samples };
+}
+
+// ── run ─────────────────────────────────────────────────────────────────────
+(async () => {
+  try {
+    log('init…'); await init();
+    OUT.tests.memoryBase = memNow();
+    log('drawcalls 500'); OUT.tests.drawcalls_500 = testDrawcalls(500);
+    log('drawcalls 2000'); OUT.tests.drawcalls_2000 = testDrawcalls(2000);
+    if (IS_BLOOD) {
+      log('inst static 512'); OUT.tests.instanced_static_512 = testInstancedStatic(512);
+      log('inst static 2048'); OUT.tests.instanced_static_2048 = testInstancedStatic(2048);
+      log('inst static 4096'); OUT.tests.instanced_static_4096 = testInstancedStatic(4096);
+      log('inst dyn 1024'); OUT.tests.instanced_dynamic_1024 = testInstancedDynamic(1024);
+      log('inst dyn 4096'); OUT.tests.instanced_dynamic_4096 = testInstancedDynamic(4096);
+      log('lights 8 (cap 4)'); OUT.tests.lights_8 = testLights(8);
+    } else {
+      log('inst static 10000'); OUT.tests.instanced_static_10000 = testInstancedStatic(10000);
+      log('inst static 100000'); OUT.tests.instanced_static_100000 = testInstancedStatic(100000);
+      log('inst dyn 10000'); OUT.tests.instanced_dynamic_10000 = testInstancedDynamic(10000);
+      log('lights 8'); OUT.tests.lights_8 = testLights(8);
+      log('lights 64'); OUT.tests.lights_64 = testLights(64);
+      log('lights 256'); OUT.tests.lights_256 = testLights(256);
+    }
+    log('soak…'); OUT.soak = await testSoak();
+    OUT.tests.memoryEnd = memNow();
+    OUT.done = true; log('done');
+  } catch (e) { OUT.error = String(e && e.stack || e); log('ERROR ' + OUT.error.slice(0, 200)); }
+})();

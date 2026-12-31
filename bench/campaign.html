@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>weblood benchmark campaign</title>
+<style>html,body{margin:0;background:#0b0c10;color:#e8e8ef;font:12px/1.4 Menlo,monospace;overflow:hidden}
+canvas{display:block} #log{position:fixed;left:8px;top:8px;background:rgba(10,12,18,.85);padding:6px 10px;border-radius:6px;max-width:90vw;white-space:pre-wrap}</style>
+<script src="./vendor/webgl-memory.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="log">loading...</div>
+<script type="module" src="./campaign.js?v=2"></script>
+</body>
+</html>

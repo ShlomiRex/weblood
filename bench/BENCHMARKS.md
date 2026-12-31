@@ -312,3 +312,71 @@ Turbo Tour (Sunrise Speedway race) first paired sample, 2 rounds: fps 15.45 vs 1
 Turbo Tour (Sunrise Speedway race) 2-round order-balanced re-run (5 s windows): rAF fps three 21.8/25.1
 (med 23.45) vs weblood 18.0/25.5 (med 21.75, ~0.93x); frame median 3.4 vs 3.8 ms; mean 4.04 vs 4.13 ms;
 p90 7.0 vs 5.3 ms (weblood tighter tail); heap 73/158 vs 84/125 MB. High variance run-to-run.
+
+
+## Campaign 2026-12-31 — T1 suite (weblood vs three.js r160, same machine, headless Chrome 158, ANGLE Metal Apple M1, 1280x720 DPR=1)
+Raw JSON: bench/results/2026-12-31-m1-campaign-{blood,three}.json · harness: bench/campaign.html?engine=blood|three
+All numbers are single-run in fresh tabs (R=1: this is a first pass; order-balanced R>=5 is the next step).
+CPU = time around render() call (ms, median of 90 frames); three CPU frame = renderer.render only; weblood = entity sync + kernel render.
+GPU time not captured (gl.finish returned ~immediately on ANGLE Metal headless; EXT_disjoint_timer_query not wired) — all timings are CPU-side.
+
+### Bundle & startup
+| metric | three.js r160 | weblood | ratio |
+|---|---|---|---|
+| engine payload raw | 1,272,972 B | 265,602 B (wl.js 203,160 + wl.wasm 62,442) | 4.8x smaller |
+| engine payload gzip | 257,859 B | 78,933 B (54,716 + 23,217) | 3.3x smaller |
+| engine load / init (ms) | 30.4 | 34.2 | 0.89x (slower) |
+| first render call (ms) | 1.6 | 0.5 | 3.2x faster |
+| time-to-first-frame total (ms) | 65.7 | 44.8 | 1.47x faster |
+
+### CPU frame cost — separate meshes (each mesh rotates from JS every frame)
+| scene | three cpu med / p95 | weblood cpu med / p95 | draw calls three vs weblood | verdict |
+|---|---|---|---|---|
+| 500 meshes | 0.3 / 0.4 ms | 0.0 / 0.2 ms | 416 vs 2 | weblood ~6x faster CPU, 208x fewer calls |
+| 2000 meshes | 1.0 / 1.2 ms | 0.1 / 0.2 ms | 1029 vs 3 | weblood ~10x faster CPU, 343x fewer calls |
+(weblood batches all entities sharing one mesh id into a single instanced command; three draws one call per visible mesh.)
+
+### Static instancing (matrices set once)
+| scene | three cpu med / p95 | weblood cpu med / p95 | calls |
+|---|---|---|---|
+| three 10k cubes | 0.0 / 0.1 ms | — | 1 |
+| three 100k cubes | 0.0 / 0.1 ms | — (entity cap 4096) | 1 |
+| weblood 512 / 2048 / 4096 entities | — | 0.0 / 0.1 ms | 4-5 |
+Static instancing: equal on CPU (both ~0); weblood capped at 4096 entities per scene (kernel ENT_CAP).
+
+### Dynamic instancing (rewrite N transforms every frame)
+| scene | three | weblood |
+|---|---|---|
+| N | 10,000 InstancedMesh | 1024 / 4096 entities (setPos per entity from JS) |
+| CPU frame med / p95 | 0.3 / 3.8 ms | 1024: 0.1 / 0.2 ms · 4096: 0.9 / 2.2 ms |
+| sim (JS rewrite) ms | 0.3 | ~0.0 / 0.1 |
+| upload per frame | 0.61 MiB (64 B/instance) | 0.012 / 0.047 MiB (12 B/entity) |
+Verdict: three's InstancedMesh scales better at high counts; weblood's per-entity JS sync costs ~0.2 us/entity and is capped at 4096 entities.
+
+### Lights
+| scene | three | weblood |
+|---|---|---|
+| point lights requested/applied | 8/8, 64/64, 256/256 | 8 requested -> 4 applied (host caps at 4) |
+| CPU frame med / p95 | 0.0-0.1 / 0.1-0.2 ms | 0.3 / 1.0 ms (with 4 lights) |
+LIMIT: weblood supports at most 4 point lights (host `setLights` slices to 4); three handles 256.
+
+### Memory (webgl-memory proxy + JS heap + engine arenas)
+| metric | three.js | weblood |
+|---|---|---|
+| JS heap after init (MB) | 9.81 | 9.95 |
+| JS heap after suite (MB) | 25.68 | 10.66 (-58%) |
+| WebGL approx total (MB, proxy) | 10.55* | 12.96 |
+| engine memBytes total / resident (MB) | n/a | 3.85 / 2.58 |
+| churn: 40 geom+tex create/dispose | heap 24.9 -> 25.7 (+0.8 MB) | grow-only arenas: 24 geos+texs -> memBytes 2.25 -> 3.85 MB (no free API) |
+
+### Soak / leak
+| test | result |
+|---|---|
+| weblood engine create/render/dispose loop x4 | heap 10.7-11.7 MB (flat), webgl-total 12.96 MB (flat) — dispose releases GL resources |
+| weblood arena growth (24 geometry+texture adds, no free) | memTotal 1.69 -> 3.85 MB, resident 0.25 -> 2.58 MB — grow-only by design |
+| three geometry/material/texture churn x40 | heap 24.9 -> 25.7 MB (+0.8 MB), webgl-total flat |
+
+### Verdict (T1 so far, honest)
+WINS: CPU overhead & draw calls (6-10x less CPU, 200-340x fewer calls for many-mesh scenes), engine payload (3.3x smaller gzip), time-to-first-frame (1.47x), JS heap after scenes (-58%), clean engine dispose.
+LOSSES/LIMITS: dynamic instancing scale (three scales past 10k; weblood entity cap 4096), point lights hard cap 4 vs 256, grow-only arenas (no per-geometry/texture free).
+OPEN (not captured yet): GPU-side timings, max-N-at-60fps capacity curves (need GPU-bound measurement), Sponza glTF, external cross-engine suites, pick-10k, transparent sort, skinning crowd, texture upload throughput, R>=5 order-balanced repeats.

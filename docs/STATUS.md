@@ -59,3 +59,14 @@ onBeforeCompile livery patches, mirrored banner back face, slightly darker tone,
 highest level only, Split-screen scissor. Benchmark (2 order-balanced rounds, Sunrise race): rAF fps
 21.75 vs 23.45 (~0.93x), frame median 3.8 vs 3.4 ms, p90 5.3 vs 7.0 ms (tighter tail), heap 84-125 vs
 73-158 MB; memBytes 34.47 MB total / 26.27 MB resident. High run-to-run variance.
+
+
+## Benchmark campaign T1 pass (2026-12-31)
+New harness bench/campaign.html?engine=blood|three (fresh tab, 1280x720 DPR=1, JSON to window.__campaign, archived
+bench/results/). Results vs three r160 (Apple M1 headless ANGLE Metal, CPU-side only):
+- wins: draw-call CPU 6-10x lower (500 meshes 0.0 vs 0.3 ms; 2000 0.1 vs 1.0 ms; calls 2-3 vs 416-1029),
+  payload 3.3x smaller gzip (79 KB vs 258 KB), TTF 44.8 vs 65.7 ms, heap after scenes -58% (10.7 vs 25.7 MB),
+  dispose loop flat.
+- limits: entity cap 4096 (three InstancedMesh 100k), point lights capped at 4, grow-only arenas,
+  dynamic instance rewrite slower at high N (0.9 ms @4096 vs 0.3 ms @10k instantiated).
+- open: GPU timing, max-N-at-60fps, Sponza, external OSS suites, R>=5 repeats.

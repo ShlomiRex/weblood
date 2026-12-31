@@ -8,7 +8,7 @@ http.createServer((req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
   if (req.method === 'POST' && u.pathname === '/save') {
     const rel = u.searchParams.get('path') || '';
-    if (!/^examples\/[a-z0-9-]+\/[a-zA-Z0-9._-]+$/.test(rel)) { res.writeHead(400); res.end('bad path'); return; }
+    if (!/^(examples\/[a-z0-9-]+|bench\/results)\/[a-zA-Z0-9._-]+$/.test(rel)) { res.writeHead(400); res.end('bad path'); return; }
     const chunks = [];
     req.on('data', c => chunks.push(c));
     req.on('end', () => {
