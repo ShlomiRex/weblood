@@ -222,3 +222,12 @@ disabling groups (terrain, MeshBasicMaterial, MeshStandardMaterial) one at a tim
   should be) -> terrain transform/degenerate geometry/near-clip/wrong entity scale. Debug flags added:
   wl_nobasic, wl_noterrain (plus wl_nosky). Next: print terrain entity pos/quat/scale vs its three
   object's world pose and camera, and check terrain vertex positions are finite (NaN?).
+
+
+### CRITICAL shim fix: parent world scale NaN (2026-12-31)
+`_syncWorld()` used `p.sx/p.sy/p.sz` for the parent's world scale; the parent stores it in `p._ws`.
+Every child of Scene/Group got NaN scale -> degenerate matrix -> drawn but invisible (terrain drawn
+160k tris, no pixels; pale blob anomalies). Fixed to `p._ws.*`. Result: sky gradient, hill silhouettes,
+water disc and player all visible in the right places (190 frames, 0 JS errors, gaps 8).
+Remaining visual: terrain/water still pale (lighting/vertex-colour polish), trees small/absent check,
+flatShading, Points, hemisphere light, shadow extent.

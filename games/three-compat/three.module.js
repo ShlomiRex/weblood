@@ -151,7 +151,7 @@ export class Object3D {
     this._wp.set(pw.x + v.x, pw.y + v.y, pw.z + v.z);
     const wq = quatMul(pq, { x: qx, y: qy, z: qz, w: qw });
     this._wq = [wq.x, wq.y, wq.z, wq.w];
-    this._ws.set(p.sx * sx, p.sy * sy, p.sz * sz);
+    this._ws.set(p._ws.x * sx, p._ws.y * sy, p._ws.z * sz);
   }
 }
 function eulerToQuat(x, y, z) {
