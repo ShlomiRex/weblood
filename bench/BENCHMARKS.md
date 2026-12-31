@@ -294,3 +294,8 @@ Paired order-balanced, gameplay rAF fps over 4 s windows (headless, high varianc
 | weblood shim | 18.0, 15.9 | 16.95 | 57.6 MB | 36.9 MB total / 20.9 MB resident (`memBytes()`) |
 
 Median ratio 1.48x (earlier single run 1.33x). See docs/GAME_CHALLENGE.md for protocol and caveats.
+
+
+## Catapult & Blade (complex unmodified three.js game, wave 1) — 2026-12-31
+Paired order-balanced rAF fps (4 s), 2 rounds: three.js 21.2/24.1 (median 22.65) vs weblood 23.4/22.1
+(median 22.75) = 1.00x. Game runs/plays on weblood; see docs/GAME_CHALLENGE.md.

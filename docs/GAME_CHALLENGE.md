@@ -453,3 +453,25 @@ fully fogged to the fog colour (pink in Sunny Meadow, sky-grey in Catapult-Blade
 colour/texture/lighting. Fix: v_fog = clamp((u_fog - dist) / (u_fog - u_fogNear), 0, 1).
 Verified: pins 55/55, native match=YES; Sunny Meadow renders green terrain/pond/crystal/player correctly;
 277 frames, 1859 calls, 293940 tris, 0 JS errors.
+
+
+## Game 2 — Catapult & Blade (complex game on weblood, 2026-12-31)
+
+Vendored unmodified: games/catapult-blade @ 5afdbf4a (MIT, 18-file UNMODIFIED.sha256).
+SW intercepts the same-origin vendored src/vendor/three.module.js -> weblood shim.
+Shim additions: Texture/TextureLoader (data-URI PNG -> addTextureCanvas + queue until engine ready +
+setMaps(true), late setMaterialTex), CapsuleGeometry, Object3D.clone, Vector3 methods, wrap/filter
+constants, Reinhard/Linear tone mapping.
+
+Boots/plays on weblood: splash -> menu -> Start -> "Start wave 1" -> HUD (Health/Shield/Stamina/
+Score 0/Wave 1/Enemies 8), 253 frames, 566 calls / 36,424 tris, 722 entities, 0 JS errors (headless
+pointer-lock rejection only). Shared fog bug fixed (f78f54a) -> knight/ground/boulders now coloured.
+
+### 1:1 paired benchmark — Catapult & Blade, wave 1 (4 s rAF windows, order-balanced, 2 rounds)
+| engine | rounds (fps) | median fps |
+|---|---|---|
+| three.js r160 vendored (port 8132, real three) | 21.2, 24.1 | 22.65 |
+| weblood shim (port 8131, SW) | 23.4, 22.1 | 22.75 |
+Ratio: 1.00x (tie at wave-1 idle; both ~22 fps so the frame is load-bound, likely fill/draw in this
+headless GPU). Honest: not faster yet on this scenario; heavier moments (more enemies) / RAM columns
+still to measure.
