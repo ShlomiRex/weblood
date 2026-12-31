@@ -193,3 +193,8 @@ setLights cap 64; u_pointPos/u_pointCol [64]; probe 8->8, 64->64 applied, CPU 0.
 
 ## Optimization pass 17 — point lights 256 (2027-01-01)
 setLights cap 256; u_pointPos/u_pointCol [256]; probe 8/8, 64/64, 256/256 applied, compiles on ANGLE Metal. Legacy u_ld + WGSL still 4.
+
+
+## Dynamic-10k diagnostic (2027-01-01)
+Split probe: setBatchEulerConst alone 0.3 ms (== three 0.3), render alone 0.0 ms, combined 1.4 -> per-frame static-texture band
+upload (480 KB RGBA32F) is the cost. Next: quat in the instance buffer (stride 4->8) / separate quat band.

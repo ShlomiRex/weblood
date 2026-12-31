@@ -632,3 +632,15 @@ Verdict: bytes/frame beats three (48 B vs 64 B per instance); CPU at 10k: precom
 ### Optimization pass 17 — point lights 256 (GL standard path)
 - setLights cap 256; u_pointPos/u_pointCol [256] (1024 floats each; 512 vec4 uniform array compiles on ANGLE Metal).
   Campaign probe: 8 -> 8, 64 -> 64, 256 -> 256 applied, no shader errors. Legacy u_ld shader variants + WGSL host still 4.
+
+
+### Dynamic-10k diagnostic split (`?only=be10split`) — the real bottleneck found
+| part (N=10,000) | CPU med / p95 |
+|---|---|
+| setBatchEulerConst alone (no render) | **0.3 / 0.4 ms** |
+| render alone (nothing dirty) | **0.0 / 0.1 ms** |
+| combined (batch + render with dirty band) | 1.4 / 2.1 ms |
+=> the update loop already runs at three's 0.3 ms; the extra ~1.1 ms is the host's per-frame RGBA32F static-texture band upload
+(10k slots x 48 B) hit whenever transforms changed. Next fix: move per-instance quaternion into the instance buffer (dl instance stride
+4 -> 8 floats: x,y,z,slot,quat4; GL instance buffer bufferSubData 32 B/instance like three) and keep the static texture for rare
+scale/tint writes, or split quats into a separate RGBA32F band updated only on change.

@@ -361,6 +361,16 @@ async function testSoak() {
       if (ONLY.includes('soak')) { OUT.soak = await testSoak(); }
       if (ONLY.includes('lights8')) OUT.tests.lights_8 = testLights(8);
       if (ONLY.includes('be10')) OUT.tests.batch_euler_10000 = testBatchEulerN(10000);
+      if (ONLY.includes('be10split')) {
+        const gid = eng.addGeometry(G.box(1, 1, 1), { color: [0.4, 0.8, 0.5], kind: 'standard', metalness: 0.1, roughness: 0.6 });
+        const N = 10000, bi2 = eng.spawnBatch(gid, N), side = Math.ceil(Math.cbrt(N));
+        const X = new Float32Array(N), Y = new Float32Array(N), Z = new Float32Array(N), RX = new Float32Array(N), RY = new Float32Array(N), RZ = new Float32Array(N);
+        for (let k = 0; k < N; k++) { X[k] = ((k % side) - side / 2) * 1.2; Y[k] = (Math.floor(k / side) % side) * 1.2; Z[k] = (Math.floor(k / (side * side)) - side / 2) * 1.2 - 3; }
+        eng.setBatchEulerConst(bi2, X, Y, Z, RX, RY, RZ, 0.6, 0.6, 0.6, 1, 1, 1, N);
+        const tA = measure(() => { eng.setBatchEulerConst(bi2, X, Y, Z, RX, RY, RZ, 0.6, 0.6, 0.6, 1, 1, 1, N); });
+        const tB = measure(() => { eng.render(); });
+        OUT.tests.be10_split = { batchOnly: tA.cpu, renderOnly: tB.cpu };
+      }
       if (ONLY.includes('be100')) OUT.tests.batch_euler_100000 = testBatchEulerN(100000);
       if (ONLY.includes('lights64')) OUT.tests.lights_64 = testLights(64);
       if (ONLY.includes('lights256')) OUT.tests.lights_256 = testLights(256);
