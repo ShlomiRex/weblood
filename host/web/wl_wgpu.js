@@ -1028,6 +1028,16 @@ export class WeBloodWgpu {
         }
       }
     }
+    if (n > 0 && this._lineBufs && this._lineBufs.length) {
+      this._ensureLinePipe();
+      pass.setPipeline(this._linePipe);
+      pass.setBindGroup(0, this.group0);
+      for (const lb of this._lineBufs) {
+        pass.setVertexBuffer(0, lb.buf);
+        pass.draw(lb.count);
+      }
+      this._curPipe = null;
+    }
     pass.end();
     q.submit([enc.finish()]);
     return n;
@@ -1204,6 +1214,45 @@ struct SkyU { invVP: mat4x4<f32>, top: vec4<f32>, hor: vec4<f32>, gnd: vec4<f32>
     device.queue.submit([enc.finish()]);
     this._curPipe = null;
     return this;
+  }
+
+  /** G15-rem: line overlays (replaces the list). items: { a:[x,y,z], b:[x,y,z], color:[r,g,b] }. */
+  setLines(list = []) {
+    if (this._lineBufs) { for (const b of this._lineBufs) b.buf.destroy(); }
+    this._lineBufs = [];
+    const device = this.device;
+    const segs = [];
+    for (const l of (list || [])) {
+      const c = l.color || [1, 1, 1];
+      segs.push(l.a[0], l.a[1], l.a[2], c[0], c[1], c[2], l.b[0], l.b[1], l.b[2], c[0], c[1], c[2]);
+    }
+    if (!segs.length) return this;
+    const arr = new Float32Array(segs);
+    const buf = device.createBuffer({ size: arr.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(buf, 0, arr);
+    this._lineBufs.push({ buf, count: arr.length / 6 });
+    return this;
+  }
+  _ensureLinePipe() {
+    if (this._linePipe) return;
+    const device = this.device;
+    const code = `struct Globals { vp: mat4x4<f32>, ld: array<vec4<f32>, 11>, amb: vec4<f32>, tone: vec4<f32>, env: vec4<f32>, envBot: vec4<f32>, cam: vec4<f32>, fogC: vec4<f32>, fogE: vec4<f32>, shadowVP: mat4x4<f32>, shadowP: vec4<f32>, logD: vec4<f32> };
+@group(0) @binding(0) var<uniform> G: Globals;
+struct LineOut { @builtin(position) pos: vec4<f32>, @location(0) col: vec3<f32> };
+@vertex fn lvs(@location(0) p: vec3<f32>, @location(1) c: vec3<f32>) -> LineOut {
+  var o: LineOut; o.pos = G.vp * vec4<f32>(p, 1.0); o.col = c; return o;
+}
+@fragment fn lfs(i: LineOut) -> @location(0) vec4<f32> { return vec4<f32>(i.col, 1.0); }`;
+    const module = device.createShaderModule({ code });
+    this._linePipe = device.createRenderPipeline({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [this.l0] }),
+      vertex: { module, entryPoint: 'lvs', buffers: [{ arrayStride: 24, stepMode: 'vertex', attributes: [
+        { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' },
+      ]}]},
+      fragment: { module, entryPoint: 'lfs', targets: [{ format: this.format }] },
+      primitive: { topology: 'line-list' },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
+    });
   }
 
   /** G15-rem: point lights (up to 4) written into G.ld[2..10] (count, pos+range, colour+intensity). */
