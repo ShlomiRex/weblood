@@ -738,6 +738,24 @@ export class TextureLoader {
   loadAsync(src) { return new Promise((res, rej) => this.load(src, res, undefined, rej)); }
 }
 export class ColorManagement { static enabled = false; }
+const _cloneU = (v) => {
+  if (v === null || typeof v !== 'object') return v;
+  if (v.isColor) return v.clone ? v.clone() : new Color(v.r, v.g, v.b);
+  if (Array.isArray(v)) return v.slice();
+  if (ArrayBuffer.isView(v)) return new v.constructor(v);
+  if (v.isVector2 || v.isVector3 || v.isVector4 || v.isMatrix3 || v.isMatrix4 || v.isQuaternion) return v.clone();
+  if ('value' in v) return { value: _cloneU(v.value) };
+  const o = {}; for (const k in v) o[k] = _cloneU(v[k]); return o;
+};
+export const UniformsUtils = {
+  clone(u) { const o = {}; for (const k in u) o[k] = _cloneU(u[k]); return o; },
+  merge(list) { const o = {}; for (const src of list) { if (!src) continue; for (const k in src) o[k] = _cloneU(src[k]); } return o; },
+};
+export const UniformsLib = {
+  fog: { fogDensity: { value: 0.00025 }, fogNear: { value: 1 }, fogFar: { value: 2000 }, fogColor: { value: new Color(0xffffff) } },
+  lights: { ambientLightColor: { value: [] }, directionalLights: { value: [] }, pointLights: { value: [] } },
+  common: { diffuse: { value: new Color(0xeeeeee) }, opacity: { value: 1 }, map: { value: null }, alphaMap: { value: null } },
+};
 export const ShaderChunk = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '' : undefined) });
 export const SRGBColorSpace = 'srgb', LinearSRGBColorSpace = 'srgb-linear';
 export const RepeatWrapping = 1000, ClampToEdgeWrapping = 1001, MirroredRepeatWrapping = 1002;
