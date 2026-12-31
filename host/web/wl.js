@@ -104,6 +104,134 @@ export class Weblood {
   setCameraLayers(mask) { this.camLayers = mask >>> 0; this._invalidateDlist(); return this; }
   /** G4: world-space clipping planes (<=4): [{normal:[nx,ny,nz], constant:d}] keeps n.p + d >= 0. */
   setClippingPlanes(planes) { this.clipPlanes = planes || []; this._invalidateDlist(); return this; }
+  /** G4: bind all main-program uniform locations for prog (used for the base program and the log-depth variant). */
+  _initUniformLocs(prog) {
+    const gl = this.gl;
+    gl.useProgram(prog);
+    this.prog = prog;
+    this.uVp = gl.getUniformLocation(prog, 'u_vp');
+    this.uLd = gl.getUniformLocation(prog, 'u_ld');
+    this.uMatA = gl.getUniformLocation(prog, 'u_matA');
+    this.uMatB = gl.getUniformLocation(prog, 'u_matB');
+    this.uStatic = gl.getUniformLocation(prog, 'u_static');
+    gl.uniform1i(this.uStatic, 0);
+    this.uTex = gl.getUniformLocation(prog, 'u_tex');
+    gl.uniform1i(this.uTex, 1);
+    this.uBones = gl.getUniformLocation(prog, 'u_bones');
+    this.uFog = gl.getUniformLocation(prog, 'u_fog');
+    this.uAmbient = gl.getUniformLocation(prog, 'u_ambient');
+    this.uEnvTop = gl.getUniformLocation(prog, 'u_envTop');
+    this.uEnvBot = gl.getUniformLocation(prog, 'u_envBot');
+    this.uEnvOn = gl.getUniformLocation(prog, 'u_envOn');
+    this.uEnvMap = gl.getUniformLocation(prog, 'u_envMap');
+    this.uEnvMapOn = gl.getUniformLocation(prog, 'u_envMapOn');
+    this.uEnvCube = gl.getUniformLocation(prog, 'u_envCube');
+    this.uEnvCubeOn = gl.getUniformLocation(prog, 'u_envCubeOn');
+    if (this.uEnvCube) gl.uniform1i(this.uEnvCube, 14);
+    this.uShadowVp = gl.getUniformLocation(prog, 'u_shadowVp');
+    this.uShadowMap = gl.getUniformLocation(prog, 'u_shadowMap');
+    this.uShadowOn = gl.getUniformLocation(prog, 'u_shadowOn');
+    this.uShadowTexel = gl.getUniformLocation(prog, 'u_shadowTexel');
+    this.uAoMap = gl.getUniformLocation(prog, 'u_aoMap');
+    this.uEmisMap = gl.getUniformLocation(prog, 'u_emisMap');
+    this.uMapB = gl.getUniformLocation(prog, 'u_mapB');
+    this.uEmis = gl.getUniformLocation(prog, 'u_emis');
+    this.uKind = gl.getUniformLocation(prog, 'u_kind');
+    this.uMatC = gl.getUniformLocation(prog, 'u_matC');
+    this.uMatD = gl.getUniformLocation(prog, 'u_matD');
+    this.uMapOn = gl.getUniformLocation(prog, 'u_mapOn');
+    this.uCamPos = gl.getUniformLocation(prog, 'u_camPos');
+    this.uBumpMap = gl.getUniformLocation(prog, 'u_bumpMap');
+    this.uAlphaMap = gl.getUniformLocation(prog, 'u_alphaMap');
+    this.uMatcapMap = gl.getUniformLocation(prog, 'u_matcapMap');
+    gl.uniform1i(this.uBumpMap, 8); gl.uniform1i(this.uAlphaMap, 9); gl.uniform1i(this.uMatcapMap, 10);
+    this.uBumpScale = gl.getUniformLocation(prog, 'u_bumpScale');
+    this.uDispScale = gl.getUniformLocation(prog, 'u_dispScale');
+    this.uDispMap = gl.getUniformLocation(prog, 'u_dispMap');
+    gl.uniform1i(this.uDispMap, 11);
+    this.uMatEnvMap = gl.getUniformLocation(prog, 'u_matEnvMap');
+    this.uMatEnvOn = gl.getUniformLocation(prog, 'u_matEnvOn');
+    gl.uniform1i(this.uMatEnvMap, 12);
+    this.uMatE = gl.getUniformLocation(prog, 'u_matE');
+    this.uMatMRMap = gl.getUniformLocation(prog, 'u_matMRMap');
+    gl.uniform1i(this.uMatMRMap, 13);
+    this.uUvA = gl.getUniformLocation(prog, 'u_uvA');
+    this.uUvB = gl.getUniformLocation(prog, 'u_uvB');
+    this.uNrmMap = gl.getUniformLocation(prog, 'u_nrmMap');
+    gl.uniform1i(this.uNrmMap, 6);
+    this.uNrmOn = gl.getUniformLocation(prog, 'u_nrmOn');
+    this.uTone = gl.getUniformLocation(prog, 'u_tone');
+    this.uOpacity = gl.getUniformLocation(prog, 'u_opacity');
+    this.uToneMode = gl.getUniformLocation(prog, 'u_toneMode');
+    this.uFogExp2 = gl.getUniformLocation(prog, 'u_fogExp2');
+    this.uExposure = gl.getUniformLocation(prog, 'u_exposure');
+    this.uOutEnc = gl.getUniformLocation(prog, 'u_outEnc');
+    this.uShadowMode = gl.getUniformLocation(prog, 'u_shadowMode');
+    this.uShadowBias = gl.getUniformLocation(prog, 'u_shadowBias');
+    this.uShadowRadius = gl.getUniformLocation(prog, 'u_shadowRadius');
+    this.uShadowNormalBias = gl.getUniformLocation(prog, 'u_shadowNormalBias');
+    const ul = (n) => gl.getUniformLocation(prog, n) || gl.getUniformLocation(prog, n + '[0]');
+    this.uPointPos = ul('u_pointPos'); this.uPointCol = ul('u_pointCol');
+    this.uSpotPos = ul('u_spotPos'); this.uSpotDir = ul('u_spotDir'); this.uSpotCol = ul('u_spotCol'); this.uSpotAtt = ul('u_spotAtt');
+    this.uLightCounts = gl.getUniformLocation(prog, 'u_lightCounts');
+    this.uClipPlanes = ul('u_clipPlanes');
+    this.uClipCount = gl.getUniformLocation(prog, 'u_clipCount');
+    this.uLogDepthFC = gl.getUniformLocation(prog, 'u_logDepthFC');
+    if (this.mapsEnabled === undefined) this.mapsEnabled = false;
+    if (this.toneMapping === undefined) this.toneMapping = false;
+    if (this.exposure === undefined) this.exposure = 1.0;
+    if (!this.matExtra) this.matExtra = [];
+    if (!this.ambient) this.ambient = [0, 0, 0];
+    if (!this.camEye) this.camEye = [0, 0, 0];   // keep the camera across initGL rebuilds (addGeometry)
+    if (!this.matDB) this.matDB = [];
+    this._cullOn = false; this._polyOn = false;
+    if (!this.envTop) { this.envTop = [0, 0, 0]; this.envBot = [0, 0, 0]; this.envOn = 0; }
+    if (this.envMapSlot === undefined) { this.envMapSlot = -1; this.envMapOn = 0; }
+    this.uFogCol = gl.getUniformLocation(prog, 'u_fogCol');
+    if (!this.fogFar) { this.fogFar = 46.0; this.fogCol = [0.043, 0.047, 0.063]; this.clearCol = [0.043, 0.047, 0.063]; }
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+
+    // dynamic instance buffer: 4 floats per instance (x, y, z, slot)
+    this.ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
+    gl.bufferData(gl.ARRAY_BUFFER, ABI.MAX_INST_FLOATS * 4, gl.DYNAMIC_DRAW);
+
+    // static per-slot data as a 3 x ENT_CAP RGBA32F texture (quat | scale | tint)
+  }
+  _resetUniformCache() {
+    this._uc = { vp: new Float32Array(16).fill(NaN), ld: new Float32Array(ABI.LIGHTS_FLOATS).fill(NaN), fog: NaN, fogCol: null, amb: null, envOn: -1, envTop: null, envBot: null, envMapOn: -1, envMapSlot: -2, tone: -1, exp: -1, emis: -1, shOn: -1 };
+    this._lastMat = -1;
+  }
+
+  /** G4: logarithmic depth buffer for a given far plane (pass 0/null to disable). */
+  setLogarithmicDepth(far) {
+    const fc = (far && far > 0) ? (2.0 / Math.log2(far + 1.0)) : 0;
+    this.logDepthFC = fc;
+    const gl = this.gl;
+    if (fc > 0) {
+      if (!this._logProg) {
+        // separate program variant: only the log-depth FS writes gl_FragDepth (its presence alone changes the
+        // default render on ANGLE/Metal, so the base program must stay free of it)
+        const marker = '        if (u_kind == 0) {';
+        const mi = this._fsSrc.indexOf(marker);
+        const fsLog = this._fsSrc.slice(0, mi) + '        if (u_logDepthFC > 0.0 && v_lz > 0.0) gl_FragDepth = log2(v_lz) * u_logDepthFC * 0.5;\n' + this._fsSrc.slice(mi);
+        const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+        const prog = gl.createProgram();
+        gl.attachShader(prog, sh(gl.VERTEX_SHADER, this._vsSrc));
+        gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fsLog));
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+        this._logProg = prog;
+      }
+      if (this.prog !== this._logProg) { this._initUniformLocs(this._logProg); this._resetUniformCache(); }
+    } else if (this.prog !== this._baseProg) {
+      this._initUniformLocs(this._baseProg);
+      this._resetUniformCache();
+    }
+    this._invalidateDlist();
+    return this;
+  }
 
   /** Resize the canvas backing store: cssW × cssH at devicePixelRatio dpr. */
   resize(cssW, cssH, dpr = 1) {
@@ -507,6 +635,20 @@ export class Weblood {
     o.mode = this.gl.POINTS;
     return o;
   }
+  _countDraw(mode, count, inst = 1) {
+    if (!this._info) return;
+    this._info.calls++;
+    if (mode === this.gl.TRIANGLES) this._info.triangles += (count / 3) * inst;
+    else this._info.lines += count * inst;
+  }
+  /** G4: renderer.info-equivalent counters for the last render() call. */
+  info() {
+    return {
+      render: { frame: this._frame || 0, calls: this._info ? this._info.calls : 0, triangles: this._info ? this._info.triangles : 0, lines: this._info ? this._info.lines : 0 },
+      memory: { geometries: this.meshes ? this.meshes.length : 0, textures: this.textures ? this.textures.length : 0, ...this.glMem },
+      programs: 1,
+    };
+  }
   _matVisible(mat) {
     if (mat.visible === false) return false;
     const m = (mat.layers !== undefined ? mat.layers : 0xffffffff) >>> 0;
@@ -606,7 +748,7 @@ export class Weblood {
       else if (B === 'multiply') gl.blendFunc(gl.DST_COLOR, gl.ZERO);
       else if (B === 'subtract') { gl.blendEquation(gl.FUNC_REVERSE_SUBTRACT); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); }
       else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.drawElementsInstanced(mat.wire ? gl.LINES : gl.TRIANGLES, mesh.idxCount, gl.UNSIGNED_SHORT, 0, count);
+      this._countDraw(mat.wire ? gl.LINES : gl.TRIANGLES, mesh.idxCount, count); gl.drawElementsInstanced(mat.wire ? gl.LINES : gl.TRIANGLES, mesh.idxCount, gl.UNSIGNED_SHORT, 0, count);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
       gl.blendEquation(gl.FUNC_ADD);
@@ -622,7 +764,7 @@ export class Weblood {
     for (const o of this.overlays) {
       gl.uniform3f(this.uLineCol, o.color[0], o.color[1], o.color[2]);
       gl.bindVertexArray(o.vao);
-      gl.drawArrays(o.mode, 0, o.count);
+      this._countDraw(o.mode, o.count); gl.drawArrays(o.mode, 0, o.count);
     }
     gl.bindVertexArray(null);
     gl.useProgram(this.prog);
@@ -1098,6 +1240,23 @@ export class Weblood {
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
     }
+    const nAtt = Math.max(1, opts.mrt | 0);
+    const texs = [tex];
+    if (nAtt > 1) {
+      const bufs = [gl.COLOR_ATTACHMENT0];
+      for (let i = 1; i < nAtt; i++) {
+        const t2 = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, t2);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t2, 0);
+        texs.push(t2); bufs.push(gl.COLOR_ATTACHMENT0 + i);
+      }
+      gl.drawBuffers(bufs);
+    }
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('render target incomplete');
     // optional MSAA target: draw into msFbo, resolve (blit) into fbo (tex [+ depthTex])
     let msaa = opts.msaa | 0, msFbo = null;
@@ -1119,7 +1278,7 @@ export class Weblood {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.activeTexture(gl.TEXTURE0);
     this._invalidateDlist();
-    return { w, h, fbo, tex, depthTex, msaa: msaa > 1 ? msaa : 0, msFbo };
+    return { w, h, fbo, tex, texs, mrt: nAtt, depthTex, msaa: msaa > 1 ? msaa : 0, msFbo };
   }
   /** G4: render the scene into rt (MSAA targets resolve into rt.tex / rt.depthTex via blit). */
   renderTo(rt) {
@@ -1144,11 +1303,13 @@ export class Weblood {
     return n;
   }
   /** G4: read RGBA8 pixels from a render target (bottom-left origin). */
-  readRenderTarget(rt, x = 0, y = 0, w = rt.w, h = rt.h) {
+  readRenderTarget(rt, x = 0, y = 0, w = rt.w, h = rt.h, att = 0) {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fbo);
+    if (att > 0) gl.readBuffer(gl.COLOR_ATTACHMENT0 + att);
     const data = new Uint8Array(w * h * 4);
     gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    if (att > 0) gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return { width: w, height: h, data };
   }
@@ -1556,6 +1717,8 @@ export class Weblood {
    *   - the 512-float bone palette is uploaded only for skinned documents. */
   render() {
     if (this.contextLost) return 0;
+    this._info = { calls: 0, triangles: 0, lines: 0 };
+    this._frame = (this._frame || 0) + 1;
     const gl = this.gl, st = this.state, dl = this.dl;
     // explicit viewport for the active target (renderPost sets this._rtTarget)
     if (this._viewport) { const v = this._viewport; gl.viewport(v.x, v.y, v.w, v.h); }
@@ -1657,6 +1820,7 @@ export class Weblood {
           gl.uniform4fv(this.uClipPlanes, cp);
         }
       }
+      if (this.uLogDepthFC) gl.uniform1f(this.uLogDepthFC, this.logDepthFC || 0);
       if (this.sun) {
         const arr = ldD.slice();
         const d = this.sun.dir, dl = Math.hypot(d[0], d[1], d[2]) || 1;
@@ -1720,7 +1884,7 @@ export class Weblood {
           if (!cv) continue;
           if (!this._matVisible(this._mat(cv.matIx))) continue;
           gl.bindVertexArray(cv.vao);
-          gl.drawElementsInstanced(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
+          this._countDraw(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, cv.idxCount, cv.count); gl.drawElementsInstanced(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
         }
         if (!vsm) gl.colorMask(true, true, true, true);
         gl.bindVertexArray(null);
@@ -1745,7 +1909,7 @@ export class Weblood {
           const cv = this._cmdVaos[c];
           gl.bindVertexArray(cv.vao);
           if (cv.matIx !== this._lastMat) { this._bindMaterial(cv.matIx); this._lastMat = cv.matIx; }
-          gl.drawElementsInstanced(gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
+          this._countDraw(gl.TRIANGLES, cv.idxCount, cv.count); gl.drawElementsInstanced(gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
         }
       }
       gl.bindVertexArray(null);
@@ -1759,7 +1923,7 @@ export class Weblood {
         if (this._mat(cv.matIx).transparent || !this._matVisible(this._mat(cv.matIx))) continue;
         gl.bindVertexArray(cv.vao);
         if (cv.matIx !== this._lastMat) { this._bindMaterial(cv.matIx); this._lastMat = cv.matIx; }
-        gl.drawElementsInstanced(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
+        this._countDraw(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, cv.idxCount, cv.count); gl.drawElementsInstanced(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
       }
       gl.bindVertexArray(null);
     }
@@ -1797,7 +1961,7 @@ export class Weblood {
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, frag));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc','u_toneMode','u_fogExp2','u_opacity','u_shadowMode','u_shadowBias','u_shadowRadius','u_shadowNormalBias','u_pointPos','u_pointCol','u_spotPos','u_spotDir','u_spotCol','u_spotAtt','u_lightCounts','u_clipPlanes','u_clipCount'];
+    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc','u_toneMode','u_fogExp2','u_opacity','u_shadowMode','u_shadowBias','u_shadowRadius','u_shadowNormalBias','u_pointPos','u_pointCol','u_spotPos','u_spotDir','u_spotCol','u_spotAtt','u_lightCounts','u_clipPlanes','u_clipCount','u_logDepthFC'];
     const L = {};
     for (const n of names) L[n] = gl.getUniformLocation(prog, n);
     const samplers = { u_static: 0, u_tex: 1, u_shadowMap: 3, u_aoMap: 4, u_emisMap: 5, u_nrmMap: 6, u_bumpMap: 8, u_alphaMap: 9, u_matcapMap: 10, u_dispMap: 11, u_matEnvMap: 12 };
@@ -2040,6 +2204,8 @@ export class Weblood {
       out vec3 v_col;
       out float v_fog;
       out vec4 v_shadow;
+      uniform highp float u_logDepthFC;   // G4 logarithmic depth (0 = off; 2/log2(far+1) when on)
+      out float v_lz;
       out vec2 v_uv;
       out vec3 v_wp;
       out vec3 v_wn;
@@ -2073,6 +2239,10 @@ export class Weblood {
         v_shadow = u_shadowVp * vec4(wp + wn * u_shadowNormalBias, 1.0);
         v_wp = wp; v_wn = wn; v_tint = tn; v_colv = a_col.rgb;
         gl_Position = u_vp * vec4(wp, 1.0);
+        if (u_logDepthFC > 0.0) {
+          v_lz = 1.0 + gl_Position.w;
+          gl_Position.z = (log2(max(1e-6, v_lz)) * u_logDepthFC - 1.0) * gl_Position.w;
+        } else v_lz = 0.0;
         vec2 envUV = vec2(atan(wn.z, wn.x) * 0.15915494 + 0.5, acos(clamp(wn.y, -1.0, 1.0)) * 0.31830989);
         vec3 lit = u_ambient + u_envOn * mix(u_envBot, u_envTop, wn.y * 0.5 + 0.5) + u_envMapOn * texture(u_envMap, envUV).rgb + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
         int cnt = int(u_ld[2].x);
@@ -2118,6 +2288,7 @@ export class Weblood {
       uniform highp sampler2D u_envMap; uniform highp float u_envMapOn;
       uniform highp samplerCube u_envCube; uniform highp float u_envCubeOn;   // G2 cube env (samplerCube, unit 14)
       in highp vec3 v_wp; in highp vec3 v_wn; in highp vec3 v_tint; in highp vec3 v_colv;
+      in highp float v_lz; uniform highp float u_logDepthFC;
       vec3 litFS(vec3 wp, vec3 wn) {
         vec2 envUV = vec2(atan(wn.z, wn.x) * 0.15915494 + 0.5, acos(clamp(wn.y, -1.0, 1.0)) * 0.31830989);
         vec3 lit = u_ambient + u_envOn * mix(u_envBot, u_envTop, wn.y * 0.5 + 0.5) + u_envMapOn * texture(u_envMap, envUV).rgb + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
@@ -2428,96 +2599,9 @@ export class Weblood {
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    gl.useProgram(prog);
-    this.prog = prog;
-    this.uVp = gl.getUniformLocation(prog, 'u_vp');
-    this.uLd = gl.getUniformLocation(prog, 'u_ld');
-    this.uMatA = gl.getUniformLocation(prog, 'u_matA');
-    this.uMatB = gl.getUniformLocation(prog, 'u_matB');
-    this.uStatic = gl.getUniformLocation(prog, 'u_static');
-    gl.uniform1i(this.uStatic, 0);
-    this.uTex = gl.getUniformLocation(prog, 'u_tex');
-    gl.uniform1i(this.uTex, 1);
-    this.uBones = gl.getUniformLocation(prog, 'u_bones');
-    this.uFog = gl.getUniformLocation(prog, 'u_fog');
-    this.uAmbient = gl.getUniformLocation(prog, 'u_ambient');
-    this.uEnvTop = gl.getUniformLocation(prog, 'u_envTop');
-    this.uEnvBot = gl.getUniformLocation(prog, 'u_envBot');
-    this.uEnvOn = gl.getUniformLocation(prog, 'u_envOn');
-    this.uEnvMap = gl.getUniformLocation(prog, 'u_envMap');
-    this.uEnvMapOn = gl.getUniformLocation(prog, 'u_envMapOn');
-    this.uEnvCube = gl.getUniformLocation(prog, 'u_envCube');
-    this.uEnvCubeOn = gl.getUniformLocation(prog, 'u_envCubeOn');
-    if (this.uEnvCube) gl.uniform1i(this.uEnvCube, 14);
-    this.uShadowVp = gl.getUniformLocation(prog, 'u_shadowVp');
-    this.uShadowMap = gl.getUniformLocation(prog, 'u_shadowMap');
-    this.uShadowOn = gl.getUniformLocation(prog, 'u_shadowOn');
-    this.uShadowTexel = gl.getUniformLocation(prog, 'u_shadowTexel');
-    this.uAoMap = gl.getUniformLocation(prog, 'u_aoMap');
-    this.uEmisMap = gl.getUniformLocation(prog, 'u_emisMap');
-    this.uMapB = gl.getUniformLocation(prog, 'u_mapB');
-    this.uEmis = gl.getUniformLocation(prog, 'u_emis');
-    this.uKind = gl.getUniformLocation(prog, 'u_kind');
-    this.uMatC = gl.getUniformLocation(prog, 'u_matC');
-    this.uMatD = gl.getUniformLocation(prog, 'u_matD');
-    this.uMapOn = gl.getUniformLocation(prog, 'u_mapOn');
-    this.uCamPos = gl.getUniformLocation(prog, 'u_camPos');
-    this.uBumpMap = gl.getUniformLocation(prog, 'u_bumpMap');
-    this.uAlphaMap = gl.getUniformLocation(prog, 'u_alphaMap');
-    this.uMatcapMap = gl.getUniformLocation(prog, 'u_matcapMap');
-    gl.uniform1i(this.uBumpMap, 8); gl.uniform1i(this.uAlphaMap, 9); gl.uniform1i(this.uMatcapMap, 10);
-    this.uBumpScale = gl.getUniformLocation(prog, 'u_bumpScale');
-    this.uDispScale = gl.getUniformLocation(prog, 'u_dispScale');
-    this.uDispMap = gl.getUniformLocation(prog, 'u_dispMap');
-    gl.uniform1i(this.uDispMap, 11);
-    this.uMatEnvMap = gl.getUniformLocation(prog, 'u_matEnvMap');
-    this.uMatEnvOn = gl.getUniformLocation(prog, 'u_matEnvOn');
-    gl.uniform1i(this.uMatEnvMap, 12);
-    this.uMatE = gl.getUniformLocation(prog, 'u_matE');
-    this.uMatMRMap = gl.getUniformLocation(prog, 'u_matMRMap');
-    gl.uniform1i(this.uMatMRMap, 13);
-    this.uUvA = gl.getUniformLocation(prog, 'u_uvA');
-    this.uUvB = gl.getUniformLocation(prog, 'u_uvB');
-    this.uNrmMap = gl.getUniformLocation(prog, 'u_nrmMap');
-    gl.uniform1i(this.uNrmMap, 6);
-    this.uNrmOn = gl.getUniformLocation(prog, 'u_nrmOn');
-    this.uTone = gl.getUniformLocation(prog, 'u_tone');
-    this.uOpacity = gl.getUniformLocation(prog, 'u_opacity');
-    this.uToneMode = gl.getUniformLocation(prog, 'u_toneMode');
-    this.uFogExp2 = gl.getUniformLocation(prog, 'u_fogExp2');
-    this.uExposure = gl.getUniformLocation(prog, 'u_exposure');
-    this.uOutEnc = gl.getUniformLocation(prog, 'u_outEnc');
-    this.uShadowMode = gl.getUniformLocation(prog, 'u_shadowMode');
-    this.uShadowBias = gl.getUniformLocation(prog, 'u_shadowBias');
-    this.uShadowRadius = gl.getUniformLocation(prog, 'u_shadowRadius');
-    this.uShadowNormalBias = gl.getUniformLocation(prog, 'u_shadowNormalBias');
-    const ul = (n) => gl.getUniformLocation(prog, n) || gl.getUniformLocation(prog, n + '[0]');
-    this.uPointPos = ul('u_pointPos'); this.uPointCol = ul('u_pointCol');
-    this.uSpotPos = ul('u_spotPos'); this.uSpotDir = ul('u_spotDir'); this.uSpotCol = ul('u_spotCol'); this.uSpotAtt = ul('u_spotAtt');
-    this.uLightCounts = gl.getUniformLocation(prog, 'u_lightCounts');
-    this.uClipPlanes = ul('u_clipPlanes');
-    this.uClipCount = gl.getUniformLocation(prog, 'u_clipCount');
-    if (this.mapsEnabled === undefined) this.mapsEnabled = false;
-    if (this.toneMapping === undefined) this.toneMapping = false;
-    if (this.exposure === undefined) this.exposure = 1.0;
-    if (!this.matExtra) this.matExtra = [];
-    if (!this.ambient) this.ambient = [0, 0, 0];
-    if (!this.camEye) this.camEye = [0, 0, 0];   // keep the camera across initGL rebuilds (addGeometry)
-    if (!this.matDB) this.matDB = [];
-    this._cullOn = false; this._polyOn = false;
-    if (!this.envTop) { this.envTop = [0, 0, 0]; this.envBot = [0, 0, 0]; this.envOn = 0; }
-    if (this.envMapSlot === undefined) { this.envMapSlot = -1; this.envMapOn = 0; }
-    this.uFogCol = gl.getUniformLocation(prog, 'u_fogCol');
-    if (!this.fogFar) { this.fogFar = 46.0; this.fogCol = [0.043, 0.047, 0.063]; this.clearCol = [0.043, 0.047, 0.063]; }
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
+    this._baseProg = prog; this._logProg = null;
+    this._initUniformLocs(prog);
 
-    // dynamic instance buffer: 4 floats per instance (x, y, z, slot)
-    this.ibo = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
-    gl.bufferData(gl.ARRAY_BUFFER, ABI.MAX_INST_FLOATS * 4, gl.DYNAMIC_DRAW);
-
-    // static per-slot data as a 3 x ENT_CAP RGBA32F texture (quat | scale | tint)
     this.tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
