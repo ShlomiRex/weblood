@@ -538,6 +538,8 @@ export class Weblood {
     gl.bindTexture(gl.TEXTURE_2D, null);   // avoid rt.tex staying on unit 0 -> feedback loop on next scene pass
     gl.enable(gl.DEPTH_TEST);
     this.view[ABI.V_ASPECT] = saveAspect;
+    gl.useProgram(this.prog);                   // replay path assumes main program bound
+    this._lastMat = -1;
     this._invalidateDlist();                    // scene program/state was replaced
     return 1;
   }

@@ -184,3 +184,23 @@ colour 29 even at ambient 6. Default-framebuffer render in the same page was
 observed bright once (fine 8px grid, max 765 at ambient 6) but not reproducibly.
 Next: bisect with a minimal page (cube + addRenderTarget + renderPost only, no
 orbit/no post shader) and compare against example 15 (plain render works).
+
+
+### 4.8a follow-up 3 — minimal repro results (open bug: render after renderPost is blank)
+Minimal page (builtin cube, 320x200, camera [0,0,9]):
+- plain render x3: 81 bright pixels each (works)
+- renderPost(rt,0) default FS: 81 bright on CANVAS and rt holds the cube — works
+  on the first call; identical result with a custom FS (identity pass-through).
+- AFTER any renderPost: every later render() — fresh or replay, to canvas or in
+  renderPost — yields blank (clear colour 29), while drawElementsInstanced is
+  still issued (2 cmds, main program bound), GL error 0, viewport [0,0,320,200],
+  depth test on, depth range [0,1], colour/depth masks true, aspect 1.6,
+  u_vp holds the right matrix. So the GL state looks correct and draws execute
+  yet nothing rasterises. Suspect one of: VAO/texture bindings invalidated by
+  the post pass (rt.tex was bound on unit 0; unbind added), or a uniform-cache
+  interaction (`_uc` skips re-upload after aspect/value drift), or the shadow/
+  overlay/program path. Next: diff gl state before/after renderPost (dump
+  getParameter set + bound VAO/program/active texture), then bisect which
+  renderPost step poisons it (comment out blit vs rt pass vs _invalidateDlist).
+Applied while debugging: useProgram(this.prog)+_lastMat=-1 at end of renderPost
+(kept; harmless). Golden 02 unchanged 0xd6939835f4fba2af. Example 16 remains WIP.
