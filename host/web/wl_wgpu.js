@@ -403,7 +403,8 @@ export class WeBloodWgpu {
       const vbo = device.createBuffer({ size: vcount * 32, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(vbo, 0, this.geo.subarray(voff, voff + vcount * 8));
       const idx = new Uint16Array(Math.ceil(icount / 2) * 2);   // pad to 4-byte size for writeBuffer
-      for (let k = 0; k < icount; k++) idx[k] = this.geo[ioff + k];
+      const words = new Uint32Array(this.e.memory.buffer, this.gp + ioff * 4, Math.ceil(icount / 2));
+      for (let k = 0; k < icount; k++) idx[k] = (k & 1) ? (words[k >> 1] >>> 16) : (words[k >> 1] & 0xffff);
       const ibo = device.createBuffer({ size: Math.max(4, idx.byteLength), usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(ibo, 0, idx);
       this.meshes.push({ vbo, ibo, idxCount: icount });

@@ -8,7 +8,7 @@
 // The numbers below mirror kernel/scene/caps.blood — keep all three in sync
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 export const ABI = {
-  VERSION: 10,
+  VERSION: 11,
   STATE_FLOATS: 148256, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 16912,
   GEO_FLOATS: 2097152, MAX_GEO_FLOATS: 2097152, DEFAULT_GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)
@@ -149,7 +149,7 @@ export class Weblood {
         const vc = pa ? pa.count | 0 : 0;
         floats += vc * 8;                                   // pos3+nrm3+uv2 (32 B)
         if ((p.attributes || {}).JOINTS_0 != null) floats += vc * 8;   // skin block
-        if (p.indices != null && accs[p.indices]) floats += accs[p.indices].count | 0;
+        if (p.indices != null && accs[p.indices]) floats += Math.ceil((accs[p.indices].count | 0) / 2);
       }
       const dataEnd = (this.geo[2] | 0) + 512 + floats;
       if (dataEnd > this.geoCap) {
@@ -750,7 +750,8 @@ export class Weblood {
         gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 32, 16);
       }
       const idx = new Uint16Array(icount);
-      for (let k = 0; k < icount; k++) idx[k] = this.geo[ioff + k];
+      const words = new Uint32Array(this.e.memory.buffer, this.gp + ioff * 4, Math.ceil(icount / 2));
+      for (let k = 0; k < icount; k++) idx[k] = (k & 1) ? (words[k >> 1] >>> 16) : (words[k >> 1] & 0xffff);
       const ebo = gl.createBuffer();
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);

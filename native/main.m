@@ -189,7 +189,8 @@ static float *g_state, *g_input, *g_view, *g_dl, *g_geo;
     int ioff = (int)g_geo[ho + MESH_IOFF], icount = (int)g_geo[ho + MESH_ICOUNT];
     meshVerts[m] = [dev newBufferWithBytes:g_geo + voff length:vcount * 32 options:MTLResourceStorageModeShared];
     uint16_t *idx = malloc(icount * 2);
-    for (int k = 0; k < icount; k++) idx[k] = (uint16_t)g_geo[ioff + k];
+    const uint32_t *iw = (const uint32_t *)g_geo + ioff;   // packed u16 lanes
+    for (int k = 0; k < icount; k++) idx[k] = (k & 1) ? (uint16_t)(iw[k >> 1] >> 16) : (uint16_t)(iw[k >> 1] & 0xffff);
     meshIdx[m] = [dev newBufferWithBytes:idx length:icount * 2 options:MTLResourceStorageModeShared];
     free(idx);
     meshIcount[m] = icount;

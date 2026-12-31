@@ -1,31 +1,28 @@
-## Results — 2026-12-31, ABI v10.3 (`--wasm-stack-size 128 KiB`), Chrome/Metal, 1024×640
+## Results — 2026-12-31, ABI v11 (packed u16 indices in geo), Chrome/Metal, 1024×640
 
 | official example scenario | weblood ms | three.js ms | CPU speedup | weblood RAM | three data | RAM vs three |
-|---|---|---|---|---|---|
-| instancing_performance — 1 000 static | 0.0007 | 0.0020 | **3.00×** | 0.88 MB | 0.08 MB  **11.0× more** |
-| instancing_performance — 4 000 static | 0.0005 | 0.0020 | **4.00×** | 0.88 MB | 0.26 MB  **3.4× more** |
-| instancing_dynamic — 1 000 (JS update/frame) | 0.0717 | 0.1488 | **2.08×** | 0.88 MB | 0.08 MB  **11.0× more** |
-| instancing_dynamic — 3 375 (JS update/frame) | 0.2417 | 0.5220 | **2.16×** | 0.88 MB | 0.22 MB  **4.0× more** |
-| loader_gltf — DamagedHelmet | 0.0008 | 0.0030 | **3.60×** | **23.81 MB** | 106.93 MB  **4.5× less** |
-| geometry_terrain — 256×256 | 0.0003 | 0.0018 | **5.50×** | 11.70 MB | 8.81 MB  **1.3× more** |
-| geometries — 12 primitives, orbit cam + rotation | 0.0052 | 0.0143 | **2.77×** | 6.57 MB | 5.48 MB  **1.2× more** |
-| geometry_extrude_shapes — 3 extruded shapes | 0.0007 | 0.0052 | **7.75×** | 1.81 MB | 0.43 MB  **4.2× more** |
+|---|---|---|---|---|---|---|
+| instancing_performance — 1 000 static | 0.0008 | 0.0020 | **2.20×** | 0.88 MB | 0.08 MB | **11.0× more** |
+| instancing_performance — 4 000 static | 0.0003 | 0.0020 | **5.00×** | 0.88 MB | 0.26 MB | **3.4× more** |
+| instancing_dynamic — 1 000 (JS update/frame) | 0.0718 | 0.1490 | **2.08×** | 0.88 MB | 0.08 MB | **11.0× more** |
+| instancing_dynamic — 3 375 (JS update/frame) | 0.2468 | 0.5120 | **2.07×** | 0.88 MB | 0.22 MB | **4.0× more** |
+| loader_gltf — DamagedHelmet | 0.0008 | 0.0030 | **3.40×** | **23.75 MB** | 106.93 MB | **4.5× less** |
+| geometry_terrain — 256×256 | 0.0003 | 0.0020 | **6.00×** | 10.95 MB | 8.81 MB | **1.24× more** |
+| geometries — 12 primitives, orbit cam + rotation | 0.0053 | 0.0160 | **2.91×** | 6.51 MB | 5.48 MB | **1.19× more** |
+| geometry_extrude_shapes — 3 extruded shapes | 0.0005 | 0.0060 | **11.0×** | 1.75 MB | 0.43 MB | **4.1× more** |
 
-ABI v10.3: kernel links with `--wasm-stack-size 131072` — Blood's default wasm
-shadow stack is **1 MiB**, which was the 1.06 MB "empty instance" floor. Our
-kernel is shallow (iterative loader/loops), 128 KiB is ample; an empty kernel
-instance now measures 0.188 MB (was 1.06 MB). Baseline weblood RAM 1.75 → 0.88
-MB; every scenario drops ~1 MB (helmet 24.69 → 23.81, terrain 12.57 → 11.70,
-geometries 7.45 → 6.57, extrude 2.69 → 1.81). Checksum, goldens, 55 tests,
-replay check unchanged; skinned example verified after the change.
+ABI v11: geo index blocks store two u16 lanes per f32 (builtin writer + glTF
+loader pack; host/WGSL/native unpack when building index buffers). Halves the
+kernel index transient: terrain 11.70 → 10.95, helmet 23.81 → 23.75, geometries
+6.57 → 6.51, extrude 1.81 → 1.75; kernel 60.1 → 59.3 KB. Checksum, goldens,
+55 tests, replay check unchanged; skinned example verified.
 
-RAM trajectory (weblood): baseline 3.69 → 1.94 → 1.75 → **0.88 MB**; terrain
-25.0 → 17.3 → 13.3 → 12.57 → **11.70**; helmet 113.6 → 110.4 → 24.69 → **23.81**;
-geometries 9.1 → 7.45 → **6.57**; extrude 4.1 → 2.69 → **1.81**. RAM wins:
-helmet (23.81 vs 106.93, ~4.5× less). Remaining gap: terrain 11.70 vs 8.81,
-geometries 6.57 vs 5.48 (kernel geo transient, f32 indices in geo), baseline
-0.88 vs 0.08 (wasm runtime ~0.19 MB + our regions 0.72 MB vs three's scene-only
-footprint; JS heap for three's scene objects is not counted).
+RAM trajectory (weblood): baseline 3.69 → 1.94 → 1.75 → 0.88 MB; terrain 25.0 →
+17.3 → 13.3 → 12.57 → 11.70 → 10.95; helmet 113.6 → 110.4 → 24.69 → 23.75;
+geometries 9.1 → 7.45 → 6.51; extrude 4.1 → 2.69 → 1.75.
+Remaining: terrain/geometries ~1.2× (kernel geo transient for big meshes,
+fixed baseline 0.88 vs 0.08); everything else is dominated by the fixed engine
+footprint or shared textures.
 
 ## Results — 2026-12-31, ABI v9.2, Chrome/Metal, 1024×640
 
