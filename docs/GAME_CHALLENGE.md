@@ -606,3 +606,18 @@ Visual mismatches still open (dark scene, black sky with white blob):
   dark/white); PointsMaterial size note.
 - Still open visuals: sky black + white ridge/blob; scene darker than three (env IBL approximation only);
   onBeforeCompile effects no-ops; single-instance InstancedMesh; LOD highest level only.
+
+### Sky + material flags + custom samplers (2026-12-31)
+- Texture.isTexture set (Texture ctor) -> scene.environment IBL approximation now active + shader
+  sampler binding engaged (9bcd2ea).
+- Host _compileMatShader: custom user samplers bound on texture units 14-15 (host/web/wl.js).
+- Shim translator: sampler2D uniforms {texSlot, unit} from Texture.__slot; unbound textures fall back to
+  a procedural sky-gradient canvas (43ed3bb); isShaderMaterial/isMeshBasicMaterial/isMeshStandardMaterial/
+  isPointsMaterial/... flags (74b0073).
+- Sky dome ShaderMaterial (name 'sky' / renderOrder <= -999) is no longer drawn as a radius-1 mesh;
+  its uSunDir/uSunColor/uSunSize + gradient fallback colours feed host w.setSky() procedural sky
+  (1d51228). Result: blue gradient sky with sun glow, grandstands/kerbs/grass/track/car all visible;
+  gaps: only PointsMaterial size note.
+- Remaining visual artifact: tall white panel on the start gantry (textured sign mesh renders white).
+- Still open approximations: onBeforeCompile effects, InstancedMesh single instance, LOD highest level,
+  split-screen scissor, HDR post skipped, painted-sky RT -> gradient fallback, PMREM env -> neutral IBL.
