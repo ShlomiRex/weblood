@@ -660,6 +660,11 @@ export class WebGLRenderer {
     this._init();
   }
   getContext() { return (this._engine && this._engine.gl) || null; }
+  setScissorTest(on) { this._scissorTest = !!on; return this; }
+  setViewport(x, y, w, h) { this._vp = { x, y, w, h }; return this; }
+  setScissor(x, y, w, h) { this._sc = { x, y, w, h }; return this; }
+  clearDepth() { return this; }
+  clear() { return this; }
   compile() { return this; }
   setRenderTarget(rt) { this._curRT = rt || null; return this; }
   getRenderTarget() { return this._curRT || null; }
