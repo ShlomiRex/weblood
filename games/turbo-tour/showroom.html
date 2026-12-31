@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <!-- Nothing is loaded from, or sent to, anywhere but this site. The hash is the import map below
+       (tests/site.test.mjs checks it); inline styles are allowed, inline scripts are not. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-IMakL3k+yyH0KWQ4RUAc4AlYeCmgJV2nryHjf2/BaOg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Turbo Tour – Car Showroom</title>
+  <meta name="description" content="Inspect all 12 cars from Turbo Tour, the free 3D browser racing game, up close: drag to orbit, pick a colour, from hot hatch to F1 car." />
+  <link rel="canonical" href="https://sahilkoditkar.github.io/game-turbo-tour/showroom.html" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Turbo Tour" />
+  <meta property="og:title" content="Turbo Tour – Car Showroom" />
+  <meta property="og:description" content="Every car from Turbo Tour, the free 3D racing game you play in your browser, on a turntable." />
+  <meta property="og:url" content="https://sahilkoditkar.github.io/game-turbo-tour/showroom.html" />
+  <meta property="og:image" content="https://sahilkoditkar.github.io/game-turbo-tour/assets/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Turbo Tour logo next to an orange supercar on a glowing turntable" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Turbo Tour – Car Showroom" />
+  <meta name="twitter:image" content="https://sahilkoditkar.github.io/game-turbo-tour/assets/og-image.png" />
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="./assets/favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="icon" href="./assets/favicon-192.png" type="image/png" sizes="192x192" />
+  <link rel="alternate icon" href="./assets/favicon.ico" sizes="16x16 32x32 48x48" />
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" sizes="180x180" />
+  <link rel="manifest" href="./site.webmanifest" />
+  <meta name="theme-color" content="#ff5a1f" />
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b0d12; color: #e8ecf4; font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; padding: 10px 12px; overflow-x: auto; background: linear-gradient(transparent, rgba(0,0,0,.7)); }
+    #bar button { flex: none; background: #1b1f2a; color: #e8ecf4; border: 1px solid #2c3242; border-radius: 8px; padding: 8px 12px; cursor: pointer; font: inherit; }
+    #bar button.on { background: #ff5a1f; border-color: #ff5a1f; color: #fff; }
+    #info { position: fixed; top: 14px; left: 16px; right: 16px; pointer-events: none; }
+    #info h1 { margin: 0; font-size: 22px; }
+    #info p { margin: 4px 0 0; max-width: 520px; color: #aab3c5; }
+    #info a { pointer-events: auto; display: inline-block; margin-bottom: 6px; color: #ffb347; font-weight: 600; text-decoration: none; }
+    #info a:hover, #info a:focus-visible { color: #fff; text-decoration: underline; }
+    #colors { position: fixed; top: 14px; right: 16px; display: flex; gap: 6px; }
+    #colors button { width: 26px; height: 26px; padding: 0; border-radius: 50%; cursor: pointer; border: 2px solid #0b0d12; box-shadow: 0 0 0 1px #3a4152; }
+    :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+    @media (max-width: 700px) { #colors { top: auto; bottom: 64px; left: 12px; right: 12px; flex-wrap: wrap; } }
+    body.shot #bar, body.shot #info, body.shot #colors { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="info"><a href="./">← Back to Turbo Tour</a><h1></h1><p></p></div>
+  <div id="colors"></div>
+  <div id="bar"></div>
+  <script type="module" src="./src/showroom.js"></script>
+</body>
+</html>
