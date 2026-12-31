@@ -144,3 +144,11 @@ WebGL proxy after init 42.55 -> 11.36 MB (three baseline 10.55). 131072-entity g
 
 ## Optimization pass 12 — point lights 4 -> 16 (GL standard path) 2027-01-01
 setLights cap 16; u_pointPos/u_pointCol [16]; probe applied 8/8, 16 (64 requested), CPU 0.0-0.1 ms. Legacy u_ld variants + WGSL still 4.
+
+
+## Post-optimization verification (2027-01-01)
+Turbo Tour unmodified smoke after all host changes: 396 frames, 0 JS errors, 150 calls, 1.21M tris (play-weblood-turbo.html).
+25-scenario paired suite from :8132 (rounds=3 blocks=20): status done, 25/25 results, 0 errors.
+Host/kernel state: ABI 24, kernel 63,500 B, checksum 16367279243278034440, pins 55/55, GL+Metal goldens match=YES.
+Open: legacy u_ld shader variants + WGSL still 4 point lights; initGL ~26 ms (load 40-42 vs three 23 ms); dynamic 10k < 0.3 ms target;
+GPU time 0.74 -> < 0.53; final R>=5 campaign tables + TL;DR + Telegram.
