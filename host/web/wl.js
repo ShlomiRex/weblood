@@ -313,6 +313,8 @@ export class Weblood {
       this.initGL(this.canvas);     // rebuild VAOs + textures
       const gl = this.gl;
       // G2: glTF samplers[] -> wrap modes + filters per image texture (glTF default wrap REPEAT, min LINEAR_MIPMAP_LINEAR)
+      const srgbImgs = new Set();
+      for (const e of extra) { if (e && e.base != null && e.base >= 0) srgbImgs.add(e.base); if (e && e.emis) srgbImgs.add(e.emis - 1); }
       const samplersDoc = doc.samplers || [];
       const glTFWrap = { 33071: 'clamp', 33648: 'mirror', 10497: 'repeat' };
       const glTFFilter = { 9728: 'nearest', 9729: 'linear', 9984: 'nearestMipmap', 9985: 'linearMipmap', 9986: 'nearestMipmap', 9987: 'trilinear' };
@@ -329,7 +331,7 @@ export class Weblood {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, t);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmaps[i]);
+        gl.texImage2D(gl.TEXTURE_2D, 0, srgbImgs.has(i) ? gl.SRGB8_ALPHA8 : gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmaps[i]);
         gl.generateMipmap(gl.TEXTURE_2D);
         const sinfo = samplerFor(i);
         this._texParams(t, sinfo);
@@ -607,6 +609,13 @@ export class Weblood {
       }
     }
   }
+  /** G2: linear workflow — decode sRGB textures (SRGB8_ALPHA8) and encode linear->sRGB on output. Default off keeps the pinned golden. */
+  setColorManagement(on = true) {
+    this.colorManagement = !!on;
+    this._lastMat = -1; this._invalidateDlist();
+    return this;
+  }
+
   /** G2: change sampler state of an existing texture slot (wrap/filter/anisotropy). */
   setTextureParams(slot, opts = {}) {
     this.texInfo = this.texInfo || [];
@@ -630,7 +639,7 @@ export class Weblood {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, opts.flipY ? true : false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.texImage2D(gl.TEXTURE_2D, 0, opts.srgb ? gl.SRGB8_ALPHA8 : gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
     gl.generateMipmap(gl.TEXTURE_2D);
     this._texParams(t, opts);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -649,7 +658,7 @@ export class Weblood {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, opts.flipY ? true : false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+    gl.texImage2D(gl.TEXTURE_2D, 0, opts.srgb ? gl.SRGB8_ALPHA8 : gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
     gl.generateMipmap(gl.TEXTURE_2D);
     this._texParams(t, opts);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -812,14 +821,14 @@ export class Weblood {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.texImage2D(gl.TEXTURE_2D, 0, opts.srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, img.width, img.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.generateMipmap(gl.TEXTURE_2D);
     this._texParams(t, opts);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     const slot = this.textures.length;
     this.textures[slot] = t;
     this.texInfo = this.texInfo || [];
-    this.texInfo[slot] = this._normTexInfo(opts);
+    this.texInfo[slot] = Object.assign(this._normTexInfo(opts), { srgb: !!opts.srgb });
     this.glMem.tex += Math.round((img.width || 1) * (img.height || 1) * 4 * 1.33);
     this._lastMat = -1;
     this._invalidateDlist();
@@ -1209,6 +1218,7 @@ export class Weblood {
       const _tn = this.toneMapping ? 1.0 : 0.0;
       if (_uc.tone !== _tn) { _uc.tone = _tn; gl.uniform1f(this.uTone, _tn); }
       if (_uc.exp !== this.exposure) { _uc.exp = this.exposure; gl.uniform1f(this.uExposure, this.exposure); }
+      if (this.uOutEnc && _uc.enc !== this.colorManagement) { _uc.enc = this.colorManagement; gl.uniform1f(this.uOutEnc, this.colorManagement ? 1.0 : 0.0); }
       if (_uc.emis !== 1.0) { _uc.emis = 1.0; gl.uniform3f(this.uEmis, 1.0, 1.0, 1.0); }
       if (this.shadows) {
         gl.uniformMatrix4fv(this.uShadowVp, false, this.view.subarray(76, 92));
@@ -1336,7 +1346,7 @@ export class Weblood {
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, frag));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB'];
+    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc'];
     const L = {};
     for (const n of names) L[n] = gl.getUniformLocation(prog, n);
     const samplers = { u_static: 0, u_tex: 1, u_shadowMap: 3, u_aoMap: 4, u_emisMap: 5, u_nrmMap: 6, u_bumpMap: 8, u_alphaMap: 9, u_matcapMap: 10, u_dispMap: 11, u_matEnvMap: 12 };
@@ -1440,6 +1450,7 @@ export class Weblood {
       gl.uniform3fv(L.u_fogCol, this.fogCol);
       gl.uniform1f(L.u_tone, this.toneMapping ? 1.0 : 0.0);
       gl.uniform1f(L.u_exposure, this.exposure);
+      if (L.u_outEnc) gl.uniform1f(L.u_outEnc, this.colorManagement ? 1.0 : 0.0);
       gl.uniform3fv(L.u_camPos, this.camEye);
       gl.uniformMatrix4fv(L.u_vp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
       gl.uniform4fv(L.u_ld, this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS));
@@ -1694,6 +1705,7 @@ export class Weblood {
         return normalize(abs(det) * N - u_bumpScale * grad);
       }
       uniform float u_tone; uniform float u_exposure;
+      uniform float u_outEnc;   // G2 colour management: 1 = encode linear -> sRGB at output (default 0)
       in vec2 v_uv;
       uniform sampler2D u_tex;      // material baseColor texture (unit 1); 1x1 white default
       out vec4 o;
@@ -1837,6 +1849,7 @@ export class Weblood {
           c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
           c = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
         }
+        if (u_outEnc > 0.5) c = pow(max(c, 0.0), vec3(0.45454545));
         o = vec4(c, 1.0);
       }`;
     const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
@@ -1899,6 +1912,7 @@ export class Weblood {
     this.uNrmOn = gl.getUniformLocation(prog, 'u_nrmOn');
     this.uTone = gl.getUniformLocation(prog, 'u_tone');
     this.uExposure = gl.getUniformLocation(prog, 'u_exposure');
+    this.uOutEnc = gl.getUniformLocation(prog, 'u_outEnc');
     this.mapsEnabled = false;
     this.toneMapping = false;
     this.exposure = 1.0;

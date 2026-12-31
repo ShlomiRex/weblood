@@ -89,7 +89,8 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Mipmaps | ✅ GL | generateMipmap + per-texture filter choice (nearest/linear/nearestMipmap/linearMipmap/trilinear) |
 | Anisotropy | ✅ GL | EXT_texture_filter_anisotropic via `{aniso:N}` on addTexture/setTextureParams (clamped to MAX_TEXTURE_MAX_ANISOTROPY_EXT) |
 | Compressed texture formats (S3TC/ETC/ASTC) | ✅ S3TC+BC GL (ETC2/ASTC targets waived) | S3TC via `addTextureDDS` (DXT1/3/5) and KTX2 Basis transcode (BC1/BC3); transcoder can emit ETC1/ETC2/ASTC_4x4 but host selects the S3TC path (else RGBA8) — ETC2/ASTC target selection explicitly waived (no ETC/ASTC-only device in scope) |
-| Multiple texture units per material (normal/emissive/ao maps) | ⚠ | GL FS has slots for nrm/emis/ao; material API exposes baseColor + maps flag |
+| Multiple texture units per material (normal/emissive/ao maps) | ✅ GL | G1: material record exposes baseColor + maps {ao, emis, nrm, bump, alpha, matcap, disp, env, mr} on units 1/4/5/6/8/9/10/11/12/13 (plus vertex colours attr 7) |
+| Linear / sRGB colour-space workflow | ✅ GL | `addTexture/addTextureData/addTextureCanvas({srgb:true})` -> SRGB8_ALPHA8 decode; glTF baseColor/emissive images auto-tagged sRGB in loader; `setColorManagement(true)` enables linear->sRGB output encoding in FS (`u_outEnc`, uniform-gated default off so golden unchanged). Probe grey 128: linear 126 / sRGB decode 54 / +encode 126 (round trip) |
 
 ## 5. Geometry & building primitives
 
@@ -207,6 +208,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | texture transform (offset/repeat/rotation; KHR_texture_transform baseColor) | ✅ GL | ❌ debt | ❌ debt |
 | HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ❌ debt | ❌ debt |
 | DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ❌ debt | ❌ debt |
+| colour space (sRGB decode / output encode, gated) | ✅ GL | ❌ debt | ❌ debt |
 | material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ❌ debt | ❌ debt |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ❌ | ❌ |
