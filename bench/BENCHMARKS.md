@@ -132,3 +132,13 @@ kind physical coat 1 coatRough .2 sheen .9 specInt .8 spec [.9,.85,.8] ior 1.5 t
 physical avg [253,87,72] vs standard [145,50,43] (625 px); loadAudio tone.wav duration 0.25 s mono
 @48 kHz context; addTextTexture 'weblood' 1156 px slot 1; demo 21: calls 6 / tris 46, screenshot shows
 all five objects + readable label. Golden 0xd6939835f4fba2af held throughout.
+
+
+## G7 post-processing showcase (examples/22-post-bloom)
+
+Not a three.js suite scenario (suite stays 20/20) — sky + bloom + GPGPU + compile demo. Probe evidence:
+pass chain base 324 px / sum 244944 -> renderBloom(threshold .6, intensity 1.2, radius 2) 599 px / sum
+280032 (halo 348 px); invert pass 15676 px + dark cube reproducible; empty chain restores base; GL
+error 0; GPGPU increment shader 5 steps -> r 1.25 / g 5; sky top [149,156,190] / horizon [172,172,185]
+/ ground [64,63,63]; compile() 6 programs in demo; demo 22: calls 6 / tris 1900, screenshot shows
+three bloom halos + sky gradient. Golden 0xd6939835f4fba2af held throughout.

@@ -148,6 +148,14 @@ EXT_mesh_gpu_instancing, FBX/Collada/USDZ/3MF/AMF/X3D/VRML, TTF glyph outlines, 
 VOX/BVH/GCode/IFC/Laser, audio mixing, multi-material OBJ split. GL golden 0xd6939835f4fba2af held
 throughout; §12 parity debt rows updated.
 
+**G7 (Post-processing & effects) — COMPLETE.** Every §10 row ✅ GL or explicitly waived (see GAPS exit
+note). Shipped: composer pass chain (setPostPasses/renderChain ping-pong RTs per scale, feedback-loop
+safe), multi-pass bloom (bright-pass + separable Gaussian + additive composite), GPGPU float RGBA16F
+ping-pong compute (createGPGPU/step/read), procedural sky backdrop (setSky), compile() shader prewarm;
+demo examples/22-post-bloom. Explicit waivers: SSAO/TAA/SMAA/DoF/outline built-in kernels (user passes),
+Reflector/Refractor/Water/Ocean, instanced-mesh raycast/sorting (-> G10). GL golden 0xd6939835f4fba2af
+held throughout; §12 parity debt rows updated.
+
 Pins: `blood test` 55/55 · checksum `334276854849676808` · webgl2 golden
 `0xd6939835f4fba2af` · webgpu = metal golden `0x92cd3d0bb5ac71bd` (native
 `--golden-only` match=YES) · gate script `./scripts/check-pins.sh`.

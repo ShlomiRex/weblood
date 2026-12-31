@@ -332,3 +332,15 @@ strength ✅), KHR_texture_transform any-map ✅. Explicit waivers: Draco, mesho
 sparse accessors, EXT_mesh_gpu_instancing; FBX/Collada/USDZ/3MF/AMF/X3D/VRML; TTF glyph-outline
 geometry; EXR; Lottie/PCD/PDB/VOX/BVH/GCode/IFC/Laser; audio mixing/playback; multi-material OBJ split.
 Demo examples/21-loaders; GL golden 0xd6939835f4fba2af held throughout.
+
+
+## G7 exit note (post-processing & effects)
+
+Every §10 row is ✅ GL or explicitly waived with a reason: composer pass chain + bloom ✅
+(setPostPasses/renderChain/renderBloom), custom fullscreen shader ✅ (setPostShader + chain passes),
+render-target chain/multiple targets ✅ (G4 RT options + ping-pong per pass scale, feedback-loop safe),
+GPGPU ✅ (createGPGPU float RGBA16F ping-pong + step/read), procedural sky ✅ (setSky), renderer.compile
+prewarm ✅ (compile()). Explicit waivers: SSAO/TAA/SMAA/DoF/outline as **built-in kernels** (available
+as user passes through the chain), Reflector/Refractor/Water/Ocean (need mirrored camera + clip plane),
+instanced-mesh raycast/sorting (-> G10 picking). Demo examples/22-post-bloom; GL golden
+0xd6939835f4fba2af held throughout.
