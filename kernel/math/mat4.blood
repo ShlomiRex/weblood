@@ -1,0 +1,214 @@
+/// Mat4 — column-major 4x4 (WebGL/GLSL convention). All inline, zero allocation.
+namespace wl.math
+
+@derive(Copy)
+pub struct Mat4 { pub m: [f32; 16] = [0.0; 16] }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Mat4.identity() -> Mat4 {
+    Mat4 { m: [
+        1.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0,
+    ] }
+}
+
+/// out = a * b (applies b first, then a — column-major, m[col*4 + row]).
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Mat4.mul(a: Mat4, b: Mat4) -> Mat4 {
+    let r: [f32; 16] = [0.0; 16]
+    let c: u64 = 0
+    while c < 4u64 {
+        let rr: u64 = 0
+        while rr < 4u64 {
+            r[c * 4 + rr] =
+                a.m[0 + rr] * b.m[c * 4 + 0] +
+                a.m[4 + rr] * b.m[c * 4 + 1] +
+                a.m[8 + rr] * b.m[c * 4 + 2] +
+                a.m[12 + rr] * b.m[c * 4 + 3]
+            rr += 1
+        }
+        c += 1
+    }
+    Mat4 { m: r }
+}
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Mat4.from_translation(t: Vec3) -> Mat4 {
+    let r = Mat4.identity()
+    r.m[12] = t.x
+    r.m[13] = t.y
+    r.m[14] = t.z
+    r
+}
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Mat4.from_scale(s: Vec3) -> Mat4 {
+    let r = Mat4.identity()
+    r.m[0] = s.x
+    r.m[5] = s.y
+    r.m[10] = s.z
+    r
+}
+
+/// post-multiplies m by a translation (glTranslatef semantics).
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Mat4.translate(m: Mat4, t: Vec3) -> Mat4 { m.mul(Mat4.from_translation(t)) }
+
+/// post-multiplies m by a scale (glScalef semantics).
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Mat4.scale(m: Mat4, s: Vec3) -> Mat4 { m.mul(Mat4.from_scale(s)) }
+
+/// post-multiplies m by an axis-angle rotation.
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Mat4.rotate(m: Mat4, axis: Vec3, angle: f32) -> Mat4 {
+    m.mul(Mat4.from_quat(Quat.from_axis_angle(axis, angle)))
+}
+
+/// Right-handed perspective projection, OpenGL depth range [-1, 1].
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Mat4.perspective(fovy_rad: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
+    let f: f32 = 1.0 / (fovy_rad * 0.5).tan()
+    let r = Mat4 { m: [0.0; 16] }
+    r.m[0] = f / aspect
+    r.m[5] = f
+    r.m[10] = (far + near) / (near - far)
+    r.m[11] = -1.0
+    r.m[14] = 2.0 * far * near / (near - far)
+    r
+}
+
+/// Right-handed look-at view matrix (gl-matrix convention).
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Mat4.look_at(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
+    let f = target.sub(eye).norm()
+    let s = f.cross(up).norm()
+    let u = s.cross(f)
+    let r = Mat4 { m: [0.0; 16] }
+    r.m[0] = s.x
+    r.m[1] = u.x
+    r.m[2] = -f.x
+    r.m[3] = 0.0
+    r.m[4] = s.y
+    r.m[5] = u.y
+    r.m[6] = -f.y
+    r.m[7] = 0.0
+    r.m[8] = s.z
+    r.m[9] = u.z
+    r.m[10] = -f.z
+    r.m[11] = 0.0
+    r.m[12] = -s.dot(eye)
+    r.m[13] = -u.dot(eye)
+    r.m[14] = f.dot(eye)
+    r.m[15] = 1.0
+    r
+}
+
+/// Rotation matrix for a unit quaternion.
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Mat4.from_quat(q: Quat) -> Mat4 {
+    let r = Mat4.identity()
+    let x2: f32 = q.x + q.x
+    let y2: f32 = q.y + q.y
+    let z2: f32 = q.z + q.z
+    let xx: f32 = q.x * x2
+    let yy: f32 = q.y * y2
+    let zz: f32 = q.z * z2
+    let xy: f32 = q.x * y2
+    let xz: f32 = q.x * z2
+    let yz: f32 = q.y * z2
+    let wx: f32 = q.w * x2
+    let wy: f32 = q.w * y2
+    let wz: f32 = q.w * z2
+    r.m[0] = 1.0 - (yy + zz)
+    r.m[1] = xy + wz
+    r.m[2] = xz - wy
+    r.m[4] = xy - wz
+    r.m[5] = 1.0 - (xx + zz)
+    r.m[6] = yz + wx
+    r.m[8] = xz + wy
+    r.m[9] = yz - wx
+    r.m[10] = 1.0 - (xx + yy)
+    r
+}
+
+/// Transforms a point (w = 1), returning all four components (for projection tests).
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Mat4.transform4(m: Mat4, p: Vec3) -> [f32; 4] {
+    [
+        m.m[0] * p.x + m.m[4] * p.y + m.m[8] * p.z + m.m[12],
+        m.m[1] * p.x + m.m[5] * p.y + m.m[9] * p.z + m.m[13],
+        m.m[2] * p.x + m.m[6] * p.y + m.m[10] * p.z + m.m[14],
+        m.m[3] * p.x + m.m[7] * p.y + m.m[11] * p.z + m.m[15],
+    ]
+}
+
+/// Transforms a point affine-ly (ignores the w row).
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Mat4.transform_point(m: Mat4, p: Vec3) -> Vec3 {
+    let v = m.transform4(p)
+    Vec3.new(v[0], v[1], v[2])
+}
+
+fn close(a: f32, b: f32) -> bool { (a - b).abs() < 0.00001 }
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "identity is the multiplicative unit" {
+    let i = Mat4.identity()
+    let a = Mat4.from_translation(Vec3.new(1.0, 2.0, 3.0))
+    let r = i.mul(a)
+    assert close(r.m[12], 1.0) && close(r.m[13], 2.0) && close(r.m[14], 3.0)
+    assert close(r.m[0], 1.0) && close(r.m[15], 1.0)
+}
+
+test "translation then point transform" {
+    let m = Mat4.from_translation(Vec3.new(1.0, 2.0, 3.0))
+    let p = m.transform_point(Vec3.new(10.0, 20.0, 30.0))
+    assert p.x == 11.0 && p.y == 22.0 && p.z == 33.0
+}
+
+test "perspective projects the near plane to z = -1 and far to z = +1" {
+    let m = Mat4.perspective(1.5707964, 1.0, 1.0, 101.0)
+    assert close(m.m[0], 1.0) && close(m.m[5], 1.0)
+    assert close(m.m[10], -1.02) && close(m.m[11], -1.0) && close(m.m[14], -2.02)
+    // point on the near plane straight ahead -> ndc z = -1, w = 1
+    let near = m.transform4(Vec3.new(0.0, 0.0, -1.0))
+    assert close(near[3], 1.0) && close(near[2] / near[3], -1.0)
+    let far = m.transform4(Vec3.new(0.0, 0.0, -101.0))
+    assert close(far[2] / far[3], 1.0)
+}
+
+test "look_at puts the eye at the origin and the target on -z" {
+    let v = Mat4.look_at(Vec3.new(0.0, 0.0, 5.0), Vec3.new(0.0, 0.0, 0.0), Vec3.new(0.0, 1.0, 0.0))
+    assert close(v.m[0], 1.0) && close(v.m[5], 1.0) && close(v.m[10], 1.0)
+    assert close(v.m[14], -5.0)
+    let origin = v.transform_point(Vec3.new(0.0, 0.0, 0.0))
+    assert close(origin.z, -5.0)
+}
+
+test "rotate 90 degrees about y maps +x to -z" {
+    let r = Mat4.identity().rotate(Vec3.new(0.0, 1.0, 0.0), 1.5707964)
+    let p = r.transform_point(Vec3.new(1.0, 0.0, 0.0))
+    assert close(p.x, 0.0) && close(p.y, 0.0) && close(p.z, -1.0)
+}
+
+test "post-multiplied transforms compose in order" {
+    // translate(1,0,0) then scale(2) => point(1,0,0) -> (2,0,0) -> (3,0,0)
+    let m = Mat4.identity().translate(Vec3.new(1.0, 0.0, 0.0)).scale(Vec3.new(2.0, 2.0, 2.0))
+    let p = m.transform_point(Vec3.new(1.0, 0.0, 0.0))
+    assert close(p.x, 3.0)
+}

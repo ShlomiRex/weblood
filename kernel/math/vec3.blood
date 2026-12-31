@@ -1,0 +1,93 @@
+/// Vec3 — three f32 registers. Copy structs, all inline, zero allocation.
+namespace wl.math
+
+@derive(Copy)
+pub struct Vec3 { pub x: f32 = 0.0, pub y: f32 = 0.0, pub z: f32 = 0.0 }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Vec3.new(x: f32, y: f32, z: f32) -> Vec3 { Vec3 { x, y, z } }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Vec3.add(a: Vec3, b: Vec3) -> Vec3 { Vec3.new(a.x + b.x, a.y + b.y, a.z + b.z) }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Vec3.sub(a: Vec3, b: Vec3) -> Vec3 { Vec3.new(a.x - b.x, a.y - b.y, a.z - b.z) }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Vec3.scale(a: Vec3, s: f32) -> Vec3 { Vec3.new(a.x * s, a.y * s, a.z * s) }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Vec3.neg(a: Vec3) -> Vec3 { Vec3.new(-a.x, -a.y, -a.z) }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Vec3.dot(a: Vec3, b: Vec3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Vec3.cross(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3.new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Vec3.len2(a: Vec3) -> f32 { a.dot(a) }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Vec3.len(a: Vec3) -> f32 { a.len2().sqrt() }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Vec3.norm(a: Vec3) -> Vec3 {
+    let l: f32 = a.len()
+    if l > 0.0 { a.scale(1.0 / l) } else { Vec3.new(0.0, 0.0, 0.0) }
+}
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Vec3.lerp(a: Vec3, b: Vec3, t: f32) -> Vec3 { a.add(b.sub(a).scale(t)) }
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "vec3 add and sub" {
+    let a = Vec3.new(1.0, 2.0, 3.0)
+    let b = Vec3.new(0.5, 0.5, 0.5)
+    let s = a.add(b)
+    assert s.x == 1.5 && s.y == 2.5 && s.z == 3.5
+    let d = s.sub(b)
+    assert d.x == 1.0 && d.y == 2.0 && d.z == 3.0
+}
+
+test "vec3 dot and cross follow the right-hand rule" {
+    let x = Vec3.new(1.0, 0.0, 0.0)
+    let y = Vec3.new(0.0, 1.0, 0.0)
+    assert x.dot(y) == 0.0
+    let z = x.cross(y)
+    assert z.x == 0.0 && z.y == 0.0 && z.z == 1.0
+    assert y.cross(x).z == -1.0
+}
+
+test "vec3 length and normalize" {
+    let a = Vec3.new(3.0, 4.0, 0.0)
+    assert a.len() == 5.0
+    let n = a.norm()
+    assert (n.len() - 1.0).abs() < 0.00001
+    assert (n.x - 0.6).abs() < 0.00001 && (n.y - 0.8).abs() < 0.00001
+    let z = Vec3.new(0.0, 0.0, 0.0)
+    assert z.norm().x == 0.0
+}
+
+test "vec3 lerp and scale" {
+    let a = Vec3.new(0.0, 0.0, 0.0)
+    let b = Vec3.new(10.0, 20.0, 30.0)
+    let m = a.lerp(b, 0.5)
+    assert m.x == 5.0 && m.y == 10.0 && m.z == 15.0
+    assert b.scale(0.5).y == 10.0
+    assert b.neg().x == -10.0
+}

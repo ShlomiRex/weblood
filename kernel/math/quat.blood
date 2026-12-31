@@ -1,0 +1,112 @@
+/// Quat — unit quaternion (x, y, z, w), right-handed. All inline, zero allocation.
+namespace wl.math
+
+@derive(Copy)
+pub struct Quat { pub x: f32 = 0.0, pub y: f32 = 0.0, pub z: f32 = 0.0, pub w: f32 = 1.0 }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Quat.identity() -> Quat { Quat {} }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Quat.from_axis_angle(axis: Vec3, angle: f32) -> Quat {
+    let a = axis.norm()
+    let h: f32 = angle * 0.5
+    let s: f32 = h.sin()
+    Quat { x: a.x * s, y: a.y * s, z: a.z * s, w: h.cos() }
+}
+
+/// Hamilton product a * b (apply b first, then a).
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Quat.mul(a: Quat, b: Quat) -> Quat {
+    Quat {
+        x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y
+        y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x
+        z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w
+        w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+    }
+}
+
+/// Rotates a vector by the quaternion: v' = v + 2 * qv x (qv x v + w v).
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Quat.rotate_vec(q: Quat, v: Vec3) -> Vec3 {
+    let uv = Vec3.new(q.x, q.y, q.z)
+    let t = uv.cross(v).add(v.scale(q.w))
+    v.add(uv.cross(t).scale(2.0))
+}
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Quat.len2(q: Quat) -> f32 { q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w }
+
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Quat.norm(q: Quat) -> Quat {
+    let l: f32 = q.len2().sqrt()
+    if l > 0.0 {
+        let inv: f32 = 1.0 / l
+        Quat { x: q.x * inv, y: q.y * inv, z: q.z * inv, w: q.w * inv }
+    } else {
+        Quat {}
+    }
+}
+
+/// Normalized lerp — good enough for blending frames close together.
+@budget(max_heap_allocs: 0)
+@inline
+pub fn Quat.nlerp(a: Quat, b: Quat, t: f32) -> Quat {
+    // choose the shorter arc
+    let dot: f32 = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w
+    let s: f32 = if dot < 0.0 { -1.0 } else { 1.0 }
+    let r = Quat {
+        x: a.x + (b.x * s - a.x) * t
+        y: a.y + (b.y * s - a.y) * t
+        z: a.z + (b.z * s - a.z) * t
+        w: a.w + (b.w * s - a.w) * t
+    }
+    r.norm()
+}
+
+fn qclose(a: f32, b: f32) -> bool { (a - b).abs() < 0.0001 }
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "identity leaves a vector alone" {
+    let v = Vec3.new(1.0, 2.0, 3.0)
+    let r = Quat.identity().rotate_vec(v)
+    assert qclose(r.x, 1.0) && qclose(r.y, 2.0) && qclose(r.z, 3.0)
+}
+
+test "90 degree yaw maps +x to -z" {
+    let q = Quat.from_axis_angle(Vec3.new(0.0, 1.0, 0.0), 1.5707964)
+    let r = q.rotate_vec(Vec3.new(1.0, 0.0, 0.0))
+    assert qclose(r.x, 0.0) && qclose(r.y, 0.0) && qclose(r.z, -1.0)
+    assert qclose(q.len2(), 1.0)
+}
+
+test "quaternion product composes rotations" {
+    let q = Quat.from_axis_angle(Vec3.new(0.0, 1.0, 0.0), 1.5707964)
+    let qq = q.mul(q)
+    let r = qq.rotate_vec(Vec3.new(1.0, 0.0, 0.0))
+    assert qclose(r.x, -1.0) && qclose(r.y, 0.0) && qclose(r.z, 0.0)
+}
+
+test "nlerp halfway between identity and 90 degree yaw" {
+    let a = Quat.identity()
+    let b = Quat.from_axis_angle(Vec3.new(0.0, 1.0, 0.0), 1.5707964)
+    let m = a.nlerp(b, 0.5)
+    // 45 degree yaw: +x goes to (cos45, 0, -cos45)
+    let r = m.rotate_vec(Vec3.new(1.0, 0.0, 0.0))
+    assert qclose(r.x, 0.70710678) && qclose(r.z, -0.70710678)
+}
+
+test "from_quat agrees with rotate_vec" {
+    let q = Quat.from_axis_angle(Vec3.new(0.0, 1.0, 0.0), 1.5707964)
+    let m = Mat4.from_quat(q)
+    let a = m.transform_point(Vec3.new(1.0, 0.0, 0.0))
+    let b = q.rotate_vec(Vec3.new(1.0, 0.0, 0.0))
+    assert qclose(a.x, b.x) && qclose(a.y, b.y) && qclose(a.z, b.z)
+}
