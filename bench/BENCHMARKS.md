@@ -463,3 +463,19 @@ Raw JSON: bench/results/oss-webgl-engine-bench-{cubes,sprites}-quick.json. QUICK
 ### weblood in this suite
 NOT YET — needs a `scenes/cubes/weblood.js` (and sprites) implementing the shared deterministic sim (sim.js fields: x,y,z,rx,ry,rz,r,g,b; atlas cell 63 + per-instance tint; reference-model lighting) on weblood's entity API, registered in harness/manifest.js, plus a `verify` screenshot check.
 Known structural fit gaps: weblood entity cap 4096 (kernel ENT_CAP) vs 288k-576k instanced counts in this suite; per-entity tint + uv-transform atlas cell + Euler YXZ rotation must be reproduced through the host API (`setQuat`/`setTint`, material uvTransform). Until that scene exists, weblood has no max-N figure in this table — do not compare its other numbers to these.
+
+
+### T3 addendum — weblood scene in webgl-engine-bench (cubes, same sim, headed Chromium 153 on Apple M1, mode=fixed&n=4096, quick profile)
+Scene (copy archived at bench/oss/webgl-engine-bench-weblood-cubes.js): every cube is an entity sharing one mesh (kernel instanced command),
+YXZ Euler -> quaternion, setPos/setQuat per entity per frame, per-entity tint; **throws above the kernel entity cap 4096** (ramp search therefore cannot climb past 4096 for weblood).
+
+| scene (cubes, N=4096) | ms/frame median | p95 | render CPU ms | sim ms | 60 fps? |
+|---|---|---|---|---|---|
+| three-instanced (r186 InstancedMesh) | 16.7 | 18.1 | 1.20 | 0.20 | yes |
+| littlejs-instanced | 16.7 | 18.4 | 1.30 | 0.30 | yes |
+| **weblood (entities)** | 16.7 | 18.3 | 1.40 | 0.20 | yes |
+| playcanvas-instanced | 16.7 | 18.5 | 1.50 | 0.20 | yes |
+| three-mesh (one Mesh per cube) | 16.7 | 17.8 | 7.80 | 0.00 | yes |
+
+Verdict: at 4096 cubes weblood's render CPU (1.4 ms) is in the same band as three-instanced (1.2), littlejs-instanced (1.3) and playcanvas-instanced (1.5), 5.6x cheaper than three-mesh (7.8 ms).
+Capacity: weblood cannot exceed 4096 entities per scene (kernel ENT_CAP), so its max-N @60fps in this suite is 4096 by construction — three/playcanvas/littlejs instanced paths climb to 288k-576k (cubes) in quick mode.

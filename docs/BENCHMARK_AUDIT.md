@@ -252,3 +252,9 @@ bench/examples.html?proto=paired&rounds=3&blocks=20 from :8132: all 25 scenarios
   (headed Chromium 153, vsync on) → local reference baselines archived in bench/results/oss-webgl-engine-bench-*.json and table in bench/BENCHMARKS.md.
 - Next for weblood: add scenes/cubes/weblood.js + scenes/sprites/weblood.js (shared sim.js, atlas cell 63, tint, reference lighting) and run npm run verify + bench.
 - endel K1-K9 and mvaligursky boxes curve: not run yet.
+
+
+### T3 weblood scene (2027-01-01)
+- Added scenes/cubes/weblood.js to a local clone of webgl-engine-bench (/tmp/webgl-engine-bench, archived at bench/oss/webgl-engine-bench-weblood-cubes.js) + registered in harness/manifest.js cubes.
+- mode=fixed&n=4096 (headed Chromium 153, Apple M1, quick): weblood 16.7 ms/frame, p95 18.3, CPU 1.40 ms, sim 0.20 — parity with three-instanced (1.20), littlejs-instanced (1.30), playcanvas-instanced (1.50); 5.6x cheaper than three-mesh (7.80).
+- Ramp (max N) blocked for weblood by kernel entity cap 4096; suite scene throws above cap.
