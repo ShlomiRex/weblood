@@ -171,3 +171,36 @@ rotated corner x 0.81, instanced 6.5/7.5; sprite [255,38,64] billboard, pick kin
 yaw -0.3 / wheel dist 8->7.1 / pan target moved; trackball moved 2.36 dist kept 8; pointerlock yaw
 3.054 pitch 0.044 z 6->4.01; demo 25: box click mesh id 2 d 8.35 face 1 selected "box #1", sprite click
 d 7.77, calls 9 / tris 1972. Golden 0xd6939835f4fba2af held throughout.
+
+## Full official paired+drained run — 2026-12-31
+
+Protocol: `?proto=paired` — 400 warm, 20 paired order-balanced 200-frame blocks (even rounds weblood-first / odd three-first), `gl.finish()` + 1×1 `readPixels` GPU drain per block, per-side median. Same 12,288-frame budget per side. Machine: macOS 27.3.1 (Apple Silicon), Chrome/ANGLE-Metal, three.js r160, weblood ABI 15 (kernel 62,849 B). Command: `bench/examples.html?proto=paired&only=<ids>` (5-scenario chunks).
+
+| scenario | weblood ms | three.js ms | speedup | gate ≥1.0 | gate ≥1.25 | weblood RAM MB | three data MB | three JS heap MB | RAM (blood vs data+heap) |
+|---|---:|---:|---:|:--:|:--:|---:|---:|---:|:--:|
+| instancing_performance_1000 | 0.0020 | 0.0065 | 3.25× | PASS | PASS | 0.90 | 0.02 | 3.45 | WIN |
+| instancing_performance_4000 | 0.0025 | 0.0075 | 3.00× | PASS | PASS | 0.90 | 0.02 | 2.48 | WIN |
+| instancing_scatter_2000 | 0.0030 | 0.0075 | 2.50× | PASS | PASS | 0.90 | 0.02 | 2.84 | WIN |
+| instancing_dynamic_1000 | 0.2245 | 0.2975 | 1.33× | PASS | PASS | 0.90 | 0.02 | 3.89 | WIN |
+| instancing_dynamic_3375 | 0.4525 | 0.7240 | 1.60× | PASS | PASS | 0.90 | 0.02 | 4.01 | WIN |
+| loader_gltf_helmet | 0.0090 | 0.0105 | 1.17× | PASS | FAIL | 23.75 | 21.81 | 4.94 | WIN |
+| geometry_terrain_256 | 0.0025 | 0.0070 | 2.80× | PASS | PASS | 13.69 | 8.07 | 20.55 | WIN |
+| geometries_12 | 0.0165 | 0.0190 | 1.15× | PASS | FAIL | 6.67 | 5.48 | 20.35 | WIN |
+| geometry_shapes | 0.0125 | 0.0090 | 0.72× | FAIL | FAIL | 0.89 | 0.02 | 16.36 | WIN |
+| geometry_convex | 0.0115 | 0.0075 | 0.65× | FAIL | FAIL | 0.89 | 0.02 | 24.78 | WIN |
+| buffergeometry_uint | 0.0110 | 0.0095 | 0.86× | FAIL | FAIL | 1.38 | 0.20 | 9.40 | WIN |
+| lod_scene | 0.0040 | 0.0125 | 3.13× | PASS | PASS | 0.88 | 0.01 | 7.13 | WIN |
+| texture_grid | 0.0070 | 0.0245 | 3.50× | PASS | PASS | 6.20 | 5.32 | 12.51 | WIN |
+| geometry_tube | 0.0050 | 0.0035 | 0.70× | FAIL | FAIL | 1.08 | 0.08 | 2.60 | WIN |
+| instancing_textured_512 | 0.0090 | 0.0090 | 1.00× | PASS | FAIL | 6.20 | 5.32 | 7.70 | WIN |
+| multi_mesh_32 | 0.0130 | 0.0280 | 2.15× | PASS | PASS | 1.10 | 0.04 | 1.25 | WIN |
+| heavy_torus_knot | 0.0105 | 0.0095 | 0.90× | FAIL | FAIL | 7.35 | 2.17 | 1.47 | LOSE |
+| camera_orbit_16 | 0.0165 | 0.0175 | 1.06× | PASS | FAIL | 1.05 | 0.05 | 6.45 | WIN |
+| animation_skinning_blending | 0.0175 | 0.0615 | 3.51× | PASS | PASS | 7.83 | 2.01 | 14.08 | WIN |
+| geometry_extrude_shapes | 0.0095 | 0.0100 | 1.05× | PASS | FAIL | 2.27 | 0.46 | 5.24 | WIN |
+
+Totals: 20/20 measured; gate ≥1.0: **15/20 PASS**; gate ≥1.25: **10/20 PASS**; RAM (weblood total < three scene data + three JS heap): **19/20 WIN**.
+
+Failing/near-gate scenarios (honest): loader_gltf_helmet 1.17×, geometries_12 1.15×, geometry_shapes 0.72×, geometry_convex 0.65×, buffergeometry_uint 0.86×, geometry_tube 0.70×, instancing_textured_512 1.00×, heavy_torus_knot 0.90×, camera_orbit_16 1.06×, geometry_extrude_shapes 1.05×.
+
+Notes: sub-0.02 ms scenarios are at timer quantisation (paired drain keeps them comparable but ratios are coarse); three.js RAM here is scene-data bytes + measured JS-heap growth for that scene; weblood RAM is wasm linear memory + tracked GL/CPU buffers (no GC heap). `w.memBytes()` (G17/K2) gives a deterministic weblood-side breakdown.
