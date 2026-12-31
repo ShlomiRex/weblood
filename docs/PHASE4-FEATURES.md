@@ -38,8 +38,20 @@ Each sub-phase: implement, then re-run the official-example suite (CPU + RAM che
 - Normal / metalRough / AO / emissive maps + tone mapping; decode all maps
   again for docs that use them (RAM grows then, offset by 4.1/4.2 wins).
 
-## 4.4 Animation for character games
-- GLB container, >32 joints (raise ANIM caps), animation blending.
+## 4.4 Animation for character games — 4.4a GLB container DONE; 4.4b (joints/blending) NEXT
+- 4.4a: host `loadGlb(url)` parses the binary glTF 2.0 container (magic
+  0x46546C67, JSON + BIN chunks), decodes bufferView-embedded images, and feeds
+  the existing `loadGltfData` path (BIN must be passed as a Uint8Array — it
+  reads `.length`; an ArrayBuffer gave NaN and trapped the wasm allocator).
+  Example `examples/13-glb/` loads `examples/06-geometries/model.glb`
+  (packed JSON+BIN from the baked assets). Suite unchanged (est: anim/skin
+  docs get +16384 f32 geo slack; non-animated docs unchanged).
+- 4.4b (next): raise MAX_BONES > 32 / multi-clip anim + blending in kernel/anim;
+  NOTE: r160 Flamingo.glb (skinned, multi-clip) is rejected by the current
+  kernel loader and the failure surfaces as the grow-retry trapping in
+  `_growGeo` — fix that error path (distinguish 'doc rejected' from 'region too
+  small') before/with 4.4b. Growing STATE_FLOATS (>32-joint palette) must be
+  checked for the native-vs-wasm checksum divergence seen at v12.
 
 ## 4.5 Misc
 - Lines / points / sprites, raycast picking.

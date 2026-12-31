@@ -134,7 +134,29 @@ export class Weblood {
 
   /** In-memory glTF load through the same kernel loader (data-URI / generated
    *  glTF: no external image decoding when jsonUrl is null). */
-  async loadGltfData(jb, bb, jsonUrl = null) {
+  /** Load a binary glTF 2.0 container (.glb): parses the JSON + BIN chunks and
+   *  feeds the existing loader path (embedded bufferView images decode from BIN). */
+  async loadGlb(url) {
+    const u = new URL(url, location.href).href;
+    const buf = await (await fetch(u, { cache: 'no-store' })).arrayBuffer();
+    const dv = new DataView(buf);
+    if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('not a GLB file (bad magic)');
+    if (dv.getUint32(4, true) !== 2) throw new Error('unsupported GLB version');
+    const total = Math.min(dv.getUint32(8, true) || buf.byteLength, buf.byteLength);
+    let off = 12, json = null, bin = null;
+    while (off + 8 <= total) {
+      const len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true);
+      const start = off + 8;
+      if (type === 0x4E4F534A) json = new Uint8Array(buf, start, len);
+      else if (type === 0x004E4942) bin = buf.slice(start, start + len);
+      off = start + len;
+    }
+    if (!json) throw new Error('GLB has no JSON chunk');
+    const binU8 = new Uint8Array(bin || new ArrayBuffer(0));
+    return await this.loadGltfData(json, binU8, new URL('.', u).href, binU8);
+  }
+
+  async loadGltfData(jb, bb, jsonUrl = null, glbBin = null) {
     const jn = Math.max(jb.length, 4), bn = Math.max(bb.length, 4);
     const jp = this.e.blood_alloc(jn, 16) >>> 0, bp = this.e.blood_alloc(bn, 16) >>> 0;
     if (!jp || !bp) throw new Error('blood_alloc failed (gltf buffers)');
@@ -151,6 +173,7 @@ export class Weblood {
         if ((p.attributes || {}).JOINTS_0 != null) floats += vc * 8;   // skin block
         if (p.indices != null && accs[p.indices]) floats += Math.ceil((accs[p.indices].count | 0) / 2);
       }
+      if (doc.animations || doc.skins) floats += 16384;   // anim node/IBM/track/key tables
       const dataEnd = (this.geo[2] | 0) + 512 + floats;
       if (dataEnd > this.geoCap) {
         // exact-size growth (16 KiB float granularity): no power-of-two overshoot
@@ -207,9 +230,19 @@ export class Weblood {
         }
         extra.push(e);
       }
-      const base = new URL(jsonUrl, location.href);
+      const base = new URL(jsonUrl || '.', location.href);
       const bitmaps = await Promise.all(imgs.map(async (im, i) => {
-        if (!used.has(i) || !im.uri || im.uri.startsWith('data:')) return null;
+        if (!used.has(i)) return null;
+        if (im.bufferView != null && (glbBin || bb)) {
+          // GLB: image bytes live in a bufferView of the BIN chunk
+          const bv = (doc.bufferViews || [])[im.bufferView];
+          if (!bv) return null;
+          const src = glbBin || bb;
+          const u8 = new Uint8Array(src instanceof ArrayBuffer ? src : src.buffer, (src instanceof ArrayBuffer ? 0 : src.byteOffset) + (bv.byteOffset || 0), bv.byteLength);
+          const mime = im.mimeType || (u8[0] === 0xff ? 'image/jpeg' : 'image/png');
+          return await createImageBitmap(new Blob([u8], { type: mime }));
+        }
+        if (!im.uri || im.uri.startsWith('data:')) return null;
         const r = await fetch(new URL(im.uri, base).href);
         return await createImageBitmap(await r.blob());
       }));
