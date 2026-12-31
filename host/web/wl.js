@@ -833,10 +833,12 @@ export class Weblood {
     return o;
   }
   /** M7b: world-space point list (xyz triplets), 5 px points. */
-  addPoints(positions, color = [1, 1, 1], size = 5.0) {
+  addPoints(positions, color = [1, 1, 1], size = 5.0, opts = {}) {
     const o = this.addLines(positions, color);
     o.mode = this.gl.POINTS;
     o.size = size;
+    if (opts.alpha !== undefined) o.alpha = opts.alpha;
+    if (opts.additive) o.additive = true;
     return o;
   }
   _evalScalarAnim(times, values, n, t) {
@@ -1115,12 +1117,18 @@ export class Weblood {
     const gl = this.gl;
     gl.useProgram(this.lineProg);
     gl.uniformMatrix4fv(this.uLineVp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
+    let _blOn = gl.isEnabled(gl.BLEND); let _blWas = _blOn;
     for (const o of this.overlays) {
       gl.uniform3f(this.uLineCol, o.color[0], o.color[1], o.color[2]);
       gl.uniform1f(this.uLinePt, o.size !== undefined ? o.size : 5.0);
+      gl.uniform1f(this.uLineAlpha, o.alpha !== undefined ? o.alpha : 1.0);
+      const _wb = !!o.additive || (o.alpha !== undefined && o.alpha < 1);
+      if (_wb && !_blOn) { gl.enable(gl.BLEND); _blOn = true; }
+      gl.blendFunc(gl.SRC_ALPHA, o.additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
       gl.bindVertexArray(o.vao);
       this._countDraw(o.mode, o.count); gl.drawArrays(o.mode, 0, o.count);
     }
+    if (_blOn && !_blWas) gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     gl.useProgram(this.prog);
     this._lastMat = -1;
@@ -3517,8 +3525,8 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         void main() { gl_Position = u_vp * vec4(a_pos, 1.0); gl_PointSize = u_pt; }`;
       const lfs = `#version 300 es
         precision mediump float;
-        uniform vec3 u_col; out vec4 o;
-        void main() { o = vec4(u_col, 1.0); }`;
+        uniform vec3 u_col; uniform float u_alpha; out vec4 o;
+        void main() { o = vec4(u_col, u_alpha); }`;
       const sh2 = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh);
         if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
       this.lineProg = gl.createProgram();
@@ -3529,6 +3537,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       this.uLineVp = gl.getUniformLocation(this.lineProg, 'u_vp');
       this.uLineCol = gl.getUniformLocation(this.lineProg, 'u_col');
       this.uLinePt = gl.getUniformLocation(this.lineProg, 'u_pt');
+      this.uLineAlpha = gl.getUniformLocation(this.lineProg, 'u_alpha');
     }
     this.overlays = this.overlays || [];
     this.sprites = this.sprites || [];

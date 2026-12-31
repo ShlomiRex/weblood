@@ -296,3 +296,12 @@ GL host: overlay shader has `uniform float u_pt` (was hardcoded `gl_PointSize = 
 color, size)` stores `o.size`, draw sets `u_pt` (default 5.0 -> bit-identical, GL golden 0xd6939835f4fba2af
 verified twice; pins 55/55, native match=YES). Shim passes PointsMaterial.size (approx: three size is world
 units attenuated, host is pixels). Still open: per-vertex point colours, additive blend, opacity.
+
+
+### G-GAME-6: overlay points alpha + additive blend (2026-12-31)
+GL host overlay shader: `u_alpha` uniform (`o = vec4(u_col, u_alpha)`, default 1.0); overlay draw enables
+BLEND + `blendFunc(SRC_ALPHA, ONE)` for additive overlays, `ONE_MINUS_SRC_ALPHA` for alpha<1, restores
+state after; `addPoints(positions, color, size, {alpha, additive})`. Default path bit-identical: GL golden
+0xd6939835f4fba2af matched twice, pins 55/55, native match=YES. Shim maps PointsMaterial.opacity
+(when transparent) and AdditiveBlending. Gaps 6 -> 5 (remaining: Points per-vertex colours, shadow ortho
+extent, points-size note).
