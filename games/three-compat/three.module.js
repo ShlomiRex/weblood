@@ -941,14 +941,15 @@ export class WebGLRenderer {
     body = body.replace(/^\s*#include\s+<[^>]*>\s*$/gm, '');
     body = body.replace(/\bvCol\b/g, 'v_col');
     const _keepV = new Set(['v_wp','v_wn','v_uv','v_tint','v_col','v_fog','vShadowCoord','v_sha']);
+    const _vfall = [];
     body = body.replace(/^\s*(?:in|varying)\s+(?:(?:flat|smooth|centroid)\s+)?(?:(?:lowp|mediump|highp)\s+)?(vec[234]|float)\s+([A-Za-z_][A-Za-z0-9_, \t]*);[^\n]*$/gm, (m, ty, names) => {
-      for (const raw of names.split(',')) {
-        const nm = raw.trim(); if (!nm || _keepV.has(nm)) continue;
-        const fb = nm === 'vAlpha' ? '1.0' : ty === 'float' ? '0.0' : ty === 'vec2' ? 'vec2(0.0)' : ty === 'vec3' ? 'vec3(0.0,1.0,0.0)' : 'vec4(0.0,0.0,0.0,1.0)';
-        body = body.replace(new RegExp('\\b' + nm + '\\b', 'g'), fb);
-      }
+      for (const raw of names.split(',')) { const nm = raw.trim(); if (nm && !_keepV.has(nm)) _vfall.push([nm, ty]); }
       return '';
     });
+    for (const [nm, ty] of _vfall) {
+      const fb = nm === 'vAlpha' ? '1.0' : ty === 'float' ? '0.0' : ty === 'vec2' ? 'vec2(0.0)' : ty === 'vec3' ? 'vec3(0.0,1.0,0.0)' : 'vec4(0.0,0.0,0.0,1.0)';
+      body = body.replace(new RegExp('\\b' + nm + '\\b', 'g'), fb);
+    }
     body = body.replace(/^\s*in\s+vec[234]\s+(v_wp|v_uv|v_wn|v_col|v_tint|vShadowCoord)\s*;\s*$/gm, '');
     // drop the user's own uniform declarations (we declare them from material.uniforms above)
     body = body.replace(/\buniform\s+(?:float|vec[234]|mat[234]|int)\s+[^;]+;/g, '');
