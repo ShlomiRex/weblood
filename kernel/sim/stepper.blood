@@ -330,7 +330,7 @@ test "600-step state checksum is pinned (must equal the wasm value)" {
             j += 1
         }
         // Pinned: equals bench/sums.tsv and the wasm hash (verified bit-exact).
-        assert h == 5480145569830020616
+        assert h == 13653331373276407304
     }
 }
 

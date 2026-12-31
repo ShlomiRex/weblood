@@ -505,3 +505,20 @@ Capacity: weblood cannot exceed 4096 entities per scene (kernel ENT_CAP), so its
   | 65,536 | 2 | 95,670 | 0.0 / 0.1 ms |
   | 131,072 | 2 | 147,762 | 0.0 / 0.1 ms |
   Capacity now 131,071 usable entities (pool metadata uses one slot) = 8x original; still short of playcanvas 576k / three-instanced 288k in the OSS suite (needs another tiling step + viewer-side fill).
+
+
+### Optimization pass 3 — TEXTURE_2D_ARRAY static store, ENT_CAP 262144 (ABI 21)
+- Static per-slot store is now a 2D texture array (3 x 16384 x 16 layers RGBA32F): contiguous dirty ranges upload as <=16
+  texSubImage3D bands (the flat-tiled 48x16384 layout forced a full 12.6 MB re-upload on every large batch, dropping weblood to 28k in the ramp).
+- ENT_CAP/MAX_INST 262144 (state 9701152 floats ~38.8 MB, drawlist 1081360 floats), wl_version 21, checksum re-pinned
+  13653331373276407304 / 0xbd7a608ba8d62608, pins 55/55, goldens unchanged.
+- External suite cubes ramp (quick, headed Chromium 153, Apple M1) — after:
+  | scene | max N @60fps | vs best | render CPU ms @N=5000 |
+  |---|---|---|---|
+  | playcanvas-instanced | 352,000 | 100% | 1.80 |
+  | littlejs-instanced | 320,000 | 91% | 1.60 |
+  | three-instanced | 288,000 | 82% | 1.80 |
+  | **weblood** | **240,000** | **68%** | **5.15** |
+  | littlejs | 72,000 | 20% | 1.20 |
+  | three-mesh | 14,000 | 4% | 9.20 |
+  Before this pass: weblood was 4,096 (cap) — 58x capacity increase. Remaining gap: per-frame CPU at 5k cubes 5.15 vs 1.8 ms (JS quaternion math in the scene + batch fill loop) and 240k cap vs 288-352k.

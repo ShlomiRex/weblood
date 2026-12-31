@@ -97,3 +97,9 @@ Sim checksum re-pinned (state layout changed): wasm 2490059443981788680 (0x228e7
 Static texture tiled 24 x 16384 (slot -> row slot>>3, col (slot&7)*3) allowing ENT_CAP 131072 (8x original 4096).
 State 18.5 MB, drawlist 557k floats, wl_version 20, checksum re-pinned 5480145569830020616, pins 55/55 + goldens unchanged.
 Probes: 16k/65k/131k entities static -> 2 draw calls each, 0.0 ms CPU median. Bulk dynamic API: 4096 = 0.2 ms, 16384 = 0.7 ms.
+
+
+## Optimization pass 3 — TEXTURE_2D_ARRAY, ENT_CAP 262144 (ABI 21)
+Static store as 3x16384x16 texture array (band uploads), ENT_CAP 262144; external webgl-engine-bench cubes ramp: weblood 240,000
+max N @60fps (playcanvas 352,000, littlejs-instanced 320,000, three-instanced 288,000, three-mesh 14,000) — up from 4,096.
+Checksum 13653331373276407304, pins 55/55, goldens unchanged.

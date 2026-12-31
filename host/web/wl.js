@@ -13,8 +13,8 @@ import { AnimationMixer, createTween } from './wl_anim.js';
 import { Raycaster } from './wl_pick.js?v=2';
 import { OrbitControls, TrackballControls, PointerLockControls } from './wl_controls.js?v=1';
 export const ABI = {
-  VERSION: 20,
-  STATE_FLOATS: 4851488, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 557072,
+  VERSION: 21,
+  STATE_FLOATS: 9701152, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 1081360,
   GEO_FLOATS: 8388608, MAX_GEO_FLOATS: 8388608, DEFAULT_GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
@@ -22,14 +22,14 @@ export const ABI = {
   H_ACTIVE: 11, H_VISIBLE: 12, H_PLAYER_H: 13,
   H_DENSE_N: 17, H_DIRTY_MIN: 18, H_DIRTY_MAX: 19, H_EV_COUNT: 20, H_ANIM_T: 21, H_ANIM_W: 26,
   H_SCENE_GEN: 22, H_DLIST_GEN: 23, H_DLIST_VIEWH: 24, H_DLIST_FRESH: 25,
-  PALETTE_BASE: 4849952, MAX_BONES: 64,
-  EVENTS_BASE: 4849696, EV_MAX: 64, EV_STRIDE: 4,
-  STATIC_BASE: 3276832, STATIC_STRIDE: 12, ENT_CAP: 131072, ENT_FLAGS: 2621472,
+  PALETTE_BASE: 9699616, MAX_BONES: 64,
+  EVENTS_BASE: 9699360, EV_MAX: 64, EV_STRIDE: 4,
+  STATIC_BASE: 6553632, STATIC_STRIDE: 12, ENT_CAP: 262144, ENT_FLAGS: 5242912,
   ENT_DATA: 32, ENT_STRIDE: 20, E_QUAT_X: 3, E_SCALE_X: 7, E_MESH: 10,
   G_ANIM_BASE: 3, G_ANIM_DUR: 4, G_SKIN_JOINTS: 5, G_NODE_COUNT: 6, G_TRACK_COUNT: 7,
   // draw-list
   D_CMD_COUNT: 0, D_INST_COUNT: 1, D_CMDS: 16, CMD_STRIDE: 8, D_INST: 32784, INST_STRIDE: 4,
-  MAX_INST_FLOATS: 131072 * 4,
+  MAX_INST_FLOATS: 262144 * 4,
   // view (input part) + output blocks
   V_EYE: 0, V_TARGET: 3, V_UP: 6, V_FOV: 9, V_ASPECT: 10, V_NEAR: 11, V_FAR: 12,
   V_TIME: 13, V_FRAME: 14, V_VP: 16, V_LIGHTS: 32, LIGHTS_FLOATS: 44,
@@ -2172,13 +2172,13 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         layout(location=0) in vec3 a_pos;
         layout(location=2) in vec3 a_ipos;
         layout(location=3) in float a_slot;
-        uniform mat4 u_shadowVp; uniform sampler2D u_static;
+        uniform mat4 u_shadowVp; uniform highp sampler2DArray u_static;
         vec4 qrot(vec4 q, vec3 v) { return vec4(2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v), 0.0) + vec4(v, 0.0); }
         void main() {
           int slot = int(a_slot + 0.5);
-          int stCol = (slot & 7) * 3; int stRow = slot >> 3;
-          vec4 q = texelFetch(u_static, ivec2(stCol, stRow), 0);
-          vec3 sc = texelFetch(u_static, ivec2(stCol + 1, stRow), 0).xyz;
+          int stRow = slot & 16383; int stLay = slot >> 14;
+          vec4 q = texelFetch(u_static, ivec3(0, stRow, stLay), 0);
+          vec3 sc = texelFetch(u_static, ivec3(1, stRow, stLay), 0).xyz;
           vec3 wp = qrot(q, a_pos * sc).xyz + a_ipos;
           gl_Position = u_shadowVp * vec4(wp, 1.0);
         }`;
@@ -2629,14 +2629,14 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       const dmin = st[ABI.H_DIRTY_MIN] | 0, dmax = st[ABI.H_DIRTY_MAX] | 0;
       if (dmax > dmin) {
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.tex);
-        if (dmax - dmin > 4096) {
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 24, ABI.ENT_CAP >> 3, 0, gl.RGBA, gl.FLOAT,
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
+        if (dmax - dmin > 8192) {
+          gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA32F, 3, 16384, ABI.ENT_CAP >> 14, 0, gl.RGBA, gl.FLOAT,
             st.subarray(ABI.STATIC_BASE, ABI.STATIC_BASE + ABI.ENT_CAP * ABI.STATIC_STRIDE));
         } else {
-          for (let r = dmin >> 3; r <= (dmax - 1) >> 3; r++) {
-            const s0 = Math.max(dmin, r << 3), s1 = Math.min(dmax, (r + 1) << 3);
-            gl.texSubImage2D(gl.TEXTURE_2D, 0, (s0 & 7) * 3, r, (s1 - s0) * 3, 1, gl.RGBA, gl.FLOAT,
+          for (let ly = dmin >> 14; ly <= (dmax - 1) >> 14; ly++) {
+            const s0 = Math.max(dmin, ly << 14), s1 = Math.min(dmax, (ly + 1) << 14);
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, s0 & 16383, ly, 3, s1 - s0, 1, gl.RGBA, gl.FLOAT,
               st.subarray(ABI.STATIC_BASE + s0 * ABI.STATIC_STRIDE, ABI.STATIC_BASE + s1 * ABI.STATIC_STRIDE));
           }
         }
@@ -2669,7 +2669,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         gl.useProgram(this.depthProg);
         gl.uniformMatrix4fv(this.depthVp, false, this.view.subarray(76, 92));
         if (this.depthVsm) gl.uniform1f(this.depthVsm, vsm ? 1.0 : 0.0);
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
         if (!vsm) gl.colorMask(false, false, false, false);
         for (let c = 0; c < cmds; c++) {
           const cv = this._cmdVaos[c];
@@ -3097,7 +3097,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       layout(location=14) in vec3 a_mp3; layout(location=15) in vec3 a_mn3;  // target 3
       uniform highp vec4 u_morph;         // G9 morph weights (targets 0..3)
       uniform mat4 u_bones[64];      // bone palette (world * inverseBind)
-      uniform sampler2D u_static;   // 3 RGBA32F texels per slot: quat | scale+pad | tint+pad
+      uniform highp sampler2DArray u_static;   // 3 RGBA32F texels per slot: quat | scale+pad | tint+pad
       uniform mat4 u_vp;
       uniform vec4 u_ld[11];   // 0 sun dir | 1 sun color | 2.x light count | 3+2i point pos/radius | 4+2i color/intensity
       uniform float u_fog;     // fog distance (world z where fog reaches full colour) / far when u_fogLin>0
@@ -3126,10 +3126,10 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
       void main() {
         int slot = int(a_slot + 0.5);
-        int stCol = (slot & 7) * 3; int stRow = slot >> 3;
-        vec4 q = texelFetch(u_static, ivec2(stCol, stRow), 0);
-        vec3 sc = texelFetch(u_static, ivec2(stCol + 1, stRow), 0).xyz;
-        vec3 tn = texelFetch(u_static, ivec2(stCol + 2, stRow), 0).xyz;
+        int stRow = slot & 16383; int stLay = slot >> 14;
+        vec4 q = texelFetch(u_static, ivec3(0, stRow, stLay), 0);
+        vec3 sc = texelFetch(u_static, ivec3(1, stRow, stLay), 0).xyz;
+        vec3 tn = texelFetch(u_static, ivec3(2, stRow, stLay), 0).xyz;
         v_uv = a_uv;
         vec3 lp = a_pos;
         vec3 ln = a_nrm;
@@ -3536,13 +3536,13 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
 
     this.tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 24, ABI.ENT_CAP >> 3, 0, gl.RGBA, gl.FLOAT,
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA32F, 3, 16384, ABI.ENT_CAP >> 14, 0, gl.RGBA, gl.FLOAT,
       this.state.subarray(ABI.STATIC_BASE, ABI.STATIC_BASE + ABI.ENT_CAP * ABI.STATIC_STRIDE));
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
     // materials
     this.materials = [];
