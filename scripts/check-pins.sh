@@ -1,7 +1,7 @@
 #!/bin/sh
 # One-command pin gate: blood test + kernel checksum + native Metal golden.
 # (WebGPU golden is checked in-browser: wl_wgpu golden() must equal the
-#  goldens.tsv webgpu pin; see docs/M12-PARITY.md.)
+#  goldens.tsv webgpu pin; see bench/goldens.tsv.)
 set -e
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/blood:$PATH"

@@ -1,0 +1,234 @@
+# GAPS — what weblood does not support (audit vs three.js r160)
+
+Audit date: 2026-12-31 (ABI v15 / wl_version 15). Method: feature-by-feature comparison of
+weblood's kernel + hosts against three.js r160 core and the common addons a real game uses.
+Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl_wgpu.js`,
+**Metal** = `native/main.m`. ✅ supported · ⚠ partial · ❌ missing.
+
+"weblood" means the whole product (kernel + GL host) unless a row names a backend.
+
+## 1. Renderer & output
+
+| three.js capability | weblood | notes |
+|---|---|---|
+| WebGL1 fallback renderer | ❌ | WebGL2 required (documented non-goal) |
+| WebGPU renderer | ⚠ | host exists; unskinned, no shadows/post/overlays/KTX2 (see §12) |
+| Native Metal renderer | ⚠ | host exists; same feature level as WGPU (§12) |
+| XR / WebXR (VR, AR) | ❌ | no stereo/camera rig support |
+| Antialias / MSAA | ⚠ | GL context `antialias` only; no MSAA render targets |
+| Output color space (sRGB / Linear) management | ❌ | no linear workflow; textures uploaded RGBA8, gamma done only via tone mapping |
+| Tone mapping choices | ⚠ | ACES + gamma 2.2 only; no Reinhard / Cineon / AgX / Neutral / Linear |
+| Logarithmic depth buffer | ❌ | plain depth |
+| Transparent sorting / blending modes | ❌ | opaque only, no alpha blending/sorting |
+| Per-object render order / layers | ❌ | single flat drawlist order from kernel |
+| Scissor / per-object viewport | ❌ | one viewport per pass |
+| Multiple render targets (MRT) | ❌ | single RGBA8 target |
+| Read back render targets / pixels API | ⚠ | golden() only (fixed 256×256 path) |
+| Cube / array / depth render targets | ❌ | 2D RGBA only |
+| Depth textures, shadow map formats | ⚠ | single shadow map (16-bit depth renderbuffer) |
+| Texture anisotropy (EXT_texture_filter_anisotropic) | ❌ | trilinear only |
+| Pixel ratio / resize | ✅ | resize(w,h,dpr) |
+| WebGLRenderer.info | ⚠ | host exposes glMem + state counters, not full info |
+
+## 2. Materials & shading
+
+| three.js capability | weblood | notes |
+|---|---|---|
+| MeshStandardMaterial (metal/rough PBR) | ❌ | Blinn-Phong-style lighting; no metalness/roughness maps |
+| MeshPhysicalMaterial (clearcoat, transmission, sheen, iridescence, volume) | ❌ | — |
+| MeshBasic / Lambert / Toon / Matcap / Depth / Normal / Distance materials | ❌ | one lit material model |
+| ShaderMaterial / RawShaderMaterial (custom main-pass shaders) | ❌ | M8 partial: custom **post** shader hook (`setPostShader`) only |
+| onBeforeCompile / shader chunk overrides | ❌ | no shader hooking |
+| Normal map (tangent-space) | ✅ | 4.3b: per-pixel FS lighting + derivative TBN (GL only, §12) |
+| Emissive colour / emissive map | ⚠ | uniforms exist; emissive texture not surfaced to material API, not in WGPU/Metal |
+| Bump map | ❌ | — |
+| Displacement / vertex shaders maps | ❌ | — |
+| Light map (`lightMap`, `lightMapIntensity`, UV2) | ❌ | — |
+| AO map | ⚠ | uniform slot exists in GL FS; loader does not parse occlusionTexture |
+| Alpha map / alphaTest | ❌ | — |
+| Vertex colours | ❌ | colors attribute ignored by loader / shaders |
+| Per-instance colour (InstancedMesh.instanceColor) | ✅ | host setTint (⚠ renders pale in Star Swarm) |
+| Wireframe / polygon offset / flatShading controls | ⚠ | flat shading only via baked normals; no wireframe/offset |
+| Material `side` (FrontSide/BackSide/DoubleSide) | ✅ | DoubleSide only? (GL) — no per-material culling control |
+| Texture transform (offset/repeat/rotation, KHR_texture_transform) | ❌ | UVs used as authored |
+| envMap on materials (cube/equirect, PMREM IBL) | ⚠ | env is scene-wide hemisphere + optional equirect sample (§12), no per-material env/PMREM |
+| Morph targets (position/normal/colour) | ❌ | not in loader or shaders (Flamingo.glb is morph-only → unusable) |
+| Skinning weights (4 per vertex, 8 in new pipelines) | ⚠ | 4 weights, GL only |
+
+## 3. Lighting & shadows
+
+| three.js capability | weblood | notes |
+|---|---|---|
+| AmbientLight | ✅ | GL + WGPU + Metal (M12 P1) |
+| HemisphereLight | ✅ | setEnv(top, bottom) (GL, WGPU, Metal) |
+| DirectionalLight (+ target) | ✅ | single sun (dir + colour) via kernel view |
+| PointLight | ✅ | up to 4, with linear attenuation |
+| SpotLight (angle, penumbra, decay, maps/cookies) | ❌ | — |
+| RectAreaLight (+ LTC) | ❌ | — |
+| LightProbe (SH) | ❌ | — |
+| Shadow casting from multiple lights | ❌ | one sun shadow only |
+| Shadow modes (PCF / PCFSoft / VSM, map size, bias, normalBias) | ⚠ | fixed PCF, size fixed by host `shadowSize` |
+| Shadow auto-update / caching | ❌ | — |
+| Light helpers | ❌ | — |
+| Physically correct lights / decay / intensity units | ❌ | simplified attenuation |
+
+## 4. Textures & images
+
+| three.js capability | weblood | notes |
+|---|---|---|
+| Image textures (PNG/JPEG/WebP via ImageBitmap) | ✅ | addTexture / glTF images |
+| Canvas / Video / Data textures | ❌ | — |
+| HDR / EXR / RGBE loaders | ❌ | — |
+| KTX2 / Basis Universal (compressed, GPU-transcoded) | ⚠ | uncompressed RGBA8/SRGB8 only; no UASTC/ETC1S transcode |
+| DDS / TGA / PVR loaders | ❌ | — |
+| CubeTexture / cube render targets | ❌ | — |
+| Texture wrap modes beyond CLAMP_TO_EDGE | ❌ | glTF sampler wrap ignored (repeat/clamp) — CLAMP fixed |
+| Mipmaps | ✅ | generateMipmap (no per-texture filter/LOD control) |
+| Anisotropy | ❌ | — |
+| Compressed texture formats (S3TC/ETC/ASTC) | ❌ | — |
+| Multiple texture units per material (normal/emissive/ao maps) | ⚠ | GL FS has slots for nrm/emis/ao; material API exposes baseColor + maps flag |
+
+## 5. Geometry & building primitives
+
+| three.js capability | weblood | notes |
+|---|---|---|
+| Built-in geometry classes (Box/Sphere/Plane/Circle/Ring/Cylinder/Cone/Capsule/Torus/TorusKnot/Tube/Lathe/Extrude/Shape/Edges/Convex/Polyhedron/Parametric/Text/…) | ⚠ | kernel has a couple of built-in meshes (cube + primitive set); official examples are baked to glTF instead of runtime builders |
+| Runtime geometry creation API (BufferGeometry, setAttribute, computeVertexNormals) | ❌ | geometry only via glTF or kernel built-ins |
+| Indexed + non-indexed geometry, u16/u32 indices | ✅ | indices packed as u16 pairs; u32 not emitted by our encoder |
+| Instancing / InstancedMesh | ✅ | kernel instancing (MAX_INST 4096) + per-frame transforms |
+| InstancedMesh count changes / per-instance colours | ⚠ | count fixed at spawn; tint works (pale issue) |
+| LOD | ⚠ | JS-side distance pick by host (no kernel LOD) |
+| SkinnedMesh / Skeleton / Bone | ✅ | GL only (64 bones, 2-clip blend) |
+| BufferGeometry utils (merge, toNonIndexed, computeTangents) | ❌ | — |
+| EdgesGeometry / WireframeGeometry | ❌ | lines only via overlays |
+| Curves / Shape path 2D / Extrude | ❌ | host-side only in demos; not engine API |
+| Morph targets (geometry) | ❌ | — |
+
+## 6. Loaders & asset formats
+
+| three.js capability | weblood | notes |
+|---|---|---|
+| GLTFLoader (glTF 2.0 JSON + GLB) | ✅ | kernel parser (no imports): nodes, meshes, materials (baseColor), skin, 2 animations, no morphs |
+| GLB container | ✅ | loadGlb (wasm) |
+| glTF extensions: Draco, KTX2, meshopt, mesh quant, sparse, EXT_mesh_gpu_instancing | ❌ | **Draco missing**; KTX2 extension missing (host can load uncompressed KTX2 only); no quantization/sparse |
+| KHR_materials_* extensions | ❌ | only baseColor/metalRoughness base values |
+| KHR_texture_transform | ❌ | — |
+| Textures in glTF (only baseColor sampled) | ✅ | only images referenced by baseColorTexture are decoded |
+| OBJ / MTL loader | ❌ | — |
+| FBX / Collada / USDZ / STL / PLY / 3MF / AMF / X3D / VRML loaders | ❌ | — |
+| Fonts (TTF / typeface TextGeometry) | ❌ | — |
+| RGBELoader / EXRLoader | ❌ | — |
+| Audio loader, Lottie, PCD/PDB/VOX/BVH/GCode/IFC/Laser | ❌ | — |
+
+## 7. Animation & skinning
+
+| three.js capability | weblood | notes |
+|---|---|---|
+| AnimationMixer / AnimationAction (play/pause/timeScale/loop weights) | ⚠ | kernel evaluates 2 clips and blends by weight slot `H_ANIM_W`; no play/pause/fade API |
+| Blend trees / additive blending / crossfade | ⚠ | 2-clip linear blend only |
+| Keyframe types (quat/vector/number/colour) | ⚠ | positions + rotations (+scale?) sampled with linear/ slerp; check exporter |
+| Slerp quaternion interpolation | ⚠ | matrix-lerp between clips (documented follow-up: TRS slerp) |
+| Morph target animation | ❌ | — |
+| Multiple skeletons / skinned + animated node hierarchy | ⚠ | node hierarchy supported in loader; skinning GL-only |
+| Animation of arbitrary object properties | ❌ | — |
+| Retargeting / shared clips | ❌ | — |
+| Playback speed control / reverse / ping-pong | ❌ | fixed speed in kernel |
+
+## 8. Scene graph & math
+
+| three.js capability | weblood | notes |
+|---|---|---|
+| Object3D hierarchy / Group / transforms / matrixAutoUpdate | ⚠ | kernel node hierarchy (64 nodes) + entity tables; transforms authored via API, not exposed as scene tree |
+| Euler / Quaternion / Matrix4 / Vector2-4, colour spaces | ⚠ | kernel internal math; host API exposes positions/quats/scales |
+| Box3 / Sphere / Frustum / Plane / Ray / intersections | ⚠ | bounding-sphere culling + host raycast pick; no general geometry intersection |
+| Curves / splines / CatmullRom / Bezier / CubicInterpolant | ❌ | — |
+| Layers | ❌ | — |
+| Frustum culling | ✅ | kernel culling per entity (MESH_RADIUS) |
+| Helpers (GridHelper, AxesHelper, BoxHelper, CameraHelper …) | ❌ | — |
+| Events / userData / dispose patterns | ❌ | — |
+| Scene background colour / texture / cube | ⚠ | clearCol (colour) only |
+| Fog / FogExp2 | ⚠ | linear fog baked into kernel view; FogExp2 missing |
+| scene.overrideMaterial / scene.environment | ❌ | env set globally via setEnv/setEnvMap |
+| Object visibility / remove / traverse | ⚠ | spawn/despawn entities; no remove/add tree |
+
+## 9. Picking & interaction
+
+| three.js capability | weblood | notes |
+|---|---|---|
+| Raycaster (meshes, instanced, lines, points, sprites, recursive, visible) | ⚠ | host `pick(px,py)`: bounding-sphere test against alive entities; no triangle precision, no lines/points |
+| Raycaster params (layers, near/far) | ⚠ | maxDist only |
+| OrbitControls / TrackballControls / PointerLock / Fly / Drag | ⚠ | examples/orbit.js (simple demo orbit), no engine controls |
+| Transform controls / gizmos | ❌ | — |
+| Mouse / touch -> game input | ✅ | host input region (fixed-step sim input) |
+
+## 10. Post-processing & utilities
+
+| three.js capability | weblood | notes |
+|---|---|---|
+| EffectComposer / pass chain (bloom, SSAO, TAA, SMAA, DoF, outline …) | ❌ | single post pass (`renderPost(rt, mode)` modes 0-4) |
+| Custom fullscreen shader | ✅ | setPostShader(fragSrc) (GL only) |
+| WebGLRenderTarget usage chain / multiple targets | ⚠ | 2D RGBA8 RT; pass chain not supported |
+| GPUComputationRenderer / GPGPU | ❌ | — |
+| Water / Ocean / Sky / Reflector / Refractor addons | ❌ | no planar reflections, no sky model |
+| InstancedMesh raycast helpers / instanced mesh sorting | ❌ | — |
+| `renderer.compile` / shader prewarm | ❌ | — |
+
+## 11. Audio, XR, physics, tooling
+
+| three.js capability | weblood | notes |
+|---|---|---|
+| Audio / PositionalAudio / AudioAnalyser (Web Audio) | ❌ | non-goal (host services only; nothing implemented) |
+| WebXR sessions / controllers / hand tracking | ❌ | — |
+| Physics addons (Ammo, Cannon, Oimo, Rapier) | ❌ | not shipped (kernel sim is deterministic kinematics) |
+| OffscreenCanvas / Worker rendering | ❌ | main-thread only |
+| TypeScript types | ✅ | packages/core (npm @weblood/core) |
+| Editor / devtools / inspector | ❌ | non-goal |
+| Docs & migration guide | ⚠ | this repo (`docs/`) |
+
+## 12. Backend parity matrix (GL vs WGPU vs Metal)
+
+| feature | GL | WGPU | Metal |
+|---|---|---|---|
+| kernel wasm/staticlib, 0 imports, ABI v15 | ✅ | ✅ | ✅ |
+| 32-B vertex, packed u16 indices, instancing | ✅ | ✅ | ✅ |
+| fog, material albedo/tint | ✅ | ✅ | ✅ |
+| ambient + sun + point lights | ✅ | ✅ (P1) | ✅ (P1) |
+| tone mapping + exposure (ACES) | ✅ | ✅ (P2) | ✅ (P2) |
+| per-pixel FS lighting | ✅ | ✅ (P3 base) | ✅ (P3 base) |
+| hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
+| equirect env map (setEnvMap) | ✅ | ❌ | ❌ |
+| normal map (derivative TBN) | ✅ | ❌ | ❌ |
+| emissive map | ❌ | ❌ | ❌ |
+| shadows | ✅ | ❌ | ❌ |
+| post pass + setPostShader | ✅ | ❌ | ❌ |
+| lines/points overlays | ✅ | ❌ | ❌ |
+| KTX2 (uncompressed) | ✅ | ❌ | ❌ |
+| skinning (bones) | ✅ | ❌ (by design, documented) | ❌ |
+| goldens | `0xd6939835f4fba2af` | `0x92cd3d0bb5ac71bd` | `0x92cd3d0bb5ac71bd` (native match=YES) |
+
+## 13. Prioritized gap backlog
+
+**P0 — visible parity gaps in everyday scenes**
+1. Alpha blending / transparency + per-material side/wireframe controls.
+2. Texture wrap modes (REPEAT/MIRROR) + texture transform; sampler fidelity.
+3. Base-colour + emissive + AO map plumbing through glTF loader and both backends.
+4. Runtime geometry API (BufferGeometry-equivalent) so scenes need not be baked to glTF.
+5. Custom main-pass shader hook (`onBeforeCompile`-like) on GL (M8 remainder).
+6. Normal maps in WGPU + Metal; shadows in WGPU + Metal.
+
+**P1 — format & feature coverage**
+7. Draco + meshopt + KHR_texture_transform + KHR_materials_* in the glTF loader.
+8. KTX2 Basis Universal transcoding (UASTC/ETC1S) + wrap modes.
+9. Morph targets (loader + shader) — unlocks Flamingo.glb-style assets.
+10. SpotLight, HemisphereLight gradients per-backend, multiple shadow lights, FogExp2.
+11. Animation API: play/pause/timeScale/crossfade; slerp blend; scale tracks.
+12. Triangle-accurate raycast (instanced, lines, points).
+13. Sprites, billboards, kernel line meshes.
+14. Post-processing chain (bloom at least) + MSAA RT + render-target readback.
+
+**P2 — ecosystem breadth**
+15. OBJ/STL/FBX-style importers (at least OBJ/STL simple mesh loaders).
+16. Curves/splines/shape/extrude helpers; Grid/Axes helpers; HDR/EXR loader.
+17. WebXR; planar reflection (Reflector); sky model; GPGPU hooks.
+18. Worker/OffscreenCanvas rendering; shader prewarm.
+19. npm 0.7 → 0.8 with the above; examples corpus to 60 ported pages.

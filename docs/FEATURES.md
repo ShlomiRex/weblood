@@ -1,4 +1,13 @@
-# Phase 4 — feature unlocking (three.js parity order)
+# WEBlood — implemented features
+
+Status: ABI **v15** (wl_version 15). Pins: blood test 55/55 · checksum `334276854849676808` ·
+GL golden `0xd6939835f4fba2af` · WGPU/Metal golden `0x92cd3d0bb5ac71bd` (native `--golden-only` match=YES).
+Missing/partial vs three.js r160: see [GAPS.md](GAPS.md). Goal & criteria: [GOAL.md](GOAL.md).
+
+Contents (chronological feature log below): kernel & ABI · glTF loader · normal maps (4.3b) ·
+animation >32 joints + blending + reject path (4.4b) · raycast + lines/points (M7) · post shader hook,
+env lighting, KTX2 (M8) · WebGPU/Metal parity stages (M12) · Star Swarm game.
+
 
 Each sub-phase: implement, then re-run the official-example suite (CPU + RAM check).
 
@@ -270,7 +279,7 @@ Both backends gained the ambient uniform (WGSL Globals.amb vec4, Metal Globals
 float4 amb; 240->256 B globals; lit = amb + sun*N.L + point terms).
 WebGPU golden verified at pin 0x57c67b4fd2a0fbf and reversible with
 setAmbient(0.3,0.3,0.3) -> 0xd7b14341e1d2b7a8; native --golden-only match=YES
-(0x57c67b4fd2a0fbf). See docs/M12-PARITY.md.
+(0x57c67b4fd2a0fbf). See docs/GAPS.md §12.
 
 
 ### M12 P2 — WebGPU + Metal tone mapping + exposure
@@ -307,3 +316,16 @@ implemented on both engines sharing core.js. Deterministic parity verified
 (kills/score identical at frame 2120). Paired+drain: weblood 0.0150 ms vs three
 0.0230 ms -> 1.53x; RAM 0.88 vs 6.85 MB. Files: games/star-swarm/{core,blood,
 three-adapter}.js, index.html (playable ?engine=), bench.html (comparison).
+
+
+## M12 — WebGPU + Metal parity stages (implemented; matrix in GAPS.md §12)
+
+- **P1 ambient** — `Globals.amb` (WGSL) / `float4 amb` (Metal); `lit = amb + sun·N·L + points`.
+  WGPU golden pin `0x57c67b4fd2a0fbf` at the time; native `--golden-only` match=YES.
+- **P2 tone mapping + exposure** — ACES approx + gamma 2.2, off by default (`Globals.tone`: x on, y exposure);
+  WGSL group-0 and group-1 bindings raised to `VERTEX|FRAGMENT` for FS access.
+- **P3 base per-pixel FS lighting** — VS passes wpos/wn/uv/tint/fog; FS computes ambient+sun+points+spec.
+  Re-pinned both backends to **`0x92cd3d0bb5ac71bd`** (bit-identical WGPU == Metal).
+- **P6a hemisphere env** — `Globals env/envBot` (304 B globals); `setEnv(top,bottom)`; env off keeps the pin.
+- Open stages: equirect env map (§12 `setEnvMap`), normal-map sampling in FS, emissive map, shadows,
+  post/overlays/KTX2 in backends, skinning parity or waiver. Backlog: GAPS.md §13.

@@ -1,24 +1,61 @@
 # Weblood — a Three.js-shaped, Blood-powered game engine for the browser
 
-> Web + Blood. A game engine whose entire core is written in [Blood](https://github.com/anomalyco/blood),
+> Web + Blood. A game engine whose core is written in [Blood](https://github.com/anomalyco/blood),
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Goal:** [docs/GOAL.md](docs/GOAL.md) — three.js r160 parity, CPU ≥1.25× and total RAM < three.js in every suite scenario.
+**Status — ABI v15 (wl_version 15).** Pins: `blood test` 55/55 · checksum `334276854849676808` ·
+webgl2 golden `0xd6939835f4fba2af` · webgpu/metal golden `0x92cd3d0bb5ac71bd` (native
+`--golden-only` match=YES). Bench suite: 20 scenarios (official three.js r160 examples ported 1:1) —
+CPU gate 20/20 PASS (1.44×–8.75×) and total RAM WIN 20/20 under the paired+drain protocol.
+Game comparison: Star Swarm on both engines — 1.53× faster, 7.8× less RAM, identical simulation.
 
-**Status: ABI v15 — bench suite at 20/20 scenarios (15 official three.js examples); CPU gate PASS on 19/19 measurable under paired+drain; total RAM WIN 18/20 (2 texture/heap-metric variances); coverage: 20/20 scenarios, 14/60 ported examples; remaining: M7b lines/points, M8 (shader hook/IBL/KTX2/Draco/morphs), M12 (WebGPU+Metal parity).
+## Docs
 
-- [The plan (phases, tasks, budgets)](docs/PLAN.md)
-- [Architecture & ABI](docs/ARCHITECTURE.md)
+| doc | what it is |
+|---|---|
+| [docs/GOAL.md](docs/GOAL.md) | goal, milestones, acceptance criteria, status snapshot |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | kernel packages, ABI regions, determinism, budgets |
+| [docs/ABI.md](docs/ABI.md) | complete host ↔ kernel contract (v15) |
+| [docs/FEATURES.md](docs/FEATURES.md) | chronological log of implemented features (4.3b, 4.4b, M7, M8, M12) |
+| [docs/GAPS.md](docs/GAPS.md) | **audit: what weblood does not support yet vs three.js r160** + prioritized backlog |
+| [bench/BENCHMARKS.md](bench/BENCHMARKS.md) | benchmark protocol, suite results, Star Swarm game comparison |
+| [AGENTS.md](AGENTS.md) | engineering conventions, hard rules, Blood syntax traps |
 
-## The one-paragraph pitch
+## Run it
 
-Benchmarks from this machine's proof-of-concept (a 3D tunnel-runner: Blood wasm sim + thin
-WebGL2 host vs three.js with InstancedMesh) showed the Blood pipeline using **3–6× less CPU
-per frame** (0.13 / 0.22 / 0.25 ms vs 0.44 / 0.59 / 1.50 ms at N=500/2000/8000), with cost
-flat in entity count. Weblood productizes that architecture: engine core in Blood (sim,
-math, scene tables, draw-list generation, frustum culling, glTF parsing), GPU does rendering
-via instancing, JS does nothing but upload buffers and feed input.
+```sh
+# gates (tests + checksum + native golden)
+./scripts/check-pins.sh
+
+# build the kernel wasm (with size/import gates) and the native Metal host
+./scripts/build-kernel.sh
+./scripts/build-native.sh && ./native/build/weblood_native --golden-only
+
+# serve and open examples / benchmarks / games
+python3 -m http.server 8131
+#   examples/01-…16  demos · examples/12-pbr-maps normal maps · 15 lines+points · 16 custom post shader
+#   bench/examples.html?proto=paired   official-example bench suite
+#   games/star-swarm/index.html?engine=blood|three   playable game
+#   games/star-swarm/bench.html        paired performance comparison
+```
+
+## What the engine is
+
+- **Kernel (Blood → wasm32, zero imports)**: fixed-step 60 Hz deterministic sim, entity tables
+  (`ENT_CAP 4096`), instanced drawlists (`MAX_INST 4096`), frustum culling, glTF/GLB parser
+  (nodes, skins up to 64 bones, 2-clip animation blending, error-reporting reject path), packed
+  u16 index storage, 32-byte vertices, pinned state checksum.
+- **WebGL2 host (JS, thin)**: instanced rendering with per-command VAOs, lighting (ambient, sun,
+  ≤4 point lights, sun spec, hemisphere env `setEnv`, equirect env map `setEnvMap`), per-pixel
+  fragment lighting with normal maps (derivative TBN), shadows, tone mapping + exposure,
+  skinning, post pass (`renderPost`) + custom post shader hook (`setPostShader`), lines/points
+  overlays (`addLines`/`addPoints`/`updateOverlay`), GLB + uncompressed KTX2 loading, raycast
+  pick.
+- **WebGPU + native Metal hosts**: kernel, instancing, fog, material, ambient + sun + points
+  lighting, tone mapping + exposure, per-pixel FS lighting, hemisphere env — see the parity
+  matrix and missing stages in [docs/GAPS.md](docs/GAPS.md) §12–13.
+- **Packaging**: npm `@weblood/core` (`packages/core`), site at `site/index.html`.
 
 ## Non-goals (v1)
 

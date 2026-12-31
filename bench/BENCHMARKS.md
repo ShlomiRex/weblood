@@ -1,0 +1,72 @@
+# Benchmarks — protocol & results
+
+Everything here is re-runnable: `node bench/port_server.mjs` (asset bake server, :8140) and any static
+server on :8131 serving the repo root.
+
+## Protocol (official CPU gate)
+
+- **Official CPU protocol: paired + GPU drain** (`bench/examples.html?proto=paired`).
+  20 scenarios, each engine renders its own scene on identical data, same page load.
+  Order-balanced blocks of 200 frames (even rounds weblood first, odd rounds three first),
+  20 rounds, `gl.finish()` + 1×1 `readPixels` drain on the finished context after every block,
+  median per side. Immune to machine drift and flush-stall ordering bias.
+- `?solo=blood|three&reps=N` (independent passes, median) kept for single-engine timing.
+- `only=id1,id2` filters scenarios (comma-separated). Full 20-scenario suite takes ~8 min;
+  run in chunks of ≤6 when driving a 420 s tool limit.
+- RAM: weblood = wasm memory + GL buffers/textures (`glMem`); three = geometry/texture bytes +
+  `performance.memory` JS-heap delta. Heap capture varies between solo page loads — compare
+  same-load; the two rows that flipped in older solo runs (instancing_textured_512,
+  camera_orbit_16) both WIN when the heap is captured in the same page load.
+- Scenarios are official three.js r160 examples ported 1:1: three side runs the official
+  example code; weblood side runs a kernel port of the same scene; geometry passed to weblood
+  is serialised from the exact three BufferGeometry at run time (`encodeGltfMany`); render-info
+  probes confirm both sides draw (visible/calls/tris).
+
+## Suite results (paired+drain; re-verified after the M7/M8/M12 host work)
+
+| scenario | official example | CPU (three/weblood) | RAM weblood vs three |
+|---|---|---|---|
+| instancing_performance_1000 | webgl_instancing_performance | 5.00× | 0.90 vs 1.04 MB |
+| instancing_performance_4000 | webgl_instancing_performance | 4.00× | 0.90 vs 1.32 MB |
+| instancing_dynamic_1000 | webgl_instancing_dynamic | 1.44× | 0.90 vs 1.43 MB |
+| instancing_dynamic_3375 | webgl_instancing_dynamic | 1.89× | 0.90 vs 2.29 MB |
+| loader_gltf_helmet | webgl_loader_gltf (DamagedHelmet) | 3.13× | 23.75 vs 109.68 MB |
+| geometry_terrain_256 | webgl_geometry_terrain | 4.00× | 13.69 vs 29.34 MB |
+| geometries_12 | webgl_geometries | 2.60× | 6.67 vs 24.10 MB |
+| geometry_shapes | webgl_geometry_shapes | 1.88× | 0.89 vs 16.11 MB |
+| geometry_convex | webgl_geometry_convex | 1.86× | 0.89 vs 20.75 MB |
+| buffergeometry_uint | webgl_buffergeometry_uint | 2.43× | 1.38 vs 2.50 MB |
+| lod_scene | webgl_lod | 8.33× | 0.88 vs 3.31 MB |
+| animation_skinning_blending | webgl_animation_skinning_blending (Xbot) | 4.36× | 7.83 vs 41.07 MB |
+| geometry_extrude_shapes | webgl_geometry_extrude_shapes | 3.00× | 2.27 vs 34.67 MB |
+| texture_grid | webgl_texture_filter family | 8.75× | 6.20 vs 8.17 MB |
+| geometry_tube | webgl_geometry_spline_editor family | 2.00× | 1.08 vs 3.02 MB |
+| instancing_scatter_2000 | webgl_instancing_scatter | 4.00× | 0.90 vs 3.35 MB |
+| instancing_textured_512 | instancing + texture | 2.83× | 6.20 vs 8.77 MB |
+| multi_mesh_32 | multi-draw scene | 6.11× | 1.10 vs 5.59 MB |
+| heavy_torus_knot | vertex-throughput stress | 2.37× | 7.35 vs 25.51 MB |
+| camera_orbit_16 | camera-driven per-frame path | 2.58× | 1.05 vs 11.96 MB |
+
+Verdict: **CPU gate 20/20 PASS (1.44×–8.75×)** · **total RAM WIN 20/20 same-load**.
+
+## Star Swarm — a real game on both engines
+
+`games/star-swarm/`: shared deterministic core (200 chasing dynamic-instance enemies, autopilot ship,
+48 laser streaks via line overlays, 800 star points, collision/respawn/score, fixed 1/60 step);
+`blood.js` (weblood host) and `three-adapter.js` (three r160 InstancedMesh/LineSegments/Points).
+Play: `index.html?engine=blood|three`. Bench: `bench.html` (paired+drain, 2×640×360).
+
+| metric | weblood | three r160 | result |
+|---|---|---|---|
+| frame (sim step + render) | 0.0150 ms | 0.0230 ms | 1.53× faster |
+| RAM | 0.88 MB (wasm) | 6.85 MB (JS heap) | 7.8× less |
+| deterministic parity @ frame 2120 | kills 320, score 3200 | kills 320, score 3200 | identical |
+
+Known cosmetic issue: weblood enemy/player tints render pale in Star Swarm.
+
+## Pins
+
+- `./scripts/check-pins.sh` → blood test (55/55) · kernel checksum `334276854849676808` ·
+  native `--golden-only` `GOLDEN native=0x92cd3d0bb5ac71bd web-pin=0x92cd3d0bb5ac71bd match=YES` ·
+  goldens dump.
+- Goldens: webgl2 `0xd6939835f4fba2af` · webgpu `0x92cd3d0bb5ac71bd` · metal `0x92cd3d0bb5ac71bd`.

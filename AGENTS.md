@@ -3,8 +3,8 @@
 ## What this project is
 
 A Three.js-shaped game engine whose core is 100% Blood, compiled to zero-import wasm,
-with a thin JS host. Plan: `docs/PLAN.md`. ABI: `docs/ARCHITECTURE.md` (frozen at v1
-once Phase 2 ships — changes require a version bump, never a silent reorder).
+with a thin JS host. Docs: README.md (index) · docs/ARCHITECTURE.md · docs/ABI.md · docs/FEATURES.md ·
+docs/GAPS.md · docs/GOAL.md. ABI: docs/ABI.md — changes require a version bump, never a silent reorder.
 
 ## Hard rules
 

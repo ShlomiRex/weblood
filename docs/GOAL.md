@@ -1,7 +1,7 @@
 # GOAL — weblood = a three.js-parity WebAssembly engine that beats three.js on every scene we claim to support
 
 This is the north star, written so it can be checked mechanically by the
-benchmark suite (`bench/EXAMPLES.md`, `bench/examples.html`) and the pins
+benchmark suite (`bench/BENCHMARKS.md`, `bench/examples.html`) and the pins
 (`kernel/sim/stepper.blood`, `bench/sums.tsv`, `bench/goldens.tsv`, 55 tests).
 
 ## WHAT "REACHED" MEANS (the bar, no wiggle room)
@@ -47,7 +47,7 @@ benchmark suite (`bench/EXAMPLES.md`, `bench/examples.html`) and the pins
    (`native/main.m`) reach the same feature set and their own goldens before
    the goal counts as complete.
 7. **Every phase ends with**: `blood test` + checksum + golden + full suite run
-   and a logged CPU/RAM table in `bench/EXAMPLES.md`. A phase that regresses a
+   and a logged CPU/RAM table in `bench/BENCHMARKS.md`. A phase that regresses a
    pin gets reverted, not re-pinned.
 
 ## MILESTONES (unlock order, each with its own exit criterion)
@@ -71,8 +71,8 @@ benchmark suite (`bench/EXAMPLES.md`, `bench/examples.html`) and the pins
 
 - example page renders correctly (screenshot via CDP `window.__demo`)
 - bench scenario in the suite: CPU + RAM + render-info probes
-- suite re-run logged in `bench/EXAMPLES.md` (CPU and RAM speedup columns for both)
-- `docs/PHASE4-FEATURES.md` updated
+- suite re-run logged in `bench/BENCHMARKS.md` (CPU and RAM speedup columns for both)
+- `docs/FEATURES.md` updated
 - commit pushed with checksum / golden / test pins intact
 
 ## OUT OF SCOPE / HONESTY RULES
@@ -94,7 +94,7 @@ smaller in total memory than three.js in every scenario, with pins green and
 WebGL2 + WebGPU + Metal at parity.**
 
 
-M12 parity audit + staged plan: docs/M12-PARITY.md
+M12 parity audit + staged plan: docs/FEATURES.md (M12 stages) and docs/GAPS.md §12
 
 
 ## Status snapshot (appended by working loop — supersedes stale rows above)
@@ -113,7 +113,7 @@ Done criteria:
    because the three-side JS-heap capture read ~0 while the scene is
    texture-dominated (instancing_textured_512: 6.20 vs 5.35 MB; camera_orbit_16:
    1.05 vs 0.06 MB) — the heap metric itself is unstable across solo page loads
-   (documented in bench/EXAMPLES.md). Scene-data: WIN on the big scenes; small
+   (documented in bench/BENCHMARKS.md). Scene-data: WIN on the big scenes; small
    static scenes within ~0.1 MB of three (32 B/vertex vs three 24-32 B).
    Suggested explicit waiver: accept per-scenario total-RAM comparison measured
    in the same page load (suite run); under that protocol the two rows above
@@ -121,7 +121,7 @@ Done criteria:
 5. M12 WebGPU + Metal parity: P1 (ambient), P2 (tone mapping + exposure) and P3 base (per-pixel FS lighting) are
    implemented in both WGSL and Metal, goldens verified; P2b emissive map,
    P3 FS per-pixel lighting/normal maps, P4 shadows, P5 post/overlays/KTX2,
-   P6 env + skinning parity remain open. See docs/M12-PARITY.md.
+   P6 env + skinning parity remain open. See docs/FEATURES.md (M12 stages) and docs/GAPS.md §12.
 
 CPU gate: PASS on every measurable scenario (1.35x-7.00x) under the official
 paired+drain protocol (order-balanced blocks, gl.finish + 1x1 readPixels per

@@ -136,12 +136,12 @@ verts/18i, shiny), 2 quad (4v/6i, matte).
 - `window.__wl.golden()` in the example → pinned `bench/goldens.tsv`: webgl2 `0x57c67b4fd2a0fbf`,
   webgpu/native-metal `0x8d4054537d642325` (ABI v8 shader branch shifted Metal codegen by an ULP).
 - `bench/examples.html` — official three.js r160 examples ported 1:1 (apples-to-apples
-  CPU benchmarks; gate: weblood ≥ three.js on every example; archive in bench/EXAMPLES.md).
+  CPU benchmarks; gate: weblood ≥ three.js on every example; protocol and results: bench/BENCHMARKS.md).
 - (removed: `bench/compare.html` — legacy twin table) — steady-state CPU table + committed gate: weblood frame speedup
   ≥1.25× vs the three.js twin at every N (currently 4.7× / 2.7× / 1.9× at N=500/2000/8000;
-  see docs/PHASE3-FINDINGS.md).
+  see docs/ARCHITECTURE.md).
 - glTF (`wl_gltf_load`): native tests in `kernel/gltf/buffers.blood`; browser check in
-  `examples/04-gltf-model/` (textured gem + spawned base quad; see docs/PHASE4-FINDINGS.md).
+  `examples/04-gltf-model/` (textured gem + spawned base quad; see docs/FEATURES.md).
 - (removed: old synthetic `bench/scenarios.html`) — 13 scenarios (tunnel sim/emit/frame at
   multiple N, static props, glTF scenes), gate all twin scenarios ≥1.25×; archive in
-  `bench/RESULTS.md`.
+  `bench/BENCHMARKS.md`.
