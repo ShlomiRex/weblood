@@ -108,3 +108,8 @@ Checksum 13653331373276407304, pins 55/55, goldens unchanged.
 ## Optimization pass 5 — ENT_CAP 524288 (ABI 23)
 Cap 524,288; external ramp weblood 256,000 max N @60fps, ref-N render CPU 5.15 -> 2.00 ms (vs three-instanced 1.75).
 Checksum 16367279243278034440, pins 55/55, goldens unchanged.
+
+
+## Optimization pass 6 — setBatchEuler (2027-01-01)
+One-pass bulk API from sim Euler arrays; external cubes ramp weblood 288,000 max N @60fps = tie with three-instanced (playcanvas 384,000),
+render CPU @5k 1.80 vs three 1.70 ms. Host-only change (no ABI change); pins 55/55 goldens unchanged.

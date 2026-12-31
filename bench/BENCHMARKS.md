@@ -544,3 +544,17 @@ Capacity: weblood cannot exceed 4096 entities per scene (kernel ENT_CAP), so its
   | three-mesh | 15,000 | 4% | 9.30 |
   weblood now passes at 256k, fails the 512k step on frame budget (CPU-bound, not cap-bound: cap is 524,288).
   Ref-N CPU 5.15 -> 2.00 ms (shrinkBatch despawns the tail; close to three-instanced 1.75).
+
+
+### Optimization pass 6 — setBatchEuler single-pass bulk API
+- New host `setBatchEuler(bi, x,y,z, rx,ry,rz, sx,sy,sz, r,g,b, n)`: reads sim arrays directly, composes YXZ quaternion + writes entity/static state in one loop (no intermediate 13-float buffer, ~half the stores).
+- External webgl-engine-bench cubes ramp (quick, headed Chromium 153, M1):
+  | scene | max N @60fps | vs best | render CPU @5k |
+  |---|---|---|---|
+  | playcanvas-instanced | 384,000 | 100% | 1.60 |
+  | littlejs-instanced | 320,000 | 83% | 1.55 |
+  | **weblood** | **288,000** | **75%** | **1.80** |
+  | three-instanced | 288,000 | 75% | 1.70 |
+  | littlejs | 80,000 | 21% | 1.20 |
+  | three-mesh | 15,000 | 4% | 9.30 |
+  weblood TIES three-instanced at 288,000 max N @60fps (was 4,096 at campaign start, 70x). 512k next ramp step still over budget.

@@ -25,14 +25,7 @@ export default {
   },
   frame() {
     const { x, y, z, rx, ry, rz, r, g, b } = this.sim;
-    for (let i = 0; i < n; i++) {
-      const o = i * 13;
-      const cx = Math.cos(rx[i] / 2), sx = Math.sin(rx[i] / 2), cy = Math.cos(ry[i] / 2), sy = Math.sin(ry[i] / 2), cz = Math.cos(rz[i] / 2), sz = Math.sin(rz[i] / 2);
-      data[o] = x[i]; data[o + 1] = y[i]; data[o + 2] = z[i];
-      data[o + 3] = cy * sx * cz + cx * sy * sz; data[o + 4] = cx * sy * cz - cy * sx * sz; data[o + 5] = cy * cx * sz - sy * sx * cz; data[o + 6] = cy * cx * cz + sy * sx * sz;
-      data[o + 7] = 1; data[o + 8] = 1; data[o + 9] = 1; data[o + 10] = r[i]; data[o + 11] = g[i]; data[o + 12] = b[i];
-    }
-    eng.setBatchTransforms(bi, data, n);
+    eng.setBatchEuler(bi, x, y, z, rx, ry, rz, 1, 1, 1, r, g, b, n);
     eng.render();
   },
 };

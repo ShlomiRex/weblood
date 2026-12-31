@@ -828,6 +828,22 @@ export class Weblood {
     }
     s[ABI.H_DIRTY_MIN] = mn; s[ABI.H_DIRTY_MAX] = mx; s[ABI.H_SCENE_GEN] += 1;
   }
+  // one-pass bulk update from Euler arrays (YXZ): x,y,z,rx,ry,rz,r,g,b are arrays (sim fields), uniform scale
+  setBatchEuler(bi, x, y, z, rx, ry, rz, sx, sy, sz, r, g, b, n) {
+    const ids = this._batches[bi], s = this.state, st = ABI.STATIC_BASE;
+    if (n > this._batchN[bi]) n = this._batchN[bi];
+    let mn = ABI.ENT_CAP, mx = 0;
+    for (let i = 0; i < n; i++) {
+      const id = ids[i], e = ABI.ENT_DATA + (id - 1) * ABI.ENT_STRIDE, sl = id - 1, o = st + sl * ABI.STATIC_STRIDE;
+      s[e] = x[i]; s[e + 1] = y[i]; s[e + 2] = z[i]; s[e + 7] = sx; s[e + 8] = sy; s[e + 9] = sz;
+      const hx = rx[i] * 0.5, hy = ry[i] * 0.5, hz = rz[i] * 0.5;
+      const cx = Math.cos(hx), snx = Math.sin(hx), cy = Math.cos(hy), sny = Math.sin(hy), cz = Math.cos(hz), snz = Math.sin(hz);
+      const qx = cy * snx * cz + cx * sny * snz, qy = cx * sny * cz - cy * snx * snz, qz = cy * cx * snz - sny * snx * cz, qw = cy * cx * cz + sny * snx * snz;
+      s[o] = qx; s[o + 1] = qy; s[o + 2] = qz; s[o + 3] = qw; s[o + 4] = sx; s[o + 5] = sy; s[o + 6] = sz; s[o + 7] = 0; s[o + 8] = r[i]; s[o + 9] = g[i]; s[o + 10] = b[i]; s[o + 11] = 1;
+      if (sl < mn) mn = sl; if (sl + 1 > mx) mx = sl + 1;
+    }
+    s[ABI.H_DIRTY_MIN] = mn; s[ABI.H_DIRTY_MAX] = mx; s[ABI.H_SCENE_GEN] += 1;
+  }
   setPos(id, x, y, z) {
     // position lives in the drawlist instance record (uploaded every fresh frame)
     // -> no static-texture band upload needed
