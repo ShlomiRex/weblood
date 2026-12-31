@@ -297,3 +297,13 @@ open for both backends.
 Globals env/envBot (304 B globals); FS adds env.w * mix(envBot, env, wn.y*0.5+0.5)
 to lit; WGSL setEnv(top,bottom); verified pin off -> 0x59b63771605e5b13 on ->
 pin off; native --golden-only match=YES.
+
+
+### Star Swarm game (games/star-swarm)
+A non-trivial game (autopilot arena shooter: 200 dynamic-instance enemies chasing a
+figure-8 strafing ship, 48 laser streaks via line overlays with per-frame
+updateOverlay, 800 star points, collision + respawn + scoring, fixed 1/60 step)
+implemented on both engines sharing core.js. Deterministic parity verified
+(kills/score identical at frame 2120). Paired+drain: weblood 0.0150 ms vs three
+0.0230 ms -> 1.53x; RAM 0.88 vs 6.85 MB. Files: games/star-swarm/{core,blood,
+three-adapter}.js, index.html (playable ?engine=), bench.html (comparison).

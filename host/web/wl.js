@@ -343,8 +343,17 @@ export class Weblood {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
     gl.bindVertexArray(null);
-    const o = { vao, count: positions.length / 3, mode: gl.LINES, color };
+    const o = { vao, vbo, count: positions.length / 3, mode: gl.LINES, color };
     this.overlays.push(o);
+    this._invalidateDlist();
+    return o;
+  }
+  /** M7b: replace the vertex data of an overlay created with addLines/addPoints. */
+  updateOverlay(o, positions) {
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, o.vbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, positions instanceof Float32Array ? positions : new Float32Array(positions));
+    o.count = positions.length / 3;
     this._invalidateDlist();
     return o;
   }

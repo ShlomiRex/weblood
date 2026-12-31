@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Star Swarm — paired performance comparison</title>
+<style>html,body{margin:0;background:#0b0c10;color:#e8e8ef;font:12px/1.5 "SF Mono",Menlo,monospace}
+canvas{display:block;border:1px solid #2a2f3e} #wrap{display:flex;gap:8px;padding:8px}
+pre{padding:0 12px;white-space:pre-wrap}</style></head><body>
+<div id="wrap"><div><div>weblood</div><canvas id="cb" width="640" height="360"></canvas></div>
+<div><div>three.js r160</div><canvas id="ct" width="640" height="360"></canvas></div></div>
+<pre id="out">running…</pre>
+<script type="importmap">{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }</script>
+<script type="module">
+import { setupBlood } from './blood.js';
+import { setupThree } from './three-adapter.js';
+const out = document.getElementById('out');
+const W = 640, H = 360;
+try {
+  const heap0 = (performance.memory && performance.memory.usedJSHeapSize) || 0;
+  const b = await setupBlood(document.getElementById('cb'), W, H);
+  const t = await setupThree(document.getElementById('ct'), W, H);
+  const heap1 = (performance.memory && performance.memory.usedJSHeapSize) || 0;
+  const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+  // warmup (alternating), then drain
+  for (let i = 0; i < 120; i++) { b.frame(); t.frame(); }
+  b.drain(); t.drain();
+  const B = 100, R = 20, bs = [], ts = [];
+  for (let r = 0; r < R; r++) {
+    let t0;
+    if ((r & 1) === 0) {
+      t0 = performance.now(); for (let i = 0; i < B; i++) b.frame(); bs.push((performance.now() - t0) / B); b.drain();
+      t0 = performance.now(); for (let i = 0; i < B; i++) t.frame(); ts.push((performance.now() - t0) / B); t.drain();
+    } else {
+      t0 = performance.now(); for (let i = 0; i < B; i++) t.frame(); ts.push((performance.now() - t0) / B); t.drain();
+      t0 = performance.now(); for (let i = 0; i < B; i++) b.frame(); bs.push((performance.now() - t0) / B); b.drain();
+    }
+  }
+  const bm = med(bs), tm = med(ts);
+  const res = {
+    game: { enemies: 200, bullets: 48, stars: 800, killsBlood: b.game.kills, killsThree: t.game.kills, scoreBlood: b.game.score, scoreThree: t.game.score, frames: b.game.frame },
+    bloodMs: +bm.toFixed(4), threeMs: +tm.toFixed(4), ratio: +(tm / bm).toFixed(2),
+    bloodRamMB: +(b.ram().total / 1048576).toFixed(2), wasmMB: +(b.ram().wasmBytes / 1048576).toFixed(2), glMB: +(b.ram().glBytes / 1048576).toFixed(2),
+    threeHeapMB: +((performance.memory ? (heap1 - heap0) + t.ram().heapBytes : 0) / 1048576).toFixed(2),
+    info: { blood: b.info(), three: t.info() },
+  };
+  window.__result = res;
+  out.textContent = JSON.stringify(res, null, 2);
+} catch (e) {
+  window.__err = String(e && e.stack || e);
+  out.textContent = 'ERROR ' + window.__err;
+}
+</script></body></html>

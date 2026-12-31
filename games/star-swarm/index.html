@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Star Swarm — weblood vs three.js game</title>
+<style>html,body{margin:0;height:100%;background:#020208;overflow:hidden}canvas{position:absolute;inset:0;width:100vw;height:100vh}
+#hud{position:fixed;top:8px;left:10px;color:#dfe7ff;font:12px/1.5 "SF Mono",Menlo,monospace;white-space:pre;text-shadow:0 1px 2px #000;pointer-events:none}
+a{color:#7fd7ff}</style></head><body>
+<canvas id="c"></canvas><div id="hud">loading…</div>
+<script type="importmap">{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }</script>
+<script type="module">
+import { DT } from './core.js';
+const q = new URLSearchParams(location.search);
+const engine = q.get('engine') || 'blood';
+const canvas = document.getElementById('c'), hud = document.getElementById('hud');
+const W = Math.min(innerWidth, 1280), H = Math.min(innerHeight, 720);
+canvas.width = W; canvas.height = H;
+const mod = engine === 'three' ? await import('./three-adapter.js') : await import('./blood.js');
+const g2 = engine === 'three' ? await mod.setupThree(canvas, W, H) : await mod.setupBlood(canvas, W, H);
+let frames = 0, t0 = performance.now(), fps = 0, last = performance.now();
+function loop(now) {
+  const dtReal = (now - last) / 1000; last = now;
+  const n = Math.max(1, Math.min(4, Math.round(dtReal / DT)));
+  for (let i = 0; i < n; i++) g2.frame();
+  frames += n;
+  if ((frames & 15) < n) {
+    const el = (performance.now() - t0) / 1000; fps = frames / el;
+    hud.textContent = `STAR SWARM · engine=${engine} · autopilot · score ${g2.game.score}  kills ${g2.game.kills}\n` +
+      `enemies ${g2.game.enemies.filter(e => e.alive).length} / 200   bullet streaks ${g2.game.bullets.filter(b => b.life > 0).length}   fps ${fps.toFixed(0)}\n` +
+      `compare: <a href="?engine=blood">?engine=blood</a>  ·  <a href="?engine=three">?engine=three</a>  ·  bench: <a href="bench.html">bench.html</a>`;
+  }
+  window.__demo = { engine, frames, score: g2.game.score, kills: g2.game.kills, fps: +fps.toFixed(1) };
+  requestAnimationFrame(loop);
+}
+window.__demo = { engine, frames: 0, score: 0, kills: 0, fps: 0 };
+requestAnimationFrame(loop);
+</script></body></html>

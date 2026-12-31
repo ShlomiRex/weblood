@@ -889,3 +889,18 @@ instancing_performance_4000 (not re-run; twin of the 1000 case) and the
 remaining rows match the expected 1.44x-8.75x range. All host changes from
 this session (rt texture unit 7, explicit viewport, overlays, env/post hooks
 default off) leave the suite green.
+
+
+## Star Swarm — a real game on both engines (paired+drain)
+
+`games/star-swarm/`: shared deterministic core (`core.js`: 200 chasing enemies as dynamic instances, autopilot ship firing laser streaks via line overlays, 800 star points, distance collision, respawn, scoring; mulberry32(1337), fixed 1/60 step) + `blood.js` (weblood: setPos/setQuat/setScale per enemy, updateOverlay laser vertices, addPoints stars, setEnv ambient) + `three-adapter.js` (three r160: InstancedMesh with per-frame setMatrixAt, LineSegments with dynamic position attribute, Points, MeshPhongMaterial, fog, ambient+point light). Playable page `index.html?engine=blood|three` (autopilot, HUD score/kills/fps); bench page `bench.html` (paired+drain, 2x640x360 canvases).
+
+Deterministic parity: at frame 2120 both games report kills 320, score 3200 (identical simulation).
+
+| metric | weblood | three r160 | result |
+|---|---|---|---|
+| frame time (core step + render) | 0.0150 ms | 0.0230 ms | **1.53× faster** |
+| RAM | 0.88 MB (wasm 0.88 + GL 0) | 6.85 MB (JS heap) | **7.8× less** |
+| draw info | visible 128, overlays 2 | 4 calls, 2 412 tris | - |
+
+Note: weblood enemy/player tints render pale (tint band colors did not show red/cyan as intended) — cosmetic issue in this game; three side shows red swarm/cyan ship.
