@@ -309,9 +309,11 @@ export class OrthographicCamera extends Object3D {
 
 // ── geometry ────────────────────────────────────────────────────────────────
 export class BufferAttribute {
-  constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array ? array.length / itemSize : 0; this.needsUpdate = false; this.usage = 0; }
+  constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array ? array.length / itemSize : 0; this.updateRanges = []; this.needsUpdate = false; this.usage = 0; }
   setXYZ(i, x, y, z) { const o = i * this.itemSize; this.array[o] = x; this.array[o + 1] = y; this.array[o + 2] = z; return this; }
   set(i, x, y, z) { return arguments.length === 2 ? this.setX(i, x) : this.setXYZ(i, x, y, z); }
+  addUpdateRange(start, count) { this.updateRanges.push({ start, count }); return this; }
+  clearUpdateRanges() { this.updateRanges.length = 0; return this; }
   setUsage(u) { this.usage = u; return this; }
   setNeedsUpdate() { this.needsUpdate = true; }
   getX(i) { return this.array[i * this.itemSize]; }
