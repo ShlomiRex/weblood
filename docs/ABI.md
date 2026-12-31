@@ -1,8 +1,8 @@
-# weblood ABI v3
+# weblood ABI v4
 
 The complete host ↔ kernel contract. Three sources must stay in sync:
 `kernel/scene/caps.blood` (source of truth), `host/web/wl.js` (`ABI` object), this file.
-Bump `wl_version()` on any change (v1 → v2: lights block, geo registry, mesh-grouped commands; v2 → v3: dense active list, static per-slot region, 4-float instance records).
+Bump `wl_version()` on any change (v1 → v2: lights block, geo registry, mesh-grouped commands; v2 → v3: dense active list, static per-slot region, 4-float instance records; v3 → v4: glTF loader, wl_hero, geo region 1M floats, MAX_MESH 16).
 
 Everything crossing the ABI is **f32** in flat linear memory. Numbers only — no strings,
 no objects, no callbacks. The kernel has zero host imports.
@@ -11,11 +11,13 @@ no objects, no callbacks. The kernel has zero host imports.
 
 | export | JS call | returns |
 |---|---|---|
-| `wl_version` | `wl_version()` | ABI version (3) |
+| `wl_version` | `wl_version()` | ABI version (4) |
 | `wl_reset` | `wl_reset(statePtr, stateLen, seed)` | — |
 | `wl_step` | `wl_step(statePtr, stateLen, inputPtr, inputLen, dt)` | substeps run |
 | `wl_render` | `wl_render(statePtr, stateLen, viewPtr, viewLen, dlPtr, dlLen)` | instance count |
 | `wl_geo_build` | `wl_geo_build(geoPtr, geoLen)` | mesh count (called once at init) |
+| `wl_gltf_load` | `wl_gltf_load(jsonPtr, jsonLen, binPtr, binLen, geoPtr, geoLen)` | total mesh count (0 = parse failure) |
+| `wl_hero` | `wl_hero(statePtr, stateLen, mesh, scale)` | 1 = player re-skinned, 0 = no player |
 
 Host allocates all five regions once with `blood_alloc(bytes, 16)` after `__wasm_call_ctors()`.
 `dt` is clamped to [0, 0.1] s; sub-steps are exactly 1/60 s, max 8 per call.
@@ -96,13 +98,15 @@ Emit iterates the dense active list (O(live)), not all ENT_CAP slots.
 GPUs resolve visibility via the depth buffer; the kernel culls with a 6-plane frustum
 (sphere test per entity) in a single pass before emitting.
 
-### geo — 16 384 f32 (static, filled once by `wl_geo_build`)
+### geo — 1 048 576 f32 (4 MB; filled by `wl_geo_build`, appended by `wl_gltf_load`)
 
-`0` mesh count, `1` material count. Mesh table at `8`, stride 8:
+`0` mesh count, `1` material count, `2` data-end cursor (append point for glTF).
+Mesh table at `8`, stride 8 (MAX_MESH 16):
 `[vert_off, vert_count, idx_off, idx_count, material_id, 0, 0, 0]` (offsets in f32 units;
 vertices are pos3 + nrm3 = 6 floats; indices are f32 integers relative to the mesh).
-Material table at `72`, stride 8: `[albedo r, g, b, spec_power, spec_intensity, 0, 0, 0]`.
-Data area starts at `136`. Built-in meshes: 0 cube (24v/36i, matte), 1 pyramid (18 flat
+Material table at `136`, stride 8: `[albedo r, g, b, spec_power, spec_intensity, 0, 0, 0]`.
+Data area starts at `200`. **Material id for a draw comes from the geo mesh registry**
+(host reads header `material_id`), not from the draw command. Built-in meshes: 0 cube (24v/36i, matte), 1 pyramid (18 flat
 verts/18i, shiny), 2 quad (4v/6i, matte).
 
 ## Verification
@@ -115,3 +119,5 @@ verts/18i, shiny), 2 quad (4v/6i, matte).
 - `bench/compare.html` — steady-state CPU table + committed gate: weblood frame speedup
   ≥1.25× vs the three.js twin at every N (currently 4.7× / 2.7× / 1.9× at N=500/2000/8000;
   see docs/PHASE3-FINDINGS.md).
+- glTF (`wl_gltf_load`): native tests in `kernel/gltf/buffers.blood`; browser check in
+  `examples/04-gltf-model/` (see docs/PHASE4-FINDINGS.md for scope and limits).

@@ -99,12 +99,13 @@ pub const KEY_UP: u64 = 16
 pub const KEY_DOWN: u64 = 32
 
 // ── geo region (static geometry + material staging) ─────────────────────────
-pub const GEO_FLOATS: u64 = 16384
+pub const GEO_FLOATS: u64 = 1048576
 pub const G_MESH_COUNT: u64 = 0
 pub const G_MAT_COUNT: u64 = 1
+pub const G_DATA_END: u64 = 2
 pub const G_MESH_TBL: u64 = 8
 pub const MESH_HDR: u64 = 8
-pub const MAX_MESH: u64 = 8
+pub const MAX_MESH: u64 = 16
 pub const G_MAT_TBL: u64 = G_MESH_TBL + MAX_MESH * MESH_HDR    // 72
 pub const MAT_HDR: u64 = 8
 pub const MAX_MAT: u64 = 8

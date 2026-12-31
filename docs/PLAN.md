@@ -176,14 +176,14 @@ lit scene, 60 fps, budgets green, goldens pinned.
 
 ## Phase 4 — Assets: glTF in Blood (≈2 weeks)
 
-- **4.1** `kernel/gltf/json.blood` — glTF JSON → arena structs (use `std.json`).
+- **4.1** `kernel/gltf/json.blood` — glTF JSON → arena structs (use `std.json`). **[done, ABI v4]**
 - **4.2** `kernel/gltf/buffers.blood` — binary buffer views, accessors (POSITION/NORMAL/
   TEXCOORD/indices), min/max bounds for culling.
 - **4.3** Quantization pass: positions → f16 or u16 normalized where acceptable; measure
   upload size vs precision on the examples.
 - **4.4** Host texture upload path (PNG/JPEG decode stays JS-side — decode is host work,
   pixels flow through `geo` staging).
-- **4.5** `examples/04-gltf-model/` — Blender-exported glTF scene, checksums + budgets.
+- **4.5** `examples/04-gltf-model/` — Blender-exported glTF scene, checksums + budgets. **[done in spirit: generated 2-mesh glTF (gem + base), example page, HUD, golden hash unchanged; base mesh loaded but not spawned — needs wl_spawn]**
 
 ---
 

@@ -1,0 +1,157 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "weblood examples/04-gltf-model (generated)"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0,
+    1
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "gem"
+  },
+  {
+   "mesh": 1,
+   "name": "base"
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "model.bin",
+   "byteLength": 300
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 72
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 72,
+   "byteLength": 72
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 144,
+   "byteLength": 48
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 192,
+   "byteLength": 48
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 240,
+   "byteLength": 48
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 288,
+   "byteLength": 12
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 6,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 6,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 4,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5126,
+   "count": 4,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5123,
+   "count": 24,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5123,
+   "count": 6,
+   "type": "SCALAR"
+  }
+ ],
+ "materials": [
+  {
+   "name": "gem",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.25,
+     0.75,
+     0.95,
+     1.0
+    ],
+    "roughnessFactor": 0.15,
+    "metallicFactor": 0.0
+   }
+  },
+  {
+   "name": "base",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.34,
+     0.35,
+     0.44,
+     1.0
+    ],
+    "roughnessFactor": 0.8,
+    "metallicFactor": 0.0
+   }
+  }
+ ],
+ "meshes": [
+  {
+   "name": "gem",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1
+     },
+     "indices": 4,
+     "material": 0
+    }
+   ]
+  },
+  {
+   "name": "base",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 2,
+      "NORMAL": 3
+     },
+     "indices": 5,
+     "material": 1
+    }
+   ]
+  }
+ ]
+}

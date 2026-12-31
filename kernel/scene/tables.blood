@@ -174,6 +174,9 @@ pub fn set_tint(mut state: [f32], h: u64, c: wl.math.Vec3) {
 pub fn mesh(state: [f32], h: u64) -> f32 { state[ent_base(h) + E_MESH] }
 
 @budget(max_heap_allocs: 0)
+pub fn set_mesh(mut state: [f32], h: u64, m: f32) { state[ent_base(h) + E_MESH] = m }
+
+@budget(max_heap_allocs: 0)
 pub fn kind(state: [f32], h: u64) -> f32 { state[ent_base(h) + E_KIND] }
 
 @budget(max_heap_allocs: 0)

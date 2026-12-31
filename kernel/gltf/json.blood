@@ -1,0 +1,53 @@
+/// glTF JSON access helpers over std.json's dynamic Value DOM.
+///
+/// Every helper is total: a missing key, wrong type or unparsable number
+/// yields a neutral default (0 / 0.0 / Null) so the loader's happy path stays
+/// linear and the explicit checks happen in wl.gltf.load.
+namespace wl.gltf
+
+/// Parses JSON bytes into a Value tree (bounded depth 64).
+pub fn parse(bytes: [u8]) -> std.json.Value fails { std.json.Bad } {
+    std.json.decode_value_bytes(bytes, 64u64)?
+}
+
+/// Object field by key; Null when missing or not an object.
+pub fn field(v: std.json.Value, key: str) -> std.json.Value {
+    v.get(key) ?? std.json.Value.Null
+}
+
+/// Array element by index; Null when missing or not a list.
+pub fn elem(v: std.json.Value, i: u64) -> std.json.Value {
+    v.at(i) ?? std.json.Value.Null
+}
+
+/// Array length (0 for non-lists).
+pub fn list_len(v: std.json.Value) -> u64 {
+    match v {
+        .List { items } => items.len(),
+        _ => 0u64,
+    }
+}
+
+/// Number as u64 (0 when absent / not a number).
+pub fn as_u64(v: std.json.Value) -> u64 {
+    match v {
+        .Number { value } => std.num.parse_u64(value.text) ?? 0u64,
+        _ => 0u64,
+    }
+}
+
+/// Number as f32 (0.0 when absent / not a number).
+pub fn as_f32(v: std.json.Value) -> f32 {
+    match v {
+        .Number { value } => (std.num.parse_f64(value.text) ?? 0.0).to_f32(),
+        _ => 0.0,
+    }
+}
+
+/// Whether the value is a JSON number.
+pub fn is_num(v: std.json.Value) -> bool {
+    match v {
+        .Number { .. } => true,
+        _ => false,
+    }
+}

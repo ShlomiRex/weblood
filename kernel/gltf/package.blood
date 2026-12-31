@@ -1,5 +1,7 @@
-/// wl.gltf — see docs/PLAN.md Phase 1-4. Sugar-free: no capabilities, no FFI.
+/// wl.gltf — glTF 2.0 loader: JSON + binary buffer into the geo registry.
 Package {
     name: "wl.gltf"
+    deps: [Dep { name: "wl.scene" }, Dep { name: "wl.math" }]
+    test_deps: [Dep { name: "wl.drawlist" }]
     caps: []
 }

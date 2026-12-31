@@ -10,8 +10,9 @@ Package {
         Dep { name: "wl.sim" }
         Dep { name: "wl.cull" }
         Dep { name: "wl.drawlist" }
+        Dep { name: "wl.gltf" }
     ]
     caps: []
     test_caps: []
-    ffi: Ffi { symbols: ["wl_version", "wl_reset", "wl_step", "wl_render", "wl_geo_build", "wl_root"] }
+    ffi: Ffi { symbols: ["wl_version", "wl_reset", "wl_step", "wl_render", "wl_geo_build", "wl_gltf_load", "wl_hero", "wl_root"] }
 }

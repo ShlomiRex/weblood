@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: Phase 3 complete + ABI v3 perf fixes** — renderer v1 (geo registry, materials, staged lights, golden hash `0xa781995fd824a07c`) plus the two findings fixes: dense active list and compact 4-float instance records with a static per-slot GPU texture. Steady-state: weblood beats the warmed three.js twin by **4.7× / 2.7× / 1.9×** full-frame CPU at N=500/2000/8000 (gate ≥1.25× PASS). 47 tests, checksum `13260048706667335663`. Phase 4 (glTF) is next.
+**Status: Phase 4 (partial) — glTF 2.0 loader in the kernel (ABI v4)** — `wl.gltf` parses glTF JSON + binary into the geo registry (POSITION/NORMAL/indices, PBR material mapping), `wl_gltf_load` + `wl_hero` exports, `examples/04-gltf-model` renders a loaded gem (blue smooth-shaded octahedron, 5 meshes, golden hash still `0xa781995fd824a07c`, checksum still `13260048706667335663`). Deferred with honest notes: textures/UV (4.4), quantization (4.3), multi-primitive, node transforms, bounds-culling — see docs/PHASE4-FINDINGS.md. Kernel 160 KB cold-path (std.json DOM; hand-rolled scanner planned). 49 tests.
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

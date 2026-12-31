@@ -1,4 +1,4 @@
-// weblood host shell — engine host (ABI v3).
+// weblood host shell — engine host (ABI v4).
 //
 // Loads the kernel wasm, owns the five ABI regions (state, input, view,
 // drawlist, geo), uploads the kernel-built geometry registry as VAOs, renders
@@ -8,8 +8,8 @@
 // The numbers below mirror kernel/scene/caps.blood — keep all three in sync
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 export const ABI = {
-  VERSION: 3,
-  STATE_FLOATS: 294944, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 16384,
+  VERSION: 4,
+  STATE_FLOATS: 294944, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 1048576,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
   H_ALIVE: 5, H_FRAME: 6, H_ACC: 7, H_CAP: 8, H_SEED: 9, H_PREV_KEYS: 10,
@@ -27,7 +27,7 @@ export const ABI = {
   KEY_LEFT: 1, KEY_RIGHT: 2, KEY_RESTART: 4, KEY_ESC: 8, KEY_UP: 16, KEY_DOWN: 32,
   // geo registry
   G_MESH_COUNT: 0, G_MAT_COUNT: 1, G_MESH_TBL: 8, MESH_HDR: 8,
-  G_MAT_TBL: 72, MAT_HDR: 8, G_DATA: 136,
+  G_MESH_TBL: 8, MESH_HDR: 8, G_MAT_TBL: 136, MAT_HDR: 8, G_DATA: 200,
   MESH_VOFF: 0, MESH_VCOUNT: 1, MESH_IOFF: 2, MESH_ICOUNT: 3, MESH_MAT: 4,
   MAT_R: 0, MAT_G: 1, MAT_B: 2, MAT_SPEC_POW: 3, MAT_SPEC_INT: 4,
 };
@@ -94,6 +94,31 @@ export class Weblood {
   /** Fresh world (also reachable with the restart key bit). */
   reset(seed = 1) { this.e.wl_reset(this.sp, ABI.STATE_FLOATS, seed); }
 
+  /** Demo hook: player entity uses `mesh` at uniform `scale` (white tint). */
+  hero(mesh, scale) { return this.e.wl_hero(this.sp, ABI.STATE_FLOATS, mesh, scale) >>> 0; }
+
+  /** Loads glTF 2.0 (json + external .bin) through the kernel loader into the
+   *  geo registry, then rebuilds the GL mesh table. Returns total mesh count (0 = failed). */
+  async loadGltf(jsonUrl, binUrl) {
+    const [jres, bres] = await Promise.all([
+      fetch(jsonUrl, { cache: 'no-store' }), fetch(binUrl, { cache: 'no-store' }),
+    ]);
+    const jb = new Uint8Array(await jres.arrayBuffer());
+    const bb = new Uint8Array(await bres.arrayBuffer());
+    const jn = Math.max(jb.length, 4), bn = Math.max(bb.length, 4);
+    const jp = this.e.blood_alloc(jn, 16) >>> 0, bp = this.e.blood_alloc(bn, 16) >>> 0;
+    if (!jp || !bp) throw new Error('blood_alloc failed (gltf buffers)');
+    new Uint8Array(this.e.memory.buffer, jp, jb.length).set(jb);
+    new Uint8Array(this.e.memory.buffer, bp, bb.length).set(bb);
+    const total = this.e.wl_gltf_load(jp, jb.length, bp, bb.length, this.gp, ABI.GEO_FLOATS) >>> 0;
+    this.e.blood_free(jp, jn);
+    this.e.blood_free(bp, bn);
+    this.refreshViews();            // arena allocs may have grown memory
+    this.meshCount = total;
+    if (total > 0) this.initGL(this.canvas);   // rebuild VAOs incl. the new meshes
+    return total;
+  }
+
   /** Level-triggered key state; the kernel does edge detection itself. */
   setKey(bit, down) { if (down) this.keys |= bit; else this.keys &= ~bit; }
 
@@ -142,7 +167,6 @@ export class Weblood {
     for (let c = 0; c < cmds; c++) {
       const o = ABI.D_CMDS + c * ABI.CMD_STRIDE;
       const meshIx = this.dl[o + 1] | 0;
-      const matIx = this.dl[o + 2] | 0;
       const first = this.dl[o + 3] | 0;
       const count = this.dl[o + 4] | 0;
       const mesh = this.meshes[meshIx];
@@ -153,6 +177,7 @@ export class Weblood {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
       gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 16, base + 0); gl.vertexAttribDivisor(2, 1);
       gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 16, base + 12); gl.vertexAttribDivisor(3, 1);
+      const matIx = this.geo[ABI.G_MESH_TBL + meshIx * ABI.MESH_HDR + 4] | 0;   // mesh registry -> material
       const mat = this.materials[matIx] || this.materials[0];
       gl.uniform4f(this.uMatA, mat.r, mat.g, mat.b, mat.specPow);
       gl.uniform4f(this.uMatB, mat.specInt, 0, 0, 0);
