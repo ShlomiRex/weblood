@@ -184,23 +184,36 @@ export class Weblood {
     } catch (e) { /* not plain JSON (or malformed): fall back to growth loop */ }
     let total = 0;
     const before = this.meshCount | 0;
+    let trap = null;
     for (let attempt = 0; attempt < 8 && !total; attempt++) {
       new Uint8Array(this.e.memory.buffer, jp, jb.length).set(jb);
       new Uint8Array(this.e.memory.buffer, bp, bb.length).set(bb);
+      trap = null;
       try {
         total = this.e.wl_gltf_load(jp, jb.length, bp, bb.length, this.gp, this.geoCap) >>> 0;
-      } catch (e) { total = 0; }
+      } catch (e) { trap = e; total = 0; }
       // the kernel loader returns the *existing* mesh count when the geo region
       // is too small (no-op) — treat "nothing appended" as failure and grow
       if (total <= before) total = 0;
       if (!total) {
         if (this.geoCap >= ABI.MAX_GEO_FLOATS) break;
-        this._growGeo(Math.min(this.geoCap * 2, ABI.MAX_GEO_FLOATS));
+        try {
+          this._growGeo(Math.min(this.geoCap * 2, ABI.MAX_GEO_FLOATS));
+        } catch (e) { trap = trap || e; break; }   // reject the doc, don't trap
         this._invalidateDlist();
       }
     }
     this.e.blood_free(jp, jn);
     this.e.blood_free(bp, bn);
+    if (!total) {
+      // Distinguish "kernel rejected the document" (unsupported feature / caps)
+      // from "geo region too small": a trap or a loader no-op leaves the engine
+      // intact, so report it as a typed error instead of letting wasm traps leak.
+      const msg = trap ? String((trap && trap.message) || trap) : 'loader no-op';
+      const err = new Error('glTF rejected by kernel loader (' + msg + ')');
+      err.code = 'EWL_REJECTED';
+      throw err;
+    }
     if (!total) throw new Error('gltf load failed (geo region full or invalid glTF)');
     this.refreshViews();            // arena allocs may have grown memory
     this.meshCount = total;

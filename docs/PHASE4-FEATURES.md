@@ -54,10 +54,19 @@ Each sub-phase: implement, then re-run the official-example suite (CPU + RAM che
   pool change, not state-size growth in general). GL golden unchanged
   0xd6939835f4fba2af, native golden match=YES 0x57c67b4fd2a0fbf, replay OK,
   55/55, suite unchanged (CPU 2.0×–9.33×, RAM 0.88/23.75/10.95/6.51/1.75 MB).
-- 4.4b-remaining (next): animation blending (crossfade two clips — anim block
-  holds 1 clip today) + host loader-reject error path (distinguish 'kernel
-  rejected doc' from 'geo region too small' so `_growGeo` isn't called on
-  unsupported docs; r160 Flamingo.glb still surfaces that trap).
+- 4.4b-part2 DONE: loader-reject error path in `loadGltfData` — the retry loop
+  now records a wasm trap (`trap`) and wraps `_growGeo` in try/catch; if the doc
+  still can't load it frees its buffers and throws
+  `Error('glTF rejected by kernel loader (...)', code='EWL_REJECTED')`
+  instead of letting the grow retry trap escape.  Suite unchanged (host-only).
+  Finding: with ABI v13 caps, r160 Flamingo.glb loads WITHOUT trapping — but
+  as static: `geo[4..7]` = dur 0, skin joints 0, nodes 1, tracks 0 (anim block
+  base exists, empty).  So the remaining 4.4b work is the kernel loader's
+  skin/animation path for docs like Flamingo (skins[] + animation channels not
+  being consumed) and animation blending — not a caps problem.
+- 4.4b-remaining (next): fix the loader's skin/animation path for
+  skins[]-referenced docs (Flamingo.glb → 30+ joint skin, LINEAR tracks) and
+  add 2-clip crossfade blending (anim block holds 1 clip today).
   NOTE: r160 Flamingo.glb (skinned, multi-clip) is rejected by the current
   kernel loader and the failure surfaces as the grow-retry trapping in
   `_growGeo` — fix that error path (distinguish 'doc rejected' from 'region too
