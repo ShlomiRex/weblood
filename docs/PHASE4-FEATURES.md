@@ -16,9 +16,23 @@ Each sub-phase: implement, then re-run the official-example suite (CPU + RAM che
   RAM 0.88 / 23.75 / 10.95 / 6.51 / 1.75 MB (no regression; the post pass only
   costs when used, ~1 extra draw + 1 texture sample per pixel).
 
-## 4.2 Shadows (shadow maps) — NEXT
-- Kernel: light-space matrix for the sun (view staged in the view region),
-  caster draw list; host depth-only pipeline + PCF sample in the lit shader.
+## 4.2 Shadow maps — DONE
+- Kernel: `wl_render` now stages a sun light-space ortho VP in the free view
+  slots (view[76..91], column-major; basis from the sun dir, half-extent =
+  clamp(camera distance * 1.6, 20, 80), centred on the camera target).
+- Host: `setShadows(on, size=1024)` creates a DEPTH_COMPONENT24 texture + depth-
+  only FBO, a depth program (reuses the per-command VAOs — same vertex/instance
+  bindings, static texture for quat/scale), and the main pass samples the map
+  with 2x2 PCF on the sun term (`u_shadowVp/u_shadowMap/u_shadowOn/u_shadowTexel`,
+  bias 0.004, ambient kept at 50%). Shadow pass runs after the main draws in the
+  fresh path (1-frame lag for the map); cached-replay frames skip it (static
+  scene → shadow map stays valid). Off by default → default-path pixels, checksum,
+  golden `0xd6939835f4fba2af` unchanged.
+- Example: `examples/11-shadows/` — ported instancing scene + ground quad, sun
+  shadow map 1024², key S toggles shadows, orbit camera.
+- Perf check after 4.2: suite unchanged (shadows off by default): CPU 2.0×–7.5×,
+  RAM 0.88 / 23.75 / 10.95 / 6.51 / 1.75 MB. With shadows on: +1 depth pass over
+  the same commands (1024² depth, one extra draw per mesh command).
 
 ## 4.3 PBR-ish materials
 - Normal / metalRough / AO / emissive maps + tone mapping; decode all maps

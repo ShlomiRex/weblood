@@ -383,6 +383,59 @@ export class Weblood {
     return 1;
   }
 
+  /** Sun shadow map (Phase 4.2): depth-only FBO rendered from the kernel's
+   *  light-space VP (view[76..91]); the main pass samples it with 2x2 PCF. */
+  setShadows(on, size = 1024) {
+    if (!on) { this.shadows = false; this._invalidateDlist(); return this; }
+    const gl = this.gl;
+    this.shadows = true;
+    this.shadowSize = size;
+    if (!this.shadowTex) {
+      this.shadowTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, size, size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this.shadowFbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowTex, 0);
+      gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('shadow FBO incomplete');
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    if (!this.depthProg) {
+      const vs = `#version 300 es
+        layout(location=0) in vec3 a_pos;
+        layout(location=2) in vec3 a_ipos;
+        layout(location=3) in float a_slot;
+        uniform mat4 u_shadowVp; uniform sampler2D u_static;
+        vec4 qrot(vec4 q, vec3 v) { return vec4(2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v), 0.0) + vec4(v, 0.0); }
+        void main() {
+          int slot = int(a_slot + 0.5);
+          vec4 q = texelFetch(u_static, ivec2(0, slot), 0);
+          vec3 sc = texelFetch(u_static, ivec2(1, slot), 0).xyz;
+          vec3 wp = qrot(q, a_pos * sc).xyz + a_ipos;
+          gl_Position = u_shadowVp * vec4(wp, 1.0);
+        }`;
+      const fs = `#version 300 es\n precision highp float; void main() {}`;
+      const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+      this.depthProg = gl.createProgram();
+      gl.attachShader(this.depthProg, sh(gl.VERTEX_SHADER, vs));
+      gl.attachShader(this.depthProg, sh(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(this.depthProg);
+      if (!gl.getProgramParameter(this.depthProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(this.depthProg));
+      this.depthVp = gl.getUniformLocation(this.depthProg, 'u_shadowVp');
+      gl.useProgram(this.depthProg); gl.uniform1i(gl.getUniformLocation(this.depthProg, 'u_static'), 0);
+      gl.useProgram(this.prog);
+    }
+    this._invalidateDlist();
+    return this;
+  }
+
   /** Background / fog: clear colour rgb (linear 0..1), fog distance + colour. */
   setClear(r, g, b) { this.clearCol = [r, g, b]; return this; }
   setAmbient(r, g, b) { this.ambient = [r, g, b]; return this; }
@@ -552,6 +605,14 @@ export class Weblood {
       gl.uniform1f(this.uFog, this.fogFar);
       gl.uniform3fv(this.uFogCol, this.fogCol);
       gl.uniform3fv(this.uAmbient, this.ambient);
+      if (this.shadows) {
+        gl.uniformMatrix4fv(this.uShadowVp, false, this.view.subarray(76, 92));
+        gl.uniform2f(this.uShadowTexel, 1 / this.shadowSize, 1 / this.shadowSize);
+        gl.uniform1i(this.uShadowMap, 3);
+        gl.uniform1f(this.uShadowOn, 1.0);
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
+        gl.activeTexture(gl.TEXTURE0);
+      } else { gl.uniform1f(this.uShadowOn, 0.0); }
       // static texture: upload only the band that changed since the last frame
       const dmin = st[ABI.H_DIRTY_MIN] | 0, dmax = st[ABI.H_DIRTY_MAX] | 0;
       if (dmax > dmin) {
@@ -599,6 +660,27 @@ export class Weblood {
         gl.drawElementsInstanced(gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
       }
       gl.bindVertexArray(null);
+      if (this.shadows) {
+        // shadow depth pass over the same command VAOs (sun light-space VP)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
+        gl.viewport(0, 0, this.shadowSize, this.shadowSize);
+        gl.useProgram(this.depthProg);
+        gl.uniformMatrix4fv(this.depthVp, false, this.view.subarray(76, 92));
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        gl.colorMask(false, false, false, false);
+        for (let c = 0; c < cmds; c++) {
+          const cv = this._cmdVaos[c];
+          if (!cv) continue;
+          gl.bindVertexArray(cv.vao);
+          gl.drawElementsInstanced(gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
+        }
+        gl.colorMask(true, true, true, true);
+        gl.bindVertexArray(null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        gl.useProgram(this.prog);
+      }
     } else {
       // cached replay: same drawlist + view as the last frame — reuse GL state
       for (let c = 0; c < cmds; c++) {
@@ -689,12 +771,14 @@ export class Weblood {
       uniform mat4 u_vp;
       uniform vec4 u_ld[11];   // 0 sun dir | 1 sun color | 2.x light count | 3+2i point pos/radius | 4+2i color/intensity
       uniform float u_fog;     // fog distance (world z where fog reaches full colour)
+      uniform mat4 u_shadowVp; // sun light-space ortho VP (view[76..91])
       uniform vec3 u_ambient;  // flat ambient term (default black)
       uniform vec3 u_fogCol;   // fog/background colour
       uniform vec4 u_matA;     // albedo rgb, spec power
       uniform vec4 u_matB;     // spec intensity, -, -, -
       out vec3 v_col;
       out float v_fog;
+      out vec4 v_shadow;
       out vec2 v_uv;
       vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
       void main() {
@@ -719,6 +803,7 @@ export class Weblood {
           ln = normalize(sn);
         }
         vec3 wp = qrot(q, lp * sc) + a_ipos;
+        v_shadow = u_shadowVp * vec4(wp, 1.0);
         vec3 wn = normalize(qrot(q, ln));
         gl_Position = u_vp * vec4(wp, 1.0);
         vec3 lit = u_ambient + u_ld[1].rgb * max(dot(wn, u_ld[0].xyz), 0.0);
@@ -744,11 +829,32 @@ export class Weblood {
       precision mediump float;
       in vec3 v_col;
       in float v_fog;
+      in vec4 v_shadow;
       uniform vec3 u_fogCol;
+      uniform sampler2D u_shadowMap;
+      uniform float u_shadowOn;
+      uniform vec2 u_shadowTexel;
       in vec2 v_uv;
       uniform sampler2D u_tex;      // material baseColor texture (unit 1); 1x1 white default
       out vec4 o;
-      void main() { o = vec4(mix(u_fogCol, v_col * texture(u_tex, v_uv).rgb, v_fog), 1.0); }`;
+      void main() {
+        vec3 c = v_col * texture(u_tex, v_uv).rgb;
+        float sh = 1.0;
+        if (u_shadowOn > 0.5) {
+          vec3 sc = v_shadow.xyz * 0.5 + 0.5;
+          if (sc.x > 0.0 && sc.x < 1.0 && sc.y > 0.0 && sc.y < 1.0 && sc.z < 1.0) {
+            float d = sc.z - 0.004;
+            float sum = 0.0;
+            sum += step(d, texture(u_shadowMap, sc.xy).r);
+            sum += step(d, texture(u_shadowMap, sc.xy + vec2(u_shadowTexel.x, 0.0)).r);
+            sum += step(d, texture(u_shadowMap, sc.xy + vec2(0.0, u_shadowTexel.y)).r);
+            sum += step(d, texture(u_shadowMap, sc.xy + u_shadowTexel)).r;
+            sh = sum * 0.25;
+          } else { sh = 1.0; }
+        }
+        c *= mix(0.5, 1.0, sh);
+        o = vec4(mix(u_fogCol, c, v_fog), 1.0);
+      }`;
     const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const prog = gl.createProgram();
@@ -769,6 +875,10 @@ export class Weblood {
     this.uBones = gl.getUniformLocation(prog, 'u_bones');
     this.uFog = gl.getUniformLocation(prog, 'u_fog');
     this.uAmbient = gl.getUniformLocation(prog, 'u_ambient');
+    this.uShadowVp = gl.getUniformLocation(prog, 'u_shadowVp');
+    this.uShadowMap = gl.getUniformLocation(prog, 'u_shadowMap');
+    this.uShadowOn = gl.getUniformLocation(prog, 'u_shadowOn');
+    this.uShadowTexel = gl.getUniformLocation(prog, 'u_shadowTexel');
     this.ambient = [0, 0, 0];
     this.uFogCol = gl.getUniformLocation(prog, 'u_fogCol');
     if (!this.fogFar) { this.fogFar = 46.0; this.fogCol = [0.043, 0.047, 0.063]; this.clearCol = [0.043, 0.047, 0.063]; }
