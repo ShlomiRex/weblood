@@ -309,7 +309,7 @@ export class OrthographicCamera extends Object3D {
 
 // ── geometry ────────────────────────────────────────────────────────────────
 export class BufferAttribute {
-  constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array ? array.length / itemSize : 0; this.updateRanges = []; this.needsUpdate = false; this.usage = 0; }
+  constructor(array, itemSize, normalized = false) { this.array = array; this.itemSize = itemSize; this.normalized = !!normalized; this.count = array ? array.length / itemSize : 0; this.updateRanges = []; this.needsUpdate = false; this.usage = 0; }
   setXYZ(i, x, y, z) { const o = i * this.itemSize; this.array[o] = x; this.array[o + 1] = y; this.array[o + 2] = z; return this; }
   set(i, x, y, z) { return arguments.length === 2 ? this.setX(i, x) : this.setXYZ(i, x, y, z); }
   addUpdateRange(start, count) { this.updateRanges.push({ start, count }); return this; }
@@ -851,14 +851,26 @@ export class WebGLRenderer {
     else if (mat.map) { this._pendingTex = this._pendingTex || new Map(); if (!this._pendingTex.has(mat.map)) this._pendingTex.set(mat.map, []); this._pendingTex.get(mat.map).push(mat); }
     return o;
   }
+  _normFloat(attr) {
+    if (!attr || !attr.array) return null;
+    const a = attr.array, n = attr.count, isz = attr.itemSize;
+    if (a instanceof Float32Array && !attr.normalized) return a;
+    const div = attr.normalized ? (a instanceof Uint8Array ? 255 : a instanceof Uint16Array ? 65535 : a instanceof Int8Array ? 127 : a instanceof Int16Array ? 32767 : 1) : 1;
+    const out = new Float32Array(n * isz);
+    for (let i = 0; i < n * isz; i++) out[i] = a[i] / div;
+    return out;
+  }
   _meshIdFor(geo, mat) {
     const key = mat.id;
     if (geo._wl) { const hit = geo._wl.get(key); if (hit !== undefined) return hit; }
     const w = this._engine;
+    const pArr = typeof this._normFloat === 'function' ? this._normFloat(geo.attributes.position) : null;
+    let nArr = (!geo._needNormals && geo.attributes.normal) ? this._normFloat(geo.attributes.normal) : null;
+    if (nArr && geo.attributes.normal.itemSize === 4) { const c = nArr.length / 4, src = nArr, packed = new Float32Array(c * 3); for (let i = 0; i < c; i++) { packed[i*3] = src[i*4]; packed[i*3+1] = src[i*4+1]; packed[i*3+2] = src[i*4+2]; } nArr = packed; }
     const g = {
-      positions: geo.attributes.position ? geo.attributes.position.array : new Float32Array(0),
-      normals: (!geo._needNormals && geo.attributes.normal) ? geo.attributes.normal.array : null,
-      uvs: geo.attributes.uv ? geo.attributes.uv.array : null,
+      positions: pArr || new Float32Array(0),
+      normals: nArr,
+      uvs: geo.attributes.uv ? this._normFloat(geo.attributes.uv) : null,
       indices: geo.index ? geo.index.array : null,
     };
     let id; const st = __threeCompat.stats; const t0 = performance.now();
@@ -898,7 +910,8 @@ export class WebGLRenderer {
     if (colA && (mat.vertexColors || mat.isShaderMaterial) && colA.array && colA.array.length === vcount * colA.itemSize) {
       rgba = new Float32Array(vcount * 4);
       const isz = colA.itemSize, a = colA.array;
-      for (let i = 0; i < vcount; i++) { rgba[i*4] = a[i*isz]; rgba[i*4+1] = a[i*isz+1]; rgba[i*4+2] = a[i*isz+2]; rgba[i*4+3] = isz === 4 ? a[i*isz+3] : 1; }
+      const cdiv = colA.normalized ? (a instanceof Uint8Array ? 255 : a instanceof Uint16Array ? 65535 : 1) : 1;
+      for (let i = 0; i < vcount; i++) { rgba[i*4] = a[i*isz] / cdiv; rgba[i*4+1] = a[i*isz+1] / cdiv; rgba[i*4+2] = a[i*isz+2] / cdiv; rgba[i*4+3] = (isz === 4 ? a[i*isz+3] : cdiv) / cdiv; }
     }
     try {
       if (rgba) opts.mat = Object.assign({}, opts.mat, { vertexColors: true });
