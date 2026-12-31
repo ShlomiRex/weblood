@@ -21,7 +21,7 @@ export const ABI = {
   EVENTS_BASE: 147488, EV_MAX: 64, EV_STRIDE: 4,
   STATIC_BASE: 98336, STATIC_STRIDE: 12, ENT_CAP: 4096, ENT_FLAGS: 81952,
   ENT_DATA: 32, ENT_STRIDE: 20, E_QUAT_X: 3, E_SCALE_X: 7, E_MESH: 10,
-  G_SKIN_JOINTS: 5,
+  G_ANIM_BASE: 3, G_ANIM_DUR: 4, G_SKIN_JOINTS: 5, G_NODE_COUNT: 6, G_TRACK_COUNT: 7,
   // draw-list
   D_CMD_COUNT: 0, D_INST_COUNT: 1, D_CMDS: 16, CMD_STRIDE: 8, D_INST: 528, INST_STRIDE: 4,
   MAX_INST_FLOATS: 4096 * 4,
@@ -153,7 +153,9 @@ export class Weblood {
     }
     if (!json) throw new Error('GLB has no JSON chunk');
     const binU8 = new Uint8Array(bin || new ArrayBuffer(0));
-    return await this.loadGltfData(json, binU8, new URL('.', u).href, binU8);
+    let dir = u;
+    try { dir = new URL('.', u).href; } catch (e) { /* blob: URL -> no relative base */ }
+    return await this.loadGltfData(json, binU8, dir, binU8);
   }
 
   async loadGltfData(jb, bb, jsonUrl = null, glbBin = null) {

@@ -365,3 +365,22 @@ loader stores 0 channels for Xbot (scanner/channel parse — 201 channels, clip 
 "agree", sampler 0 input accessor count 56, LINEAR, targets node 66 translation)
 — test the loader against the same doc with a minimal focused probe; then the
 skinned fresh-path perf (cache emit when only bones change; upload only used bones).
+
+
+## CORRECTION — Xbot tracks were never 0 (bench probe bug)
+
+`ABI.G_TRACK_COUNT` / `G_NODE_COUNT` / `G_ANIM_DUR` were missing from the host
+ABI object, so the bench info read `geo[undefined]` -> 0. Added the constants
+(G_ANIM_BASE 3, G_ANIM_DUR 4, G_SKIN_JOINTS 5, G_NODE_COUNT 6, G_TRACK_COUNT 7)
+and the probe now reports the truth. Also fixed `loadGlb` on blob: URLs
+(`new URL('.', blob:)` throws — fall back to the raw URL).
+
+Xbot.glb at ABI v15: **joints 67, nodes 70, tracks 36, dur 1.83 s** — the loader
+was fine; the skin and clip A animate (36 of 201 channels fit the 96-track/2048-key
+caps). Run: **CPU 0.27× FAIL** — weblood 0.1475 ms vs three 0.0403 ms (animation
+now really running on both sides; weblood's cost is the skinned fresh path:
+step -> animator samples 36 tracks x 2 clips -> emit -> 64-bone palette upload +
+49k-tri skinned render every frame, no caching).
+
+Suite: 9/10 PASS (CPU 2.0x-5.5x), animation_skinning_blending 0.27x FAIL.
+Coverage: 10 / 20 scenarios.

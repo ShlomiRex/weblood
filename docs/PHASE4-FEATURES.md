@@ -104,5 +104,8 @@ Caps raised for character docs (Xbot.glb: 70 nodes / 67 joints / 7 clips /
 201 channels / 56 keys). Kernel caps OK; `u_bones[96]` in the GLSL triggered a
 wasm-unreachable trap in later scenarios (reproduced then bisected out: with
 `u_bones[64]` + clamped 64-bone palette upload the suite is 10/10 no trap).
-Xbot skin loads fully (67 joints) but its animation channels still parse to 0
-tracks — open loader bug to investigate next.
+Xbot: skin 67 joints, nodes 70, tracks 36, dur 1.83 s — animates correctly (the
+earlier 'tracks 0' was a bench probe reading a missing host ABI constant).
+Open: skinned/anim fresh-path perf (CPU 0.27x vs three on Xbot) — cache the
+emit when only bones change, upload only used bones, and prune the animator's
+per-frame work (70 nodes x 36 tracks x 2 clips).
