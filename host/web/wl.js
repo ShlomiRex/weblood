@@ -707,6 +707,43 @@ export class Weblood {
     return this;
   }
 
+  /** G2: static cube map from 6 face images, order [+X, -X, +Y, -Y, +Z, -Z] (CubeTexture equivalent). Returns a cube slot. */
+  async addCubeTexture(urls, opts = {}) {
+    if (!Array.isArray(urls) || urls.length !== 6) throw new Error('addCubeTexture: need 6 face urls [+X,-X,+Y,-Y,+Z,-Z]');
+    const gl = this.gl;
+    const imgs = [];
+    for (const u of urls) imgs.push(await createImageBitmap(await (await fetch(u, { cache: 'no-store' })).blob()));
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE14);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, t);
+    const faces = [gl.TEXTURE_CUBE_MAP_POSITIVE_X, gl.TEXTURE_CUBE_MAP_NEGATIVE_X, gl.TEXTURE_CUBE_MAP_POSITIVE_Y, gl.TEXTURE_CUBE_MAP_NEGATIVE_Y, gl.TEXTURE_CUBE_MAP_POSITIVE_Z, gl.TEXTURE_CUBE_MAP_NEGATIVE_Z];
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    for (let i = 0; i < 6; i++) gl.texImage2D(faces[i], 0, opts.srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, imgs[i]);
+    gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const ws = opts.wrap === 'clamp' ? gl.CLAMP_TO_EDGE : gl.REPEAT;
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, ws);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, ws);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_R, ws);
+    this.cubeTextures = this.cubeTextures || [];
+    const slot = this.cubeTextures.length;
+    this.cubeTextures[slot] = t;
+    this.cubeInfo = this.cubeInfo || [];
+    this.cubeInfo[slot] = { faces: urls.slice(), srgb: !!opts.srgb, width: imgs[0].width, height: imgs[0].height };
+    this.glMem.tex += Math.round(imgs[0].width * imgs[0].height * 4 * 1.33 * 8);
+    gl.activeTexture(gl.TEXTURE1);
+    return slot;
+  }
+  /** G2: use a cube slot as the scene environment (PBR kinds sample it with samplerCube; pass -1 to disable). */
+  setEnvCube(slot, intensity = 1) {
+    this.envCube = slot | 0;
+    this.envCubeOn = (slot | 0) >= 0 ? intensity : 0;
+    this._lastMat = -1; this._invalidateDlist();
+    return this;
+  }
+
   /** G2: DDS loader — uncompressed RGBA8 or compressed S3TC (DXT1/DXT3/DXT5) with full mip chain. */
   async addTextureDDS(url, opts = {}) {
     const buf = await (await fetch(url, { cache: 'no-store' })).arrayBuffer();
@@ -1429,6 +1466,7 @@ export class Weblood {
     gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.disp] || white);
     const envSlot = m.env | 0;
     gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, this.textures[envSlot] || white);
+    gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_CUBE_MAP, (this.cubeTextures && this.envCube >= 0 && this.cubeTextures[this.envCube]) || null);
     gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.mr] || white);
     gl.activeTexture(gl.TEXTURE1);
     if (cp) {
@@ -1486,6 +1524,7 @@ export class Weblood {
       gl.uniform1f(this.uBumpScale, mat.bumpScale);
       gl.uniform1f(this.uDispScale, mat.dispScale);
       gl.uniform1f(this.uMatEnvOn, envSlot ? 1.0 : 0.0);
+      if (this.uEnvCubeOn) gl.uniform1f(this.uEnvCubeOn, this.envCubeOn || 0.0);
     }
     const side = mat.side | 0;
     if (side === 2) { if (this._cullOn) { gl.disable(gl.CULL_FACE); this._cullOn = false; } }
@@ -1644,6 +1683,7 @@ export class Weblood {
       uniform highp vec4 u_ld[11]; uniform highp vec3 u_ambient; uniform highp vec4 u_matA; uniform highp vec4 u_matB;
       uniform highp vec3 u_envTop; uniform highp vec3 u_envBot; uniform highp float u_envOn;
       uniform highp sampler2D u_envMap; uniform highp float u_envMapOn;
+      uniform highp samplerCube u_envCube; uniform highp float u_envCubeOn;   // G2 cube env (samplerCube, unit 14)
       in highp vec3 v_wp; in highp vec3 v_wn; in highp vec3 v_tint; in highp vec3 v_colv;
       vec3 litFS(vec3 wp, vec3 wn) {
         vec2 envUV = vec2(atan(wn.z, wn.x) * 0.15915494 + 0.5, acos(clamp(wn.y, -1.0, 1.0)) * 0.31830989);
@@ -1800,6 +1840,7 @@ export class Weblood {
             vec3 direct = (kD * albedo / 3.14159 + specP) * u_ld[1].rgb * ndl;
             vec2 euv = vec2(atan(N.z, N.x) * 0.15915494 + 0.5, acos(clamp(N.y, -1.0, 1.0)) * 0.31830989);
             vec3 envMapC = u_envMapOn * texture(u_envMap, euv).rgb;
+            if (u_envCubeOn > 0.5) envMapC += textureLod(u_envCube, N, clamp(rough, 0.0, 1.0) * 5.0).rgb * 2.0;
             if (u_matEnvOn > 0.5) envMapC += textureLod(u_matEnvMap, euv, clamp(rough, 0.0, 1.0) * 5.0).rgb * 2.0;
             vec3 envC = u_ambient + u_envOn * mix(u_envBot, u_envTop, N.y * 0.5 + 0.5) + envMapC * (1.0 + u_matD.z);
             vec3 ambD = envC * albedo * (1.0 - metal) * 0.9;
@@ -1878,6 +1919,9 @@ export class Weblood {
     this.uEnvOn = gl.getUniformLocation(prog, 'u_envOn');
     this.uEnvMap = gl.getUniformLocation(prog, 'u_envMap');
     this.uEnvMapOn = gl.getUniformLocation(prog, 'u_envMapOn');
+    this.uEnvCube = gl.getUniformLocation(prog, 'u_envCube');
+    this.uEnvCubeOn = gl.getUniformLocation(prog, 'u_envCubeOn');
+    if (this.uEnvCube) gl.uniform1i(this.uEnvCube, 14);
     this.uShadowVp = gl.getUniformLocation(prog, 'u_shadowVp');
     this.uShadowMap = gl.getUniformLocation(prog, 'u_shadowMap');
     this.uShadowOn = gl.getUniformLocation(prog, 'u_shadowOn');

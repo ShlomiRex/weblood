@@ -100,6 +100,17 @@ parsing (alphaMode/cutoff, emissiveFactor+strength, occlusion/emissive/normal/me
 textures); demo examples/17-materials; GL golden 0xd6939835f4fba2af held throughout; WGPU/Metal
 parity debt rows in GAPS §12.
 
+**G2 (Textures & images) — COMPLETE.** All GAPS §4 rows ✅ GL or explicitly waived (EXR, TGA/PVR,
+ETC2/ASTC transcoder targets, cube render targets waived; video path implemented). Shipped: sampler
+controls (wrap clamp/repeat/mirror, 5 filters, EXT_texture_filter_anisotropic, glTF samplers[]); data /
+canvas / video textures + updateTexture; texture transform (offset/repeat/rotation + KHR_texture_transform
+on baseColor); Radiance .hdr RGBE -> RGBA16F; DDS (uncompressed + S3TC DXT1/3/5 full mip chain); KTX2
+Basis Universal transcode (ETC1S/UASTC -> BC1/BC3/RGBA8, vendored three-r160 transcoder); static cube
+maps (`addCubeTexture` + `setEnvCube` samplerCube); linear/sRGB colour management (SRGB8_ALPHA8 decode,
+glTF baseColor/emissive auto-tag, gated output encode); material unit slots flipped ✅; demo
+examples/18-textures; tests assets in examples/06-geometries (hdr/dds/ktx2/cube/uvquad). GL golden
+0xd6939835f4fba2af held throughout; WGPU/Metal parity debt rows added to GAPS §12.
+
 Pins: `blood test` 55/55 · checksum `334276854849676808` · webgl2 golden
 `0xd6939835f4fba2af` · webgpu = metal golden `0x92cd3d0bb5ac71bd` (native
 `--golden-only` match=YES) · gate script `./scripts/check-pins.sh`.

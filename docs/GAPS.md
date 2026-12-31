@@ -84,7 +84,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | HDR / EXR / RGBE loaders | ✅ GL (.hdr; EXR waived) | Radiance RGBE `.hdr` parser (new-style RLE + flat scanlines) -> RGBA16F float texture (`addTextureHDR`); probe (0.5,0.25,0) -> avg [126,63,0]. EXR **explicitly waived**: no EXR decoder in scope (rare on web; row waived in G2 exit) |
 | KTX2 / Basis Universal (compressed, GPU-transcoded) | ✅ GL | uncompressed vkFormat 37/43 (existing) + Basis Universal supercompressed (vkFormat 0, ETC1S supercomp 1 / UASTC supercomp 2) transcoded via vendored three-r160 `basis_transcoder.{js,wasm}` (`KTX2File`, `initializeBasis()`, full mip chain); target BC1/BC3 when S3TC is available else RGBA8. Probes: etc1s.ktx2 -> bc1 512x512 10 levels avg [217,0,0]; uastc.ktx2 -> bc1 avg [0,218,0] |
 | DDS / TGA / PVR loaders | ✅ DDS (TGA/PVR waived) | `addTextureDDS(url,opts)`: uncompressed RGBA8 + S3TC DXT1/DXT3/DXT5 (EXT_texture_compression_s3tc) with full mip-chain upload; probe DXT1 4x4 red -> avg [251,0,0]. TGA/PVR **explicitly waived** (no decoder in scope; DDS covers S3TC compressed delivery) |
-| CubeTexture / cube render targets | ❌ | — |
+| CubeTexture / cube render targets | ✅ GL static cube env (cube render targets waived) | `addCubeTexture([+X,-X,+Y,-Y,+Z,-Z], opts)` + `setEnvCube(slot, intensity)`; PBR kinds sample `samplerCube u_envCube` (unit 14) with roughness-LOD (`textureLod`, rough*5); probe metallic cube 0 -> 289 px avg [255,220,255] -> 0 off. Cube **render targets explicitly waived** (static environment cubes only; no dynamic per-frame cube RT) |
 | Texture wrap modes beyond CLAMP_TO_EDGE | ✅ GL | `addTexture(url,{wrap:'clamp'|'repeat'|'mirror'|[s,t]})`, `setTextureParams(slot,opts)`; glTF `samplers[]` parsed (wrapS/wrapT/minFilter; glTF default REPEAT) |
 | Mipmaps | ✅ GL | generateMipmap + per-texture filter choice (nearest/linear/nearestMipmap/linearMipmap/trilinear) |
 | Anisotropy | ✅ GL | EXT_texture_filter_anisotropic via `{aniso:N}` on addTexture/setTextureParams (clamped to MAX_TEXTURE_MAX_ANISOTROPY_EXT) |
@@ -209,6 +209,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ❌ debt | ❌ debt |
 | DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ❌ debt | ❌ debt |
 | colour space (sRGB decode / output encode, gated) | ✅ GL | ❌ debt | ❌ debt |
+| cube maps (static env samplerCube; cube RTs waived) | ✅ GL | ❌ debt | ❌ debt |
 | material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ❌ debt | ❌ debt |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ❌ | ❌ |
@@ -272,3 +273,13 @@ Every §2 row is either ✅ GL or explicitly waived / assigned to its own milest
 Texture transform → G2, Light map → G3, BLEND blending → G4, cube maps + PMREM chain + physical
 transmission/iridescence/volume + 8-weight skinning waiver → G11). WGPU/Metal parity debt for all G1
 features is tracked in §12.
+
+
+## G2 exit note (textures & images)
+
+Every §4 row is ✅ GL or explicitly waived: EXR decoder (waived), TGA/PVR loaders (waived — DDS covers
+S3TC), ETC2/ASTC transcoder targets (waived — host selects S3TC/BC1/BC3 else RGBA8), cube render targets
+(waived — static cube env maps only), video texture path (implemented, not exercised with a media file).
+Known host behaviours documented for users: the kernel built-in cube carries constant UVs (use a glTF
+mesh for textured demos), and `loadGltf`/`initGL` resets the texture table (create textures after loading
+meshes). WGPU/Metal parity debt for all G2 features is tracked in §12.

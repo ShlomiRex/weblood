@@ -82,3 +82,15 @@ pixel brightness distinct (phong 617, basic 753, lambert 643, toon 315, matcap 7
 depth 744, standard 288, stdMetal 269); emissive 617->743->617; bump/displacement/mr/env toggles
 reversible; custom shader fragments and hooks render (checker rgb 26,51,204 / hook constant red
 255,0,0). Per-row evidence is in docs/FEATURES.md G1 entries.
+
+
+## G2 textures showcase (examples/18-textures)
+
+Not a three.js suite scenario (suite stays 20/20) — a GL-host texture feature showcase cycling 12
+configurations on a UV-mapped quad (uvquad.gltf): PNG/JPEG with repeat+aniso, sRGB decode (SRGB8_ALPHA8),
+colour-management output encode, uvTransform, data texture with offset, KTX2 Basis ETC1S + UASTC
+(transcoded BC1), DDS S3TC DXT1, HDR RGBE as base and as HDR env, cube env (6 faces), emissive KTX2 map.
+Headless probe evidence: sampler params REPEAT/NEAREST/aniso 4 (max 16); uv transform red/green swap;
+HDR (0.5,0.25,0) -> avg [126,63,0]; DDS red -> avg [251,0,0]; KTX2 etc1s -> [217,0,0], uastc -> [0,218,0];
+colour mgmt grey 128 -> linear 126 / sRGB decode 54 / +encode 126; cube env 0 -> [255,220,255] -> 0;
+golden 0xd6939835f4fba2af held throughout.
