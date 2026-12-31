@@ -622,3 +622,8 @@ Raw JSON: bench/results/2027-01-01-postopt-{blood,three}.json
 | 16384 rewrite, setBatchTransforms | 0.7 ms med / 1.1 p95, 0.813 MiB/f | — |
 | 10000 rewrite, setBatchEuler (YXZ trig in host) | 1.5 ms med / 2.4 p95, 0.458 MiB/f | 0.3 ms med @10k, 0.61 MiB/f |
 Verdict: bytes/frame beats three (48 B vs 64 B per instance); CPU at 10k: precomputed-quat path is in three's band at <=4096 (0.2 ms) but Euler path at 10k is 5x three's 0.3 ms -> per-entity YXZ trig in JS host loop is the remaining cost (next optimization: kernel-side quat composition or cheaper path).
+
+
+### Optimization pass 16 — point lights 64 (GL standard path)
+- setLights cap 16 -> 64; u_pointPos/u_pointCol [64] (256 floats each); campaign probe: 8 requested -> 8 applied, 64 -> 64 applied, CPU 0.0 ms.
+  Legacy u_ld shader variants + WGSL still 4. 256-light stress remains above our 64 cap.

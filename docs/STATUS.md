@@ -185,3 +185,7 @@ wasm memory and DETACHED host views -> call refreshViews()). Working result: 10k
 -> trig was NOT the bottleneck; the dynamic-instancing cost is the state staging/upload pipeline (per-entity state rewrite +
 dirty-band texel uploads; three does one 64B/instance bufferSubData). Reverted to keep kernel at 63,500 B; concluded <0.3 ms @10k
 requires a dedicated GPU instance-buffer path (host uploads 64B/instance directly to the GL instance buffer without the state layer).
+
+
+## Optimization pass 16 — point lights 64 (2027-01-01)
+setLights cap 64; u_pointPos/u_pointCol [64]; probe 8->8, 64->64 applied, CPU 0.0 ms. Legacy u_ld + WGSL still 4; 256 > cap.

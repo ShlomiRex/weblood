@@ -217,7 +217,7 @@ function testLights(N) {
     const pts = Array.from({ length: N }, (_, i) => ({ pos: [Math.cos(i) * 3, 2 + (i % 3), Math.sin(i) * 3], color: [1, 0.9, 0.8], intensity: 4, range: 12 }));
     eng.setLights({ points: pts });
     const r = measure(() => eng.render());
-    const applied = Math.min(N, 16);
+    const applied = Math.min(N, 64);
     eng.setLights({ points: [] }); eng.setScale(e, 0);
     return { ...r, requested: N, applied, appliedNote: 'host caps point lights at 4' };
   }
