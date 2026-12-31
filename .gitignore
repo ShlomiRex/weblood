@@ -1,3 +1,4 @@
 node_modules/
 host/web/wl.wasm
 .DS_Store
+native/build/

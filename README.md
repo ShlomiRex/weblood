@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: Phase 6 in progress (ABI v7)** — 6.0 spawner stagger (obstacle stream, tunnel now playable), 6.1 replay: run = (seed, input stream) reproduced bit-exactly (bench/replay-check.mjs + press V in example 02), checksum `14764265917262124552`, golden `0x57c67b4fd2a0fbf`, suite rev 4 gate PASS (frame 11.1×/5.35×/3.54×). Next: 6.2 native macOS Metal host.
+**Status: Phase 6 complete (ABI v7)** — 6.0 spawner stagger (stream; checksum `14764265917262124552`, golden `0x57c67b4fd2a0fbf`), 6.1 replay (run = seed + input stream; bench/replay-check.mjs; press V in example 02), 6.2 native macOS Metal host (`native/`; golden hash identical on WebGL2, WebGPU and native Metal — triple-backend pixel parity). Suite rev 4 gate PASS (frame 11.1×/5.35×/3.54× vs three.js). 53 tests. Next: 6.3 skinning/animation, material v2, text/SDF.
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

@@ -209,8 +209,11 @@ lit scene, 60 fps, budgets green, goldens pinned.
 ## Phase 6 — Differentiators (post-1.0 backlog)
 
 - Native target (macOS first) sharing 100% of the kernel via `--emit staticlib` + a
-  Metal/CAMetalLayer host — the ABI makes this nearly free.
+  Metal/CAMetalLayer host — the ABI makes this nearly free. **[done: native/main.m +
+  scripts/build-native.sh; golden hash identical to the web pin 0x57c67b4fd2a0fbf]**
 - Replay system: deterministic kernel + input stream = free replays/netcode experiments.
+  **[done: host startRecording/stopRecording/startReplay/stateHash; bench/replay-check.mjs;
+  example 02 press V ghost replay]**
 - Skin/animation in Blood; jobs when Blood ships a threading story; asset pipeline CLI.
 
 ---
