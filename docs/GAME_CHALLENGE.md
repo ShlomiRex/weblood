@@ -442,3 +442,14 @@ Pins 55/55, native match=YES. Only-terrain run now 8 calls / 161,932 tris, 0 err
 renders cleanly and the remaining pale strip (terrain silhouette) still needs verification at gameplay
 camera; next: check terrain colour in gameplay view without the only-terrain filter, then screenshots
 vs three and benchmark.
+
+
+### ROOT CAUSE FOUND & FIXED: linear-fog sign (2026-12-31)
+Isolated bisect (single standard green box): base=(4,10,3) green; +ACES=(26,54,23); +hemi env=(11,33,11);
++f.setFogLinear(120,380) -> (255,217,235) = pure fog colour -> FULL FOG at distance 4; +shadows fine.
+Cause: the FS treats v_fog as the CLEAR amount (legacy formula v_fog = 1 - z/far, 1 = clear). My
+linear-fog VS branch computed the FOG amount (0 near camera) -> everything beyond the near plane was
+fully fogged to the fog colour (pink in Sunny Meadow, sky-grey in Catapult-Blade), masking all material
+colour/texture/lighting. Fix: v_fog = clamp((u_fog - dist) / (u_fog - u_fogNear), 0, 1).
+Verified: pins 55/55, native match=YES; Sunny Meadow renders green terrain/pond/crystal/player correctly;
+277 frames, 1859 calls, 293940 tris, 0 JS errors.

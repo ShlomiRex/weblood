@@ -3142,7 +3142,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         float spec = pow(max(dot(wn, H), 0.0), u_matA.w) * u_matB.x;
         vec3 col = tn * u_matA.rgb * lit + u_ld[1].rgb * vec3(spec);
         v_fog = clamp(1.0 - wp.z / u_fog, 0.0, 1.0);
-        if (u_fogLin > 0.0) v_fog = clamp((length(wp - u_camPos) - u_fogNear) / max(u_fog - u_fogNear, 1e-3), 0.0, 1.0);
+        if (u_fogLin > 0.0) v_fog = clamp((u_fog - length(wp - u_camPos)) / max(u_fog - u_fogNear, 1e-3), 0.0, 1.0);   // v_fog = clear amount (1 near, 0 at far)
         v_col = col;
       }`;
     const fs = `#version 300 es
