@@ -146,3 +146,13 @@ Result: calls 6152, triangles 623036, lines 280, 0 errors, ~287 frames; shim syn
 Visual (screenshot): terrain + pond + player rendered, but the world is washed out by fog/pink and
 terrain is teal -> remaining gaps: linear Fog depth model, vertex-colour stream, sky ShaderMaterial,
 flatShading, Points.
+
+
+### G-GAME-4: linear camera-distance fog (GL host, 2026-12-31)
+
+Cause of pink-washed world: kernel fog was world-z based with fogFar default 46 (`1 - wp.z/u_fog`).
+Added `setFogLinear(near, far, r, g, b)` + VS uniforms `u_fogNear`/`u_fogLin`/`u_camPos`:
+when `u_fogLin>0`, `v_fog = clamp((length(wp-u_camPos)-u_fogNear)/max(far-near,1e-3),0,1)`.
+Default path bit-identical -> pins 55/55, native match=YES, GL golden 0xd6939835f4fba2af verified twice.
+Shim maps THREE.Fog to setFogLinear. Gaps 9->8. Screenshot: terrain disc + player visible, still
+uncoloured (vertex colours gap) and scenery (trees/flowers) + sky dome not visible -> next gaps.

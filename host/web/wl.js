@@ -126,6 +126,8 @@ export class Weblood {
     gl.uniform1i(this.uTex, 1);
     this.uBones = gl.getUniformLocation(prog, 'u_bones');
     this.uFog = gl.getUniformLocation(prog, 'u_fog');
+    this.uFogNear = gl.getUniformLocation(prog, 'u_fogNear');
+    this.uFogLin = gl.getUniformLocation(prog, 'u_fogLin');
     this.uAmbient = gl.getUniformLocation(prog, 'u_ambient');
     this.uEnvTop = gl.getUniformLocation(prog, 'u_envTop');
     this.uEnvBot = gl.getUniformLocation(prog, 'u_envBot');
@@ -2200,7 +2202,9 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     this._invalidateDlist();
     return this;
   }
-  setFog(far, r, g, b) { this.fogFar = far; if (r !== undefined) this.fogCol = [r, g, b]; return this; }
+  setFog(far, r, g, b) { this.fogFar = far; this.fogLin = 0; if (r !== undefined) this.fogCol = [r, g, b]; return this; }
+  /** THREE.Fog-style linear fog by camera distance: near/far are camera-space distances. */
+  setFogLinear(near, far, r, g, b) { this.fogNear = near; this.fogFar = far; this.fogLin = 1; if (r !== undefined) this.fogCol = [r, g, b]; return this; }
   /** G5: light helper overlay — wireframe cone (spot/directional: needs pos+dir, optional range/angle) or
    *  an axis cross (point). Uses addLines; returns the overlay slot. */
   addLightHelper(l) {
@@ -2477,6 +2481,8 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       if (_ch) { _uc.ld.set(ldD); gl.uniform4fv(this.uLd, ldD); }
       if (skinned) gl.uniformMatrix4fv(this.uBones, false, st.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
       if (_uc.fog !== this.fogFar) { _uc.fog = this.fogFar; gl.uniform1f(this.uFog, this.fogFar); }
+      if (_uc.fogNear !== this.fogNear) { _uc.fogNear = this.fogNear; if (this.uFogNear) gl.uniform1f(this.uFogNear, this.fogNear || 0); }
+      if (_uc.fogLin !== this.fogLin) { _uc.fogLin = this.fogLin; if (this.uFogLin) gl.uniform1f(this.uFogLin, this.fogLin || 0); }
       const _fc = this.fogCol;
       if (_uc.fogCol === null || _uc.fogCol[0] !== _fc[0] || _uc.fogCol[1] !== _fc[1] || _uc.fogCol[2] !== _fc[2]) {
         _uc.fogCol = [_fc[0], _fc[1], _fc[2]]; gl.uniform3fv(this.uFogCol, _fc);
@@ -3028,7 +3034,10 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       uniform sampler2D u_static;   // 3 RGBA32F texels per slot: quat | scale+pad | tint+pad
       uniform mat4 u_vp;
       uniform vec4 u_ld[11];   // 0 sun dir | 1 sun color | 2.x light count | 3+2i point pos/radius | 4+2i color/intensity
-      uniform float u_fog;     // fog distance (world z where fog reaches full colour)
+      uniform float u_fog;     // fog distance (world z where fog reaches full colour) / far when u_fogLin>0
+      uniform float u_fogNear; // linear camera-distance fog near (u_fogLin>0)
+      uniform float u_fogLin;  // 0 = legacy world-z fog, 1 = linear camera-distance fog
+      uniform highp vec3 u_camPos; // camera world position (used by linear fog mode)
       uniform mat4 u_shadowVp; // sun light-space ortho VP (view[76..91])
       uniform vec3 u_ambient;  // flat ambient term (default black)
       uniform vec3 u_envTop; uniform vec3 u_envBot; uniform float u_envOn;   // M8 hemisphere env (off by default)
@@ -3102,6 +3111,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         float spec = pow(max(dot(wn, H), 0.0), u_matA.w) * u_matB.x;
         vec3 col = tn * u_matA.rgb * lit + u_ld[1].rgb * vec3(spec);
         v_fog = clamp(1.0 - wp.z / u_fog, 0.0, 1.0);
+        if (u_fogLin > 0.0) v_fog = clamp((length(wp - u_camPos) - u_fogNear) / max(u_fog - u_fogNear, 1e-3), 0.0, 1.0);
         v_col = col;
       }`;
     const fs = `#version 300 es

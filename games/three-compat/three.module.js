@@ -405,7 +405,7 @@ export class WebGLRenderer {
     if (scene.fog) {
       const f = scene.fog;
       if (f.isFogExp2) w.setFogExp2(f.density, f.color.r, f.color.g, f.color.b);
-      else if (f.isFog) { w.setFog(f.far, f.color.r, f.color.g, f.color.b); this._gap('THREE.Fog (linear) mapped to host linear-far fog approximation'); }
+      else if (f.isFog) { w.setFogLinear(f.near, f.far, f.color.r, f.color.g, f.color.b); }
     }
     // tone mapping
     const tm = this.toneMapping, exp = this.toneMappingExposure;
