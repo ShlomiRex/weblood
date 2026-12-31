@@ -11,6 +11,8 @@ struct Globals {
   ld: array<vec4<f32>, 11>,
   amb: vec4<f32>,          // M12 P1: ambient (rgb, 0) — default 0
   tone: vec4<f32>,         // M12 P2: x = toneMapping on, y = exposure
+  env: vec4<f32>,          // M12 P6a: rgb = hemisphere top colour, w = on/off
+  envBot: vec4<f32>,       // M12 P6a: rgb = hemisphere bottom colour
 };
 @group(0) @binding(0) var<uniform> G: Globals;
 // static per-slot data: 3 vec4 per slot — quat(xyzw) | scale(xyz,0) | tint(rgb,0)
@@ -65,7 +67,7 @@ fn aces(c: vec3<f32>) -> vec3<f32> {
 
 // M12 P3: per-pixel lighting in the fragment shader (same formula the GLSL host used in its VS)
 @fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
-  var lit = G.amb.rgb + G.ld[1].rgb * max(dot(i.wn, G.ld[0].xyz), 0.0);
+  var lit = G.amb.rgb + G.env.w * mix(G.envBot.rgb, G.env.rgb, i.wn.y * 0.5 + 0.5) + G.ld[1].rgb * max(dot(i.wn, G.ld[0].xyz), 0.0);
   let cnt = i32(G.ld[2].x);
   for (var k = 0; k < 4; k++) {
     if (k >= cnt) { break; }
@@ -105,6 +107,7 @@ export class WeBloodWgpu {
     w.device = device;
     w.ambient = [0, 0, 0];
     w.toneOn = false; w.toneExposure = 1.0;
+    w.envTop = [0, 0, 0]; w.envBot = [0, 0, 0]; w.envOn = false;
     w.format = gpu.getPreferredCanvasFormat();
     if (w.e.__wasm_call_ctors) w.e.__wasm_call_ctors();
     w.abi = w.e.wl_version();
@@ -384,8 +387,8 @@ export class WeBloodWgpu {
     });
 
     // globals: vp (16) + lights (44) + ambient (4) + tone (4) = 272 bytes
-    this.globalsBuf = device.createBuffer({ size: 272, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.gf = new Float32Array(68);
+    this.globalsBuf = device.createBuffer({ size: 304, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.gf = new Float32Array(76);
     // static per-slot storage: ENT_CAP * 12 f32
     this.staticBuf = device.createBuffer({ size: ABI.ENT_CAP * 12 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.staticBuf, 0,
@@ -456,6 +459,8 @@ export class WeBloodWgpu {
   setAmbient(r, g, b) { this.ambient = [r, g, b]; return this; }
   /** M12 P2: tone mapping (ACES approx + gamma 2.2) with exposure; off by default. */
   setToneMapping(on, exposure = 1.0) { this.toneOn = !!on; this.toneExposure = exposure; return this; }
+  /** M12 P6a: hemisphere env light (top/bottom colours blended by world normal.y). */
+  setEnv(top, bottom) { this.envTop = top; this.envBot = bottom; this.envOn = true; return this; }
 
   /** Cull + emit in the kernel, then record one instanced drawIndexed per command. */
   render() {
@@ -466,6 +471,8 @@ export class WeBloodWgpu {
     this.gf.set(this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS), 16);
     this.gf[60] = this.ambient[0]; this.gf[61] = this.ambient[1]; this.gf[62] = this.ambient[2]; this.gf[63] = 0;
     this.gf[64] = this.toneOn ? 1 : 0; this.gf[65] = this.toneExposure; this.gf[66] = 0; this.gf[67] = 0;
+    this.gf[68] = this.envTop[0]; this.gf[69] = this.envTop[1]; this.gf[70] = this.envTop[2]; this.gf[71] = this.envOn ? 1 : 0;
+    this.gf[72] = this.envBot[0]; this.gf[73] = this.envBot[1]; this.gf[74] = this.envBot[2]; this.gf[75] = 0;
     q.writeBuffer(this.globalsBuf, 0, this.gf);
     q.writeBuffer(this.paletteBuf, 0, this.state.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
     const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;

@@ -20,7 +20,8 @@ Status baseline (measured by grep audit of `host/web/wl_wgpu.js` and `native/mai
 | post pass + custom shader hook (setPostShader) | yes | **no** | **no** |
 | lines/points overlays (addLines/addPoints) | yes | **no** | **no** |
 | KTX2 (uncompressed) | yes | **no** | **no** |
-| env lighting (setEnv) + equirect env map (setEnvMap) | yes | **no** | **no** |
+| env lighting (setEnv) | yes | P6a | P6a |
+| equirect env map (setEnvMap) | yes | **no** | **no** |
 | morph targets | no | no | no |
 
 Current goldens (`bench/goldens.tsv`):
@@ -80,3 +81,13 @@ ambient + sun + point lights + sun spec from interpolated world position/normal
 - Re-pinned: webgpu 0x92cd3d0bb5ac71bd, metal 0x92cd3d0bb5ac71bd — discoverably
   identical across both backends; native --golden-only match=YES. webgl2 unchanged.
 Next: normal-map sampling (derivative TBN) in the FS for both backends; shadows; post; env; skinning.
+
+
+### P6a — hemisphere env lighting in WGSL + Metal (DONE)
+Globals gains `env` (top rgb + on flag) and `envBot` (rgb): 272 -> 304 B.
+FS lighting: `lit = amb + env.w * mix(envBot.rgb, env.rgb, wn.y*0.5+0.5) + sun*N.L + points`.
+WGSL host `setEnv(top, bottom)`; Metal defaults all zero (off).
+Verified: WGSL golden off = pin 0x92cd3d0bb5ac71bd, setEnv([0.2,0.45,1],[0.9,0.5,0.2])
+-> 0x59b63771605e5b13, off -> pin (reversible); native rebuild --golden-only match=YES
+(0x92cd3d0bb5ac71bd). Both backend pins unchanged. Next: equirect env map in the
+backends, normal maps, shadows, post/overlays, skinning.

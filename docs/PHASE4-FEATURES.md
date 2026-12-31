@@ -291,3 +291,9 @@ Re-pinned: webgpu = metal = 0x92cd3d0bb5ac71bd (bit-identical across backends);
 native --golden-only match=YES; webgl2 pin unchanged 0xd6939835f4fba2af.
 bench/wgpu.js pin updated. Normal-map sampling (derivative TBN) in FS still
 open for both backends.
+
+
+### M12 P6a — WebGPU + Metal hemisphere env lighting
+Globals env/envBot (304 B globals); FS adds env.w * mix(envBot, env, wn.y*0.5+0.5)
+to lit; WGSL setEnv(top,bottom); verified pin off -> 0x59b63771605e5b13 on ->
+pin off; native --golden-only match=YES.
