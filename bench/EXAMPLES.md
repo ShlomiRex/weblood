@@ -458,3 +458,25 @@ gl.finish. Open items to check next:
 3. render path in suite: skinned -> fresh path each frame; check with the host
    profiler inside the suite run (profOn around a scenario) to see whether the
    0.085 ms is kernel or GL in-suite.
+
+
+## In-suite profile (window.__exProf hook) — Xbot cost is GL
+
+`runScenarioInner` now records the host profiler split per scenario when
+`window.__exProf` is set (results[].prof = kernel ms vs GL ms over warm+rounds).
+
+Xbot: kernel 0.0003 ms, **GL 0.1059 ms** (bloodMs 0.0907, three 0.0467 -> 0.51x).
+So in-suite the animator is negligible; the skinned GL path dominates. Prime
+suspect: `gl.uniformMatrix4fv(u_bones, 64*16 floats)` — a 4 KB uniform upload
+every frame on ANGLE/Metal — plus the 49k-tri skinned draw (and the fresh-path
+per-frame full state setup since skinned forces fresh). Next experiments:
+1. upload only the bones the document uses (67 joints, capped 64 -> maybe 49
+   actually referenced by JOINTS_0) and/or skip the upload when the palette is
+   unchanged;
+2. move the bone palette to an RGBA32F texture (4x64 texels) fetched with
+   texelFetch in the VS — same mechanism as u_static — instead of a mat4
+   uniform array;
+3. let skinned docs take the cached-replay path when only bones changed (the
+   drawlist is cached; only palette + palette upload change).
+(geometries_12 this run: prof gMs 0.0548 vs bloodMs 0.0185 — the average over
+warm+rounds includes stalling warm frames; min-round stays the reported number.)

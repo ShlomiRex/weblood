@@ -744,12 +744,15 @@ async function runScenarioInner(s) {
   const frames = await s.setup();
   mount('blood');
   await tick();
+  if (window.__exProf) { engine.profOn = true; engine.prof = { k: 0, g: 0 }; }
   const pair = await benchPair(frames.bloodFrame, frames.threeFrame, frames.glSync);
+  const prof = window.__exProf ? { kMs: +(engine.prof.k / 3400).toFixed(4), gMs: +(engine.prof.g / 3400).toFixed(4), bloodMs: +pair.blood.toFixed(4) } : null;
+  if (window.__exProf) { engine.profOn = false; }
   const bloodMs = pair.blood, threeMs = pair.three;
   const ratio = threeMs / bloodMs;
   const spread = (a) => { const mn = Math.min(...a), mx = Math.max(...a); return +(mn > 0 ? (mx - mn) / mn : 0).toFixed(2); };
   results = results.filter(r => r.id !== s.id);
-  results.push({ id: s.id, group: s.group, label: s.label, bloodMs, threeMs, ratio, spBlood: spread(pair.bAll), spThree: spread(pair.tAll), info: frames.info ? frames.info() : null, mem: frames.mem ? frames.mem() : null });
+  results.push({ id: s.id, group: s.group, label: s.label, bloodMs, threeMs, ratio, prof, spBlood: spread(pair.bAll), spThree: spread(pair.tAll), info: frames.info ? frames.info() : null, mem: frames.mem ? frames.mem() : null });
   render();
 }
 window.__EX = { get scenarios() { return scenarios; }, get engine() { return engine; }, get bench() { return bench; }, runScenario, runScenarioInner };
@@ -774,7 +777,7 @@ function render() {
     ? `<span class="${gate ? 'ok' : 'bad'}">gate (weblood ≥ three.js on every official example): ${gate ? 'PASS' : 'FAIL'}</span>`
     : '<span class="dim">gate: run all scenarios</span>';
   document.getElementById('json').value = JSON.stringify(sorted.map(r => ({
-    id: r.id, bloodMs: +r.bloodMs.toFixed(4), threeMs: +r.threeMs.toFixed(4), speedup: +r.ratio.toFixed(2), spreadBlood: r.spBlood, spreadThree: r.spThree,
+    id: r.id, bloodMs: +r.bloodMs.toFixed(4), threeMs: +r.threeMs.toFixed(4), speedup: +r.ratio.toFixed(2), prof: r.prof || null, spreadBlood: r.spBlood, spreadThree: r.spThree,
     webloodSceneDataMB: r.mem && r.mem.scene != null ? +(r.mem.scene / 1048576).toFixed(2) : null, webloodRamMB: r.mem ? +(r.mem.blood / 1048576).toFixed(2) : null, threeDataMB: r.mem ? +(r.mem.three / 1048576).toFixed(2) : null, threeJsHeapMB: r.mem ? +(r.mem.heap / 1048576).toFixed(2) : null,
   })), null, 1);
   window.__exResults = results;
