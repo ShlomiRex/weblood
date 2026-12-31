@@ -650,6 +650,9 @@ export class WebGLRenderer {
     this._init();
   }
   getContext() { return (this._engine && this._engine.gl) || null; }
+  compile() { return this; }
+  compileAsync() { return Promise.resolve(this); }
+  compileScript() {}
     static _local(file) {
     // local dev harness: host modules live on the same origin as the game
     return new URL(file, location.origin).href;
