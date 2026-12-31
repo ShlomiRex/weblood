@@ -53,3 +53,26 @@ Same page, same browser churn: run upstream game with real three.js r160 (unpkg)
 shim; measure (a) boot-to-first-frame time, (b) steady-state frame time via paired
 order-balanced blocks with gl.finish()+1×1 readPixels drain, (c) RAM via `w.memBytes()` /
 `threeGpuBytes` / heap proxy. Record honest numbers in bench/BENCHMARKS.md + this file.
+
+### Static analysis findings (first pass, before running)
+
+Engine-side gaps this game will exercise (to verify at runtime):
+1. **Mesh table cap 16** — `host/web/wl.js addGeometry` refuses >16 meshes (`MAX_MESH 16`); the game
+   creates ~31 Meshes + 3 Points. Needs kernel/host cap lift (or mesh dedupe + instancing) — a real
+   engine change, not a shim trick. (Same family as G20-rem "kernel cap lifts".)
+2. **Dynamic vertex buffers** — `BufferAttribute.needsUpdate = true` per frame (trail points, 764/1093).
+   weblood `addGeometry` is append-only (static VBO); dynamic per-frame attribute uploads need a new
+   `updateGeometry`/dynamic VBO path.
+3. **Points with per-vertex colours + additive blending** — `PointsMaterial{size, vertexColors,
+   transparent, depthWrite:false, blending:AdditiveBlending}`; host `addPoints` exists but is 5 px fixed
+   colour; needs size/colour/alpha support.
+4. **Custom `ShaderMaterial` (GLSL)** — sky dome shader using `modelMatrix/viewMatrix/projectionMatrix`,
+   `position`, `varying`, `gl_FragColor`. Needs GLSL→host shader adapter (or documented limitation).
+5. **Linear `Fog(color, near, far)`** — host has `setFog`/`setFogExp2`; linear fog depth model must map
+   or be added.
+6. **Scene-graph layer** — parent/child transforms, `lookAt`, `rotateX`, `traverse`, `remove`,
+   per-object `castShadow/receiveShadow`; kernel entities are flat.
+7. **Shadow camera extents / mapSize** — `sun.shadow.mapSize.set(2048,2048)`, ortho ±120, bias -0.0005;
+   host `setShadows(size, mode, bias)` covers size/bias, ortho extent is fixed.
+8. **Materials** — `MeshStandardMaterial` flags: flatShading (needs flat normals), vertexColors,
+   transparent/opacity, emissive/emissiveIntensity, roughness/metalness, side BackSide/DoubleSide.
