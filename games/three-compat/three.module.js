@@ -344,7 +344,6 @@ export class WebGLRenderer {
     if (mat.vertexColors) { o.vertexColors = true; this._gap('Material.vertexColors not supported by kernel geometry (colour stream absent); using geometry average colour'); }
     if (mat.blending === AdditiveBlending) o.blending = 'additive';
     if (mat.alphaTest) o.alphaTest = mat.alphaTest;
-    if (mat.flatShading) this._gap('MeshStandardMaterial.flatShading ignored (kernel normals smooth)');
     if (mat.map) this._gap('Material.map texture loading not wired in shim yet');
     return o;
   }
@@ -358,10 +357,25 @@ export class WebGLRenderer {
       uvs: geo.attributes.uv ? geo.attributes.uv.array : null,
       indices: geo.index ? geo.index.array : null,
     };
-    for (const k of ['position', 'normal', 'uv']) {
-      const a = geo.attributes[k]; if (a && a.__wlEnt !== undefined) continue;
-    }
     let id; const st = __threeCompat.stats; const t0 = performance.now();
+    if (mat.flatShading && g.indices && g.indices.length) {
+      const ic = g.indices.length, P = g.positions, N = g.normals, U = g.uvs;
+      const fp = new Float32Array(ic * 3), fn = new Float32Array(ic * 3), fu = new Float32Array(ic * 2);
+      for (let t = 0; t < ic; t += 3) {
+        const a = g.indices[t] * 3, b = g.indices[t + 1] * 3, c = g.indices[t + 2] * 3;
+        const abx = P[b] - P[a], aby = P[b + 1] - P[a + 1], abz = P[b + 2] - P[a + 2];
+        const acx = P[c] - P[a], acy = P[c + 1] - P[a + 1], acz = P[c + 2] - P[a + 2];
+        let nx = aby * acz - abz * acy, ny = abz * acx - abx * acz, nz = abx * acy - aby * acx;
+        const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+        for (let k = 0; k < 3; k++) {
+          const vi = g.indices[t + k], o = (t + k) * 3, o2 = (t + k) * 2;
+          fp[o] = P[vi * 3]; fp[o + 1] = P[vi * 3 + 1]; fp[o + 2] = P[vi * 3 + 2];
+          fn[o] = nx; fn[o + 1] = ny; fn[o + 2] = nz;
+          fu[o2] = U ? U[vi * 2] : 0; fu[o2 + 1] = U ? U[vi * 2 + 1] : 0;
+        }
+      }
+      g.positions = fp; g.normals = fn; g.uvs = fu; g.indices = null;
+    }
     const opts = this._matOpts(mat);
     const colA = geo.attributes.color;
     const vcount = g.positions ? g.positions.length / 3 : 0;

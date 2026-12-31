@@ -264,3 +264,10 @@ Same page, browser, machine, session. rAF counter on gameplay (Start clicked), 5
 - three.js r160: JS heap 55.9 MB (geometry attribute arrays live on the JS heap; device GPU memory not
   exposed by three without an extension probe). Heap is comparable: weblood 57.6 vs three 55.9 MB
   (+3%), and weblood additionally reports deterministic engine memory (36.9 MB total / 20.9 MB resident).
+
+
+### flatShading implemented in shim (2026-12-31)
+Geometry with `material.flatShading` is expanded to non-indexed triangles with per-face normals in the
+shim before upload; game runs clean (406 frames, 1863 calls, 293,956 tris, 0 JS errors). Gap message
+removed. Remaining gaps: vertexColors note (now actually wired), linear fog (now wired), hemisphere
+light, shadow ortho extent, Points size/additive/opacity/vcol, sky visuals.
