@@ -121,6 +121,23 @@ toNonIndexed, computeTangents); `WeBlood.addGeometry(geo, opts)` writes into the
 camera/ambient/env/tone state across rebuilds; demo examples/19-geometry (13 meshes + wire edges);
 GL golden 0xd6939835f4fba2af held throughout; §12 parity debt rows updated.
 
+**G4 (Render state & output) — COMPLETE.** Every §1 row ✅ GL or explicitly waived (WebGL1 non-goal;
+WebGPU/Metal → §12/G11; XR → G12; cube/array RTs, ArrayCamera, material-local clip planes waived; MRT
+requires MRT-aware custom fragment shaders). Shipped: alpha blending + sorted transparent pass
+(normal/additive/multiply/subtract), FogExp2, tone-mapping variants (aces/reinhard/cineon/agx/neutral/
+linear), MSAA + depth-texture render targets, renderTo/readRenderTarget, scissor/viewport, per-material
+visible/renderOrder/layers + setCameraLayers, orthographic camera, world clipping planes, logarithmic
+depth (separate program variant), MRT (mrt:N + per-attachment readback), renderer info() counters,
+material drawRange; demo examples/20-lights-shadows.
+
+**G5 (Lighting & shadows) — COMPLETE.** Every §3 row ✅ GL or explicitly waived (shadow cookies,
+multi-light/spot shadows, RectAreaLight LTC, legacy non-physical mode waived). Shipped: live
+DirectionalLight (pos/target), point (4, physical decay/range cutoff + GGX) and spot (2, cone/penumbra/
+decay) lights via setLights, LightProbe SH L2 ambient, RectAreaLight approximation, light helpers,
+shadow modes basic/pcf/pcfsoft/vsm with size/bias/normalBias/radius + autoUpdate (shadow pass moved
+before main draws), physically-correct decay; demo examples/20-lights-shadows. GL golden
+0xd6939835f4fba2af held throughout; §12 parity debt rows updated.
+
 Pins: `blood test` 55/55 · checksum `334276854849676808` · webgl2 golden
 `0xd6939835f4fba2af` · webgpu = metal golden `0x92cd3d0bb5ac71bd` (native
 `--golden-only` match=YES) · gate script `./scripts/check-pins.sh`.

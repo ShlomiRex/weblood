@@ -106,3 +106,18 @@ tetra 12v/4 tris, octa 24v/8 tris, icosa 60v/20 tris, dodeca 72v/60 tris, extrud
 blob 108v/68 tris (cap area == shoelace), all normals unit length, tangents finite w=±1, edges
 72 segs for 3x3x3 box. Demo probe: frames advancing, meshes 13, meshCount 16 (3 builtin + 13),
 arena cursor 25324 f32. Golden 0xd6939835f4fba2af held throughout.
+
+
+## G4/G5 lighting & render-state showcase (examples/20-lights-shadows)
+
+Not a three.js suite scenario (suite stays 20/20) — a demo with runtime-geometry ground/boxes/sphere,
+live directional + point + spot lights, SH probe, shadow mode cycling (basic/pcf/pcfsoft/vsm, 1024 map,
+bias .006, normalBias .03, radius 1.5), helper cone and live info() counters (calls 11 / tris 944 /
+lines 32). Headless probe evidence across this milestone: tone modes aces [227,219,204] / reinhard
+[181,170,154] / cineon [234,229,221] / agx [220,214,205] / neutral [233,207,176] / linear [241,215,185];
+fogExp2 [114,106,113] vs linear [229,178,127]; shadows noShadow 652 / basic 636 / pcf 635 / pcfsoft 635
+/ vsm 646 / bias .1 -> 652; alpha blend exact .5 [116,19,119] = .5*(13,24,225)+.5*(220,13,13),
+additive [226,25,125], multiply [11,1,11]; RT readback [25,213,50,255], MSAA4 resolves same; ortho 100
+px vs persp 121 px; clip plane halves 66 px; layers miss/hit 3/121 px; probe ambient [121,110,105];
+dir red [75,8,8]; rect approx green [20,198,40]; MRT att0 [204,51,26] / att1 [64,128,191]; drawRange
+half 12 vs 18 tris. Golden 0xd6939835f4fba2af held throughout.

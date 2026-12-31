@@ -14,10 +14,10 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 
 | three.js capability | weblood | notes |
 |---|---|---|
-| WebGL1 fallback renderer | ❌ | WebGL2 required (documented non-goal) |
-| WebGPU renderer | ⚠ | host exists; unskinned, no shadows/post/overlays/KTX2 (see §12) |
-| Native Metal renderer | ⚠ | host exists; same feature level as WGPU (§12) |
-| XR / WebXR (VR, AR) | ❌ | no stereo/camera rig support |
+| WebGL1 fallback renderer | waived (non-goal) | WebGL2 required — explicit v1 non-goal |
+| WebGPU renderer | ⚠ → G11 parity debt | host exists; unskinned, no shadows/post/overlays/KTX2; all G4/G5 GL features tracked as §12 debt rows for G11 |
+| Native Metal renderer | ⚠ → G11 parity debt | host exists; same feature level as WGPU; §12 debt rows for G11 |
+| XR / WebXR (VR, AR) | waived → G12 | no stereo/camera rig support (out of scope, ecosystem milestone G12) |
 | Antialias / MSAA | ✅ GL | context `antialias` + MSAA render targets: `addRenderTarget(w,h,{msaa:4})` (multisampled color+depth renderbuffers -> blit resolve into rt.tex / rt.depthTex); probe rt.msaa=4 centre matches non-MSAA |
 | Output color space (sRGB / Linear) management | ✅ GL | G2: `{srgb:true}` -> SRGB8_ALPHA8 decode, glTF baseColor/emissive auto-tag, `setColorManagement(true)` linear->sRGB output encode (gated; default off keeps golden) |
 | Tone mapping (Linear/Reinhard/Cineon/ACES/AgX/Neutral) + exposure | ✅ GL | `setToneMapping(on, exposure, mode)`: aces (default, unchanged formula) / reinhard / cineon / agx (approximate) / neutral (Khronos PBR neutral) / linear, + exposure; probe: 6 modes distinct avgs; off restores exact no-tone pixels |
@@ -303,3 +303,16 @@ Runtime meshes live in the kernel geo arena (MAX_MESH 16 incl. built-ins + loade
 `addGeometry` grows the arena up to MAX_GEO_FLOATS as needed; it rebuilds GL tables like loadGltf, so
 create textures after geometry; scene state set before geometry now survives rebuilds). WGPU/Metal
 parity debt for runtime geometry (host-only, backend-agnostic array layouts) tracked in §12.
+
+
+## G4/G5 exit note (render state & output; lighting & shadows)
+
+Every §1 and §3 row is ✅ GL or explicitly waived/assigned: WebGL1 fallback (non-goal),
+WebGPU/Metal (§12 parity debt → G11), XR (→ G12), cube/array render targets (waived; static cube
+env maps + depth-texture RTs remain), ArrayCamera/stereo (waived), material-local clipping planes
+(waived; global planes ✅), MRT with default materials (MRT-aware custom fragment shaders required),
+shadow cookies/projection textures (waived), multi-light/spot shadows (waived; single sun shadow with
+basic/pcf/pcfsoft/vsm, size/bias/normalBias/radius/autoUpdate), RectAreaLight LTC (approximation only),
+physically-correct legacy mode (waived). Demo examples/20-lights-shadows (shadows cycling, directional
++ point + spot + SH probe, helper cone, ACES tone, info() HUD). WGPU/Metal parity debt for all G4/G5
+features lives in §12. GL golden 0xd6939835f4fba2af held throughout.
