@@ -4,6 +4,8 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
+**Goal:** [docs/GOAL.md](docs/GOAL.md) — three.js r160 parity, CPU ≥1.25× and total RAM < three.js in every suite scenario.
+
 **Status: Phase 4 — 4.1 post, 4.2 shadows, 4.3a PBR-ish maps + ACES tone mapping, 4.4a GLB container DONE**; suite unchanged (CPU 2.0×–10.3×, RAM 0.88/23.75/10.95/6.51/1.75 MB). Queued: 4.3b normal maps (FS lighting + TBN), 4.4b >32 joints + animation blending (needs anim caps + the grow-retry error path fix).
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
