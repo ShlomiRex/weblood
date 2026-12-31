@@ -308,3 +308,7 @@ Catapult & Blade FINAL paired (post-fix, wave 1, 2 order-balanced rounds): fps 2
 CPU median 4.48 vs 6.05 ms (1.35x faster); mean 5.18 vs 6.32 ms; heap 52.8 vs 61.0 MB (-13%).
 
 Turbo Tour (Sunrise Speedway race) first paired sample, 2 rounds: fps 15.45 vs 18.45 (noisy), CPU frame median 3.93 vs 4.10 ms, mean 4.45 vs 4.52, p90 6.6 vs 5.8, memBytes 34.47 MB total / 26.27 MB resident.
+
+Turbo Tour (Sunrise Speedway race) 2-round order-balanced re-run (5 s windows): rAF fps three 21.8/25.1
+(med 23.45) vs weblood 18.0/25.5 (med 21.75, ~0.93x); frame median 3.4 vs 3.8 ms; mean 4.04 vs 4.13 ms;
+p90 7.0 vs 5.3 ms (weblood tighter tail); heap 73/158 vs 84/125 MB. High variance run-to-run.
