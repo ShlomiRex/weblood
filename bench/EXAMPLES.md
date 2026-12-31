@@ -793,3 +793,13 @@ static camera fov 60 at z=90; deviation: deterministic scatter instead of
 mouse-raycast scatter. Probes: threeCalls 1, threeTris 1 934 000, visible 2 000
 (2000 x 967 = exact). Paired+drain: blood 0.0020 ms vs three 0.0080 -> **4.00×**;
 scene-data 23.6 KB vs 145.9 KB; total 0.90 MB vs 3.35 MB. Coverage 13/20.
+
+
+## M10 coverage — scenario 14: webgl_lod
+
+8 THREE.LOD objects with 3 sphere detail levels (SphereGeometry 4/2, 8/4, 16/8),
+thresholds [0, 20, 40]; weblood side picks the same level per object by camera
+distance and renders that mesh (static camera; three calls lod.update() each
+frame). Probes: threeCalls 8, threeTris 1 792, visible 9. Paired+drain:
+blood 0.0020 ms vs three 0.0100 -> **5.00×**; scene-data 10.1 KB vs 68 KB;
+total 0.88 MB vs 3.31 MB. Coverage 14/20.

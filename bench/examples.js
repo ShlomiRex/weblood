@@ -697,6 +697,60 @@ async function setupShapes() {
   };
 }
 
+// ═══ 5f. webgl_lod ══════════════════════════════════════════════════════════
+// Official: THREE.LOD objects with 3 sphere detail levels, level chosen by
+// camera distance. Port: 8 objects spread in x/z with distances straddling the
+// LOD thresholds [0, 20, 40]; weblood side picks the same level per object by
+// distance and renders that mesh. Static camera; per-frame = render only.
+let lodData = null;
+async function setupLod() {
+  if (!lodData) {
+    const cam = new THREE.PerspectiveCamera(45, W / H, 1, 500);
+    cam.position.set(0, 10, 70);
+    cam.lookAt(0, 0, 0);
+    const t = makeThree(cam);
+    t.scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const pl = new THREE.PointLight(0xffffff, 3, 0, 0); t.scene.add(pl);
+    pl.position.set(0, 20, 40);
+    const material = new THREE.MeshPhongMaterial({ color: 0x156289, emissive: 0x072534, flatShading: true });
+    const levels = [new THREE.SphereGeometry(4, 4, 2), new THREE.SphereGeometry(4, 8, 4), new THREE.SphereGeometry(4, 16, 8)];
+    const objs = [];
+    const rng = mulberry32(99);
+    for (let i = 0; i < 8; i++) {
+      const x = (i % 4 - 1.5) * 22, z = (Math.floor(i / 4) ? 1 : -1) * 24 + (rng() - 0.5) * 8;
+      const lod = new THREE.LOD();
+      for (let l = 0; l < 3; l++) lod.addLevel(new THREE.Mesh(levels[l], material), [0, 20, 40][l]);
+      lod.position.set(x, 0, z);
+      t.scene.add(lod);
+      objs.push({ pos: [x, 0, z] });
+    }
+    const camDist = (p) => Math.hypot(p[0] - cam.position.x, p[1] - cam.position.y, p[2] - cam.position.z);
+    lodData = { t, levels, objs, camDist };
+  }
+  await newEngine();
+  const d = lodData;
+  const g = encodeGltfMany(d.levels.map(geo => ({
+    position: geo.attributes.position.array,
+    normal: geo.attributes.normal ? geo.attributes.normal.array : null,
+    uv: geo.attributes.uv ? geo.attributes.uv.array : null,
+    index: geo.index ? geo.index.array : null,
+  })));
+  const firstId = await bloodLoadGeometry(g);
+  for (const o of d.objs) {
+    const dist = d.camDist(o.pos);
+    const lvl = dist < 20 ? 0 : (dist < 40 ? 1 : 2);
+    engine.spawn(firstId + lvl, o.pos[0], o.pos[1], o.pos[2], 1);
+  }
+  engine.setCamera([0, 10, 70], [0, 0, 0], [0, 1, 0], 45 * Math.PI / 180, 1, 500);
+  const t3 = d.t;
+  return {
+    threeFrame: () => { t3.camera.updateMatrixWorld(); t3.scene.traverse(o => { if (o.isLOD) o.update(t3.camera); }); t3.renderer.render(t3.scene, t3.camera); },
+    bloodFrame: () => { engine.render(); },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+  };
+}
+
 // ═══ 5e. webgl_buffergeometry_uint ══════════════════════════════════════════
 // Official: random triangle soup built with a Uint32 index buffer, flat
 // Phong material; static camera. Deviation: our glTF encode writes a Uint16
@@ -907,6 +961,7 @@ const scenarios = [
   { id: 'geometry_shapes',             group: 'geoms',    label: 'webgl_geometry_shapes — ShapeGeometry collection (8 shapes, static)', setup: () => setupShapes() },
   { id: 'geometry_convex',             group: 'geoms',    label: 'webgl_geometry_convex — 6 ConvexGeometry hulls (static)', setup: () => setupConvex() },
   { id: 'buffergeometry_uint',         group: 'geoms',    label: 'webgl_buffergeometry_uint — 2 000 random triangles (indexed, static)', setup: () => setupUint() },
+  { id: 'lod_scene',                   group: 'geoms',    label: 'webgl_lod — 8 THREE.LOD objects, 3 sphere detail levels by distance', setup: () => setupLod() },
   { id: 'animation_skinning_blending', group: 'anim',     label: 'webgl_animation_skinning_blending — Xbot.glb, 2-clip crossfade (H_ANIM_W 0.5)', setup: () => setupXbot() },
   { id: 'geometry_extrude_shapes',     group: 'extrude',  label: 'webgl_geometry_extrude_shapes — 3 extruded shapes (render only)', setup: () => setupExtrude() },
 ];
