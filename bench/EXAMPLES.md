@@ -577,3 +577,17 @@ Next optimisations for the fresh path:
    (4 floats today -> 11) so the per-frame `texSubImage2D` disappears and the
    VS reads the instance buffer only; the static texture stays for tint;
 3. batch the material uniform sets: one uniform4fv for matA+matB via an array.
+
+
+## Fresh-path uniform cache (lever 1) — golden unchanged, geometries_12 0.0512 -> 0.0430 ms
+
+`render()` now compares uVp/uLd/fog/fogCol/ambient/tone/exposure/uShadowOn with
+their last uploaded values (cached in `this._uc`, reset in initGL) and skips
+the GL call when unchanged. GL golden `0xd6939835f4fba2af` byte-identical.
+Solo median-of-7 geometries_12: weblood 0.0512 -> 0.0430 ms (three 0.0165)
+-> 0.31x -> 0.38x. Remaining ~0.041 ms is GL: per-frame texSubImage2D of the
+dirty static rows + instance bufferSubData + 12 x (bindVAO + mat check + draw)
++ 12 x material/texture state and the palette-independent bits. Next (lever 2):
+move per-entity quat4+scale3 (+ tint3) into the drawlist instance record
+(stride 4 -> 14 floats) so the static texture upload disappears entirely and
+the VS reads only the instance buffer; then re-measure.

@@ -717,23 +717,39 @@ export class Weblood {
     const cmds = dl[ABI.D_CMD_COUNT] | 0;
     if (fresh) {
       gl.useProgram(this.prog);
-      gl.uniformMatrix4fv(this.uVp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
-      gl.uniform4fv(this.uLd, this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS));
+      // upload only the uniforms whose values changed since the last fresh frame
+      const _uc = this._uc;
+      const vpD = this.view.subarray(ABI.V_VP, ABI.V_VP + 16);
+      let _ch = false;
+      for (let i = 0; i < 16; i++) if (_uc.vp[i] !== vpD[i]) { _ch = true; break; }
+      if (_ch) { _uc.vp.set(vpD); gl.uniformMatrix4fv(this.uVp, false, vpD); }
+      const ldD = this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS);
+      _ch = false;
+      for (let i = 0; i < ABI.LIGHTS_FLOATS; i++) if (_uc.ld[i] !== ldD[i]) { _ch = true; break; }
+      if (_ch) { _uc.ld.set(ldD); gl.uniform4fv(this.uLd, ldD); }
       if (skinned) gl.uniformMatrix4fv(this.uBones, false, st.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
-      gl.uniform1f(this.uFog, this.fogFar);
-      gl.uniform3fv(this.uFogCol, this.fogCol);
-      gl.uniform3fv(this.uAmbient, this.ambient);
-      gl.uniform1f(this.uTone, this.toneMapping ? 1.0 : 0.0);
-      gl.uniform1f(this.uExposure, this.exposure);
-      gl.uniform3f(this.uEmis, 1.0, 1.0, 1.0);
+      if (_uc.fog !== this.fogFar) { _uc.fog = this.fogFar; gl.uniform1f(this.uFog, this.fogFar); }
+      const _fc = this.fogCol;
+      if (_uc.fogCol === null || _uc.fogCol[0] !== _fc[0] || _uc.fogCol[1] !== _fc[1] || _uc.fogCol[2] !== _fc[2]) {
+        _uc.fogCol = [_fc[0], _fc[1], _fc[2]]; gl.uniform3fv(this.uFogCol, _fc);
+      }
+      const _am = this.ambient;
+      if (_uc.amb === null || _uc.amb[0] !== _am[0] || _uc.amb[1] !== _am[1] || _uc.amb[2] !== _am[2]) {
+        _uc.amb = [_am[0], _am[1], _am[2]]; gl.uniform3fv(this.uAmbient, _am);
+      }
+      const _tn = this.toneMapping ? 1.0 : 0.0;
+      if (_uc.tone !== _tn) { _uc.tone = _tn; gl.uniform1f(this.uTone, _tn); }
+      if (_uc.exp !== this.exposure) { _uc.exp = this.exposure; gl.uniform1f(this.uExposure, this.exposure); }
+      if (_uc.emis !== 1.0) { _uc.emis = 1.0; gl.uniform3f(this.uEmis, 1.0, 1.0, 1.0); }
       if (this.shadows) {
         gl.uniformMatrix4fv(this.uShadowVp, false, this.view.subarray(76, 92));
         gl.uniform2f(this.uShadowTexel, 1 / this.shadowSize, 1 / this.shadowSize);
         gl.uniform1i(this.uShadowMap, 3);
         gl.uniform1f(this.uShadowOn, 1.0);
+        _uc.shOn = 1.0;
         gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
         gl.activeTexture(gl.TEXTURE0);
-      } else { gl.uniform1f(this.uShadowOn, 0.0); }
+      } else { if (_uc.shOn !== 0.0) { _uc.shOn = 0.0; gl.uniform1f(this.uShadowOn, 0.0); } }
       // static texture: upload only the band that changed since the last frame
       const dmin = st[ABI.H_DIRTY_MIN] | 0, dmax = st[ABI.H_DIRTY_MAX] | 0;
       if (dmax > dmin) {
@@ -1129,6 +1145,7 @@ export class Weblood {
     // one VAO per mesh, built from the geo region (vertex = pos3 + nrm3 + uv2)
     this.meshes = [];
     this.glMem = { mesh: 0, tex: 4 };
+    this._uc = { vp: new Float32Array(16).fill(NaN), ld: new Float32Array(ABI.LIGHTS_FLOATS).fill(NaN), fog: NaN, fogCol: null, amb: null, tone: -1, exp: -1, emis: -1, shOn: -1 };
     if (!this.prof) { this.prof = { k: 0, g: 0 }; this.profOn = false; }
     const meshCount = this.geo[ABI.G_MESH_COUNT] | 0;
     for (let m = 0; m < meshCount; m++) {
