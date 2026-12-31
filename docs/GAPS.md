@@ -218,7 +218,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | sprites/billboards + Orbit/Trackball/PointerLock host controls | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | @weblood/core 0.8 package + full TS declarations + migration guide | ✅ GL | n/a (host/package) | n/a (host/package) |
 | HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
-| tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ✅ G14.5 WGSL: `setToneMapping(on, exposure, mode)` (aces/reinhard/cineon/agx/neutral-approx/linear) + `setFogExp2(density, color)`/`setFogColor`; globals grow to 352 B (fogC/fogE, tone.z = mode); probes: aces 995016fb02a3031e, reinhard 6fa9bb57b8318ba7, cineon f1469082ace44ee8, agx 08e2ce41fd31a54, neutral 0f636449032cb4dd, linear b0c05d63f7f82b52, fog 6128463231ec1d94, off → pin | ✅ G14.5 MSL: same tone functions + FogExp2 branch (globals 352 B; default off → golden unchanged) |
 | alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | RT readback/depth textures/MSAA/scissor/viewport | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | log depth (variant program) + MRT (custom shaders) + renderer info() | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
@@ -496,3 +496,12 @@ adds (times emissive colour/intensity when set). WebGPU `setMaterial(m,{maps:{mr
 customisations across map/sampler rebuilds. Probes: pin; stdNoMap bb1870d497848a31; white MR/AO maps →
 unchanged hash (white = identity); white emissive map → 2d934131879a37d4; restore → pin. MSL map set
 (native has a single texture binding) deferred to G14.5.
+
+
+### G14.5 DONE 2026-12-31
+Tone-mapping modes + FogExp2 on WGSL and MSL: Globals grow to 352 B (fogC, fogE; tone.z = mode 1
+aces/2 reinhard/3 cineon/4 agx/5 neutral-approx/6 linear); FogExp2 `mix(fogCol, col, 1-exp(-d²·dist²))`
+using camera + world position. WebGPU host `setToneMapping(on, exposure, mode)`, `setFogExp2(density,
+color)`, `setFogColor`. Probes: aces 995016fb02a3031e, reinhard 6fa9bb57b8318ba7, cineon f1469082ace44ee8,
+agx 08e2ce41fd31a54, neutral 0f636449032cb4dd, linear b0c05d63f7f82b52, fog 6128463231ec1d94; tone/fog off
+→ pin 0x92cd3d0bb5ac71bd; native match=YES.

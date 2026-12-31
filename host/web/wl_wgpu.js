@@ -14,6 +14,8 @@ struct Globals {
   env: vec4<f32>,          // M12 P6a: rgb = hemisphere top colour, w = on/off
   envBot: vec4<f32>,       // M12 P6a: rgb = hemisphere bottom colour
   cam: vec4<f32>,          // G14: camera world position (PBR view vector)
+  fogC: vec4<f32>,         // G14.5: fog colour (rgb)
+  fogE: vec4<f32>,         // G14.5: x = FogExp2 density (0 = off)
 };
 @group(0) @binding(0) var<uniform> G: Globals;
 // static per-slot data: 3 vec4 per slot — quat(xyzw) | scale(xyz,0) | tint(rgb,0)
@@ -67,6 +69,30 @@ fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
 
 fn aces(c: vec3<f32>) -> vec3<f32> {
   return (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+}
+fn tmReinhard(x: vec3<f32>) -> vec3<f32> { return x / (x + vec3<f32>(1.0)); }
+fn tmCineon(x0: vec3<f32>) -> vec3<f32> {
+  let x = max(x0 - vec3<f32>(0.004), vec3<f32>(0.0));
+  return clamp((x * (6.2 * x + 0.5)) / (x * (6.2 * x + 1.7) + 0.06), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+fn tmAgX(x0: vec3<f32>) -> vec3<f32> {
+  let x = max(x0, vec3<f32>(1e-6));
+  var v = clamp((log2(x) + vec3<f32>(12.47393)) / 16.0, vec3<f32>(0.0), vec3<f32>(1.0));
+  v = v * v * (3.0 - 2.0 * v);
+  return pow(v, vec3<f32>(2.2));
+}
+fn tmNeutral(c: vec3<f32>) -> vec3<f32> {
+  let x = min(c.r, min(c.g, c.b));
+  let offset = select(0.04, x - 6.25 * x * x, x < 0.08);
+  var col = c - vec3<f32>(offset);
+  let peak = max(col.r, max(col.g, col.b));
+  let sc = 0.76;
+  if (peak > sc) {
+    let d = 1.0 - sc;
+    let newPeak = 1.0 - d * d / (peak + d - sc);
+    col = col * (newPeak / peak);
+  }
+  return col;
 }
 
 // M12 P3: per-pixel lighting in the fragment shader (same formula the GLSL host used in its VS)
@@ -159,8 +185,20 @@ fn aces(c: vec3<f32>) -> vec3<f32> {
   if (M.emis.w != 0.0) {
     col = col + M.emis.rgb * M.emis.w;
   }
-  if (G.tone.x > 0.5) {                       // M12 P2: tone mapping + exposure (same as GLSL host)
-    col = aces(col * G.tone.y);
+  if (G.fogE.x > 0.0) {                       // G14.5: FogExp2 (distance from camera)
+    let fd = length(G.cam.xyz - i.wpos);
+    let fogF = clamp(1.0 - exp(-G.fogE.x * G.fogE.x * fd * fd), 0.0, 1.0);
+    col = mix(G.fogC.rgb, col, fogF);
+  }
+  if (G.tone.x > 0.5) {                       // M12 P2 / G14.5: tone mapping modes + exposure
+    col = col * G.tone.y;
+    let tm = i32(G.tone.z + 0.5);
+    if (tm == 2) { col = tmReinhard(col); }
+    else if (tm == 3) { col = tmCineon(col); }
+    else if (tm == 4) { col = tmAgX(col); }
+    else if (tm == 5) { col = tmNeutral(col); }
+    else if (tm == 6) { }
+    else { col = aces(col); }
     col = pow(max(col, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
   }
   return vec4<f32>(col, 1.0);
@@ -465,8 +503,8 @@ export class WeBloodWgpu {
     });
 
     // globals: vp (16) + lights (44) + ambient (4) + tone (4) = 272 bytes
-    this.globalsBuf = device.createBuffer({ size: 320, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.gf = new Float32Array(80);
+    this.globalsBuf = device.createBuffer({ size: 352, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.gf = new Float32Array(88);
     // static per-slot storage: ENT_CAP * 12 f32
     this.staticBuf = device.createBuffer({ size: ABI.ENT_CAP * 12 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.staticBuf, 0,
@@ -550,7 +588,15 @@ export class WeBloodWgpu {
   /** M12 P1: ambient light (rgb), default [0,0,0]. */
   setAmbient(r, g, b) { this.ambient = [r, g, b]; return this; }
   /** M12 P2: tone mapping (ACES approx + gamma 2.2) with exposure; off by default. */
-  setToneMapping(on, exposure = 1.0) { this.toneOn = !!on; this.toneExposure = exposure; return this; }
+  setToneMapping(on, exposure = 1.0, mode = 'aces') {
+    const MODES = { aces: 1, reinhard: 2, cineon: 3, agx: 4, neutral: 5, linear: 6 };
+    this.toneOn = !!on; this.toneExposure = exposure;
+    this.toneMode = typeof mode === 'number' ? mode : (MODES[mode] || 1);
+    return this;
+  }
+  /** G14.5: FogExp2 density (0 = off) + fog colour. */
+  setFogExp2(density, color) { this.fogExp2 = density || 0; if (color) this.fogCol = color; return this; }
+  setFogColor(r, g, b) { this.fogCol = [r, g, b]; return this; }
   /** M12 P6a: hemisphere env light (top/bottom colours blended by world normal.y). */
   setEnv(top, bottom) { this.envTop = top; this.envBot = bottom; this.envOn = true; return this; }
   /** G14.3: sampler controls (wrap modes, filter, anisotropy) — recreates the sampler + material bind groups. */
@@ -609,11 +655,14 @@ export class WeBloodWgpu {
     this.gf.set(this.view.subarray(ABI.V_VP, ABI.V_VP + 16), 0);
     this.gf.set(this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS), 16);
     this.gf[60] = this.ambient[0]; this.gf[61] = this.ambient[1]; this.gf[62] = this.ambient[2]; this.gf[63] = 0;
-    this.gf[64] = this.toneOn ? 1 : 0; this.gf[65] = this.toneExposure; this.gf[66] = 0; this.gf[67] = 0;
+    this.gf[64] = this.toneOn ? 1 : 0; this.gf[65] = this.toneExposure; this.gf[66] = this.toneMode || 1; this.gf[67] = 0;
     this.gf[68] = this.envTop[0]; this.gf[69] = this.envTop[1]; this.gf[70] = this.envTop[2]; this.gf[71] = this.envOn ? 1 : 0;
     this.gf[72] = this.envBot[0]; this.gf[73] = this.envBot[1]; this.gf[74] = this.envBot[2]; this.gf[75] = 0;
     const ce = this.camEye || [0, 0, 0];
     this.gf[76] = ce[0]; this.gf[77] = ce[1]; this.gf[78] = ce[2]; this.gf[79] = 1;
+    const fc = this.fogCol || [0, 0, 0];
+    this.gf[80] = fc[0]; this.gf[81] = fc[1]; this.gf[82] = fc[2]; this.gf[83] = 0;
+    this.gf[84] = this.fogExp2 || 0; this.gf[85] = 0; this.gf[86] = 0; this.gf[87] = 0;
     q.writeBuffer(this.globalsBuf, 0, this.gf);
     q.writeBuffer(this.paletteBuf, 0, this.state.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
     const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;
