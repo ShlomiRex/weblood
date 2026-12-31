@@ -9,16 +9,19 @@
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 export const ABI = {
   VERSION: 9,
-  STATE_FLOATS: 295712, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600, GEO_FLOATS: 2097152,
+  STATE_FLOATS: 295712, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 131600,
+  GEO_FLOATS: 2097152, MAX_GEO_FLOATS: 2097152, DEFAULT_GEO_FLOATS: 262144,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
   H_ALIVE: 5, H_FRAME: 6, H_ACC: 7, H_CAP: 8, H_SEED: 9, H_PREV_KEYS: 10,
   H_ACTIVE: 11, H_VISIBLE: 12, H_PLAYER_H: 13,
   H_DENSE_N: 17, H_DIRTY_MIN: 18, H_DIRTY_MAX: 19, H_EV_COUNT: 20, H_ANIM_T: 21,
+  H_SCENE_GEN: 22, H_DLIST_GEN: 23, H_DLIST_VIEWH: 24, H_DLIST_FRESH: 25,
   PALETTE_BASE: 295200, MAX_BONES: 32,
   EVENTS_BASE: 294944, EV_MAX: 64, EV_STRIDE: 4,
   STATIC_BASE: 196640, STATIC_STRIDE: 12, ENT_CAP: 8192,
   ENT_DATA: 32, ENT_STRIDE: 20, E_QUAT_X: 3, E_SCALE_X: 7, E_MESH: 10,
+  G_SKIN_JOINTS: 5,
   // draw-list
   D_CMD_COUNT: 0, D_INST_COUNT: 1, D_CMDS: 16, CMD_STRIDE: 8, D_INST: 528, INST_STRIDE: 4,
   MAX_INST_FLOATS: 8192 * 4,
@@ -48,14 +51,15 @@ export class Weblood {
     w.ip = w.e.blood_alloc(ABI.INPUT_FLOATS * 4, 16) >>> 0;
     w.vp = w.e.blood_alloc(ABI.VIEW_FLOATS * 4, 16) >>> 0;
     w.dp = w.e.blood_alloc(ABI.DRAWLIST_FLOATS * 4, 16) >>> 0;
-    w.gp = w.e.blood_alloc(ABI.GEO_FLOATS * 4, 16) >>> 0;
+    w.geoCap = Math.min(opts.geoFloats || ABI.DEFAULT_GEO_FLOATS, ABI.MAX_GEO_FLOATS);
+    w.gp = w.e.blood_alloc(w.geoCap * 4, 16) >>> 0;
     if (!w.sp || !w.ip || !w.vp || !w.dp || !w.gp) throw new Error('blood_alloc failed');
     w.refreshViews();
     w.input.fill(0);
     w.view.fill(0);
     w.keys = 0;
     w.setCamera([0, 1.0, -4.0], [0, 0.3, 10.0], [0, 1, 0], 1.0472, 0.3, 60.0);
-    w.meshCount = w.e.wl_geo_build(w.gp, ABI.GEO_FLOATS);
+    w.meshCount = w.e.wl_geo_build(w.gp, w.geoCap);
     w.initGL(canvas);
     w.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); w.contextLost = true; });
     w.canvas.addEventListener('webglcontextrestored', () => {
@@ -74,7 +78,7 @@ export class Weblood {
     this.input = new Float32Array(buf, this.ip, ABI.INPUT_FLOATS);
     this.view = new Float32Array(buf, this.vp, ABI.VIEW_FLOATS);
     this.dl = new Float32Array(buf, this.dp, ABI.DRAWLIST_FLOATS);
-    this.geo = new Float32Array(buf, this.gp, ABI.GEO_FLOATS);
+    this.geo = new Float32Array(buf, this.gp, this.geoCap);
   }
 
   setCamera(eye, target, up, fov, near, far) {
@@ -100,6 +104,22 @@ export class Weblood {
   /** Demo hook: player entity uses `mesh` at uniform `scale` (white tint). */
   hero(mesh, scale) { return this.e.wl_hero(this.sp, ABI.STATE_FLOATS, mesh, scale) >>> 0; }
 
+  /** Grow the kernel geometry region (2x… up to MAX_GEO_FLOATS), preserving the
+   *  mesh registry: memory for small games stays ~1 MiB instead of 8 MiB. */
+  _growGeo(newCap) {
+    const oldCap = this.geoCap, oldGp = this.gp;
+    const gp = this.e.blood_alloc(newCap * 4, 16) >>> 0;
+    if (!gp) throw new Error('geo grow failed');
+    const src = new Float32Array(this.e.memory.buffer, oldGp, oldCap);
+    const dst = new Float32Array(this.e.memory.buffer, gp, newCap);
+    dst.set(src); dst.fill(0, oldCap);
+    this.e.blood_free(oldGp, oldCap * 4);
+    this.gp = gp; this.geoCap = newCap;
+    this.refreshViews();
+  }
+  /** Force the next render to re-emit + re-establish GL state. */
+  _invalidateDlist() { if (this.state) this.state[ABI.H_DLIST_GEN] = -1; }
+
   /** Loads glTF 2.0 (json + external .bin) through the kernel loader into the
    *  geo registry, then rebuilds the GL mesh table. Returns total mesh count (0 = failed). */
   async loadGltf(jsonUrl, binUrl) {
@@ -117,11 +137,26 @@ export class Weblood {
     const jn = Math.max(jb.length, 4), bn = Math.max(bb.length, 4);
     const jp = this.e.blood_alloc(jn, 16) >>> 0, bp = this.e.blood_alloc(bn, 16) >>> 0;
     if (!jp || !bp) throw new Error('blood_alloc failed (gltf buffers)');
-    new Uint8Array(this.e.memory.buffer, jp, jb.length).set(jb);
-    new Uint8Array(this.e.memory.buffer, bp, bb.length).set(bb);
-    const total = this.e.wl_gltf_load(jp, jb.length, bp, bb.length, this.gp, ABI.GEO_FLOATS) >>> 0;
+    let total = 0;
+    const before = this.meshCount | 0;
+    for (let attempt = 0; attempt < 8 && !total; attempt++) {
+      new Uint8Array(this.e.memory.buffer, jp, jb.length).set(jb);
+      new Uint8Array(this.e.memory.buffer, bp, bb.length).set(bb);
+      try {
+        total = this.e.wl_gltf_load(jp, jb.length, bp, bb.length, this.gp, this.geoCap) >>> 0;
+      } catch (e) { total = 0; }
+      // the kernel loader returns the *existing* mesh count when the geo region
+      // is too small (no-op) — treat "nothing appended" as failure and grow
+      if (total <= before) total = 0;
+      if (!total) {
+        if (this.geoCap >= ABI.MAX_GEO_FLOATS) break;
+        this._growGeo(Math.min(this.geoCap * 2, ABI.MAX_GEO_FLOATS));
+        this._invalidateDlist();
+      }
+    }
     this.e.blood_free(jp, jn);
     this.e.blood_free(bp, bn);
+    if (!total) throw new Error('gltf load failed (geo region full or invalid glTF)');
     this.refreshViews();            // arena allocs may have grown memory
     this.meshCount = total;
     // material textures stay host-side: decode images[] (PNG/JPEG) -> slots 1..n.
@@ -152,6 +187,7 @@ export class Weblood {
         gl.generateMipmap(gl.TEXTURE_2D);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         this.textures[i + 1] = t;
+        this.glMem.tex += Math.round(bitmaps[i].width * bitmaps[i].height * 4 * 1.33);
       }
     }
     return total;
@@ -205,12 +241,17 @@ export class Weblood {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     const slot = this.textures.length;
     this.textures[slot] = t;
+    this.glMem.tex += Math.round((img.width || 1) * (img.height || 1) * 4 * 1.33);
+    this._lastMat = -1;
+    this._invalidateDlist();
     return slot;
   }
 
   /** Point a material (geo registry material id) at a texture slot (0 = none). */
   setMaterialTex(matId, texSlot) {
     this.geo[ABI.G_MAT_TBL + matId * ABI.MAT_HDR + ABI.MAT_TEX] = texSlot;
+    this._lastMat = -1;
+    this._invalidateDlist();
   }
 
   /** Level-triggered key state; the kernel does edge detection itself. */
@@ -236,7 +277,7 @@ export class Weblood {
       if (!f) return 0;
       this._replay.i++;
       this.input[ABI.I_KEYS] = f[0];
-      return this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, f[1], this.gp, ABI.GEO_FLOATS);
+      return this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, f[1], this.gp, this.geoCap);
     }
     let keys = this.keys;
     if (this.gamepad) {
@@ -250,7 +291,7 @@ export class Weblood {
       }
     }
     this.input[ABI.I_KEYS] = keys;
-    const r = this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, dtSeconds, this.gp, ABI.GEO_FLOATS);
+    const r = this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, dtSeconds, this.gp, this.geoCap);
     if (this._rec) this._rec.frames.push([keys, dtSeconds]);
     return r;
   }
@@ -352,55 +393,93 @@ export class Weblood {
     return true;
   }
 
-  /** Cull + emit in the kernel, then upload + one instanced draw per mesh command. */
+  /** Cull + emit in the kernel, then upload + draw.
+   *  Fast paths:
+   *   - static scene + same view: the kernel returns the cached drawlist
+   *     (H_DLIST_FRESH = 0) and the host replays its per-command VAOs — no
+   *     emit, no uniform / attribute / instance-buffer work.
+   *   - the 512-float bone palette is uploaded only for skinned documents. */
   render() {
     if (this.contextLost) return 0;
-    const n = this.e.wl_render(this.sp, ABI.STATE_FLOATS, this.vp, ABI.VIEW_FLOATS, this.dp, ABI.DRAWLIST_FLOATS, this.gp, ABI.GEO_FLOATS);
-    const gl = this.gl;
+    const gl = this.gl, st = this.state, dl = this.dl;
+    const n = this.e.wl_render(this.sp, ABI.STATE_FLOATS, this.vp, ABI.VIEW_FLOATS, this.dp, ABI.DRAWLIST_FLOATS, this.gp, this.geoCap);
     gl.clearColor(0.043, 0.047, 0.063, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (n <= 0) return 0;
-    gl.useProgram(this.prog);
-    gl.uniformMatrix4fv(this.uVp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
-    gl.uniform4fv(this.uLd, this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS));
-    gl.uniformMatrix4fv(this.uBones, false, this.state.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
-    // static texture: upload only the band that changed since the last frame
-    const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;
-    if (dmax > dmin) {
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.tex);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, dmin, 3, dmax - dmin, gl.RGBA, gl.FLOAT,
-        this.state.subarray(ABI.STATIC_BASE + dmin * ABI.STATIC_STRIDE, ABI.STATIC_BASE + dmax * ABI.STATIC_STRIDE));
-      this.state[ABI.H_DIRTY_MIN] = ABI.ENT_CAP;
-      this.state[ABI.H_DIRTY_MAX] = 0;
-    }
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.dl.subarray(ABI.D_INST, ABI.D_INST + n * ABI.INST_STRIDE));
-    const cmds = this.dl[ABI.D_CMD_COUNT] | 0;
-    for (let c = 0; c < cmds; c++) {
-      const o = ABI.D_CMDS + c * ABI.CMD_STRIDE;
-      const meshIx = this.dl[o + 1] | 0;
-      const first = this.dl[o + 3] | 0;
-      const count = this.dl[o + 4] | 0;
-      const mesh = this.meshes[meshIx];
-      if (!mesh || count <= 0) continue;
-      gl.bindVertexArray(mesh.vao);
-      // instance attributes are VAO state; enable + point them at this command's slice
-      const base = first * 16;
+    const skinned = this.geo[ABI.G_SKIN_JOINTS] > 0.5;
+    const fresh = st[ABI.H_DLIST_FRESH] > 0.5 || skinned;
+    const cmds = dl[ABI.D_CMD_COUNT] | 0;
+    if (fresh) {
+      gl.useProgram(this.prog);
+      gl.uniformMatrix4fv(this.uVp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
+      gl.uniform4fv(this.uLd, this.view.subarray(ABI.V_LIGHTS, ABI.V_LIGHTS + ABI.LIGHTS_FLOATS));
+      if (skinned) gl.uniformMatrix4fv(this.uBones, false, st.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
+      // static texture: upload only the band that changed since the last frame
+      const dmin = st[ABI.H_DIRTY_MIN] | 0, dmax = st[ABI.H_DIRTY_MAX] | 0;
+      if (dmax > dmin) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.tex);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, dmin, 3, dmax - dmin, gl.RGBA, gl.FLOAT,
+          st.subarray(ABI.STATIC_BASE + dmin * ABI.STATIC_STRIDE, ABI.STATIC_BASE + dmax * ABI.STATIC_STRIDE));
+        st[ABI.H_DIRTY_MIN] = ABI.ENT_CAP;
+        st[ABI.H_DIRTY_MAX] = 0;
+      }
       gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
-      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 16, base + 0); gl.vertexAttribDivisor(2, 1);
-      gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 16, base + 12); gl.vertexAttribDivisor(3, 1);
-      const matIx = this.geo[ABI.G_MESH_TBL + meshIx * ABI.MESH_HDR + 4] | 0;   // mesh registry -> material
-      const mat = this.materials[matIx] || this.materials[0];
-      gl.uniform4f(this.uMatA, mat.r, mat.g, mat.b, mat.specPow);
-      gl.uniform4f(this.uMatB, mat.specInt, 0, 0, 0);
-      const texIx = this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + 5] | 0;
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, this.textures[texIx] || this.textures[0]);
-      gl.drawElementsInstanced(gl.TRIANGLES, mesh.idxCount, gl.UNSIGNED_SHORT, 0, count);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, dl.subarray(ABI.D_INST, ABI.D_INST + n * ABI.INST_STRIDE));
+      this._lastMat = -1;
+      for (let c = 0; c < cmds; c++) {
+        const o = ABI.D_CMDS + c * ABI.CMD_STRIDE;
+        const meshIx = dl[o + 1] | 0, first = dl[o + 3] | 0, count = dl[o + 4] | 0;
+        const mesh = this.meshes[meshIx];
+        if (!mesh || count <= 0) continue;
+        let cv = this._cmdVaos[c];
+        if (!cv || cv.meshIx !== meshIx || cv.first !== first || cv.count !== count) {
+          // per-command VAO: vertex stream + element buffer + instance slice baked in
+          const vao = gl.createVertexArray();
+          gl.bindVertexArray(vao);
+          gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
+          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 64, 0);
+          gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 64, 12);
+          gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 64, 24);
+          gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 64, 32);
+          gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 64, 48);
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ebo);
+          const base = first * 16;
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
+          gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 16, base + 0); gl.vertexAttribDivisor(2, 1);
+          gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 16, base + 12); gl.vertexAttribDivisor(3, 1);
+          const matIx = this.geo[ABI.G_MESH_TBL + meshIx * ABI.MESH_HDR + 4] | 0;
+          cv = { vao, meshIx, first, count, matIx, idxCount: mesh.idxCount };
+          this._cmdVaos[c] = cv;
+        } else {
+          gl.bindVertexArray(cv.vao);
+        }
+        if (cv.matIx !== this._lastMat) { this._bindMaterial(cv.matIx); this._lastMat = cv.matIx; }
+        gl.drawElementsInstanced(gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
+      }
+      gl.bindVertexArray(null);
+    } else {
+      // cached replay: same drawlist + view as the last frame — reuse GL state
+      for (let c = 0; c < cmds; c++) {
+        const cv = this._cmdVaos[c];
+        if (!cv) continue;
+        gl.bindVertexArray(cv.vao);
+        if (cv.matIx !== this._lastMat) { this._bindMaterial(cv.matIx); this._lastMat = cv.matIx; }
+        gl.drawElementsInstanced(gl.TRIANGLES, cv.idxCount, gl.UNSIGNED_SHORT, 0, cv.count);
+      }
+      gl.bindVertexArray(null);
     }
-    gl.bindVertexArray(null);
     return n;
+  }
+
+  _bindMaterial(matIx) {
+    const gl = this.gl;
+    const mat = this.materials[matIx] || this.materials[0];
+    gl.uniform4f(this.uMatA, mat.r, mat.g, mat.b, mat.specPow);
+    gl.uniform4f(this.uMatB, mat.specInt, 0, 0, 0);
+    const texIx = this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + ABI.MAT_TEX] | 0;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.textures[texIx] || this.textures[0]);
   }
 
   /**
@@ -559,6 +638,7 @@ export class Weblood {
 
     // one VAO per mesh, built from the geo region (vertex = pos3 + nrm3 + uv2)
     this.meshes = [];
+    this.glMem = { mesh: 0, tex: 4 };
     const meshCount = this.geo[ABI.G_MESH_COUNT] | 0;
     for (let m = 0; m < meshCount; m++) {
       const ho = ABI.G_MESH_TBL + m * ABI.MESH_HDR;
@@ -582,7 +662,11 @@ export class Weblood {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
       gl.bindVertexArray(null);
-      this.meshes.push({ vao, idxCount: icount, matId: this.geo[ho + ABI.MESH_MAT] | 0 });
+      this.glMem.mesh += vcount * 64 + icount * 2;
+      this.meshes.push({ vao, vbo, ebo, idxCount: icount, matId: this.geo[ho + ABI.MESH_MAT] | 0 });
     }
+    this._cmdVaos = [];
+    this._lastMat = -1;
+    this._invalidateDlist();
   }
 }

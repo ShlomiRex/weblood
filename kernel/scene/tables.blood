@@ -26,6 +26,7 @@ fn mark_dirty(mut state: [f32], h: u64) {
     let s = h - 1u64
     if state[H_DIRTY_MIN] > s.to_f32() { state[H_DIRTY_MIN] = s.to_f32() }
     if state[H_DIRTY_MAX] < (s + 1u64).to_f32() { state[H_DIRTY_MAX] = (s + 1u64).to_f32() }
+    state[H_SCENE_GEN] += 1.0
 }
 
 /// Allocates an entity slot with neutral defaults (identity pose, white tint,
@@ -79,6 +80,7 @@ pub fn despawn(mut state: [f32], h: u64) -> bool {
     state[DENSE_SLOTS + n - 1u64] = 0.0
     state[H_DENSE_N] = (n - 1u64).to_f32()
     mark_dirty(mut state, h)
+    state[H_SCENE_GEN] += 1.0
     true
 }
 
@@ -121,6 +123,7 @@ pub fn set_pos(mut state: [f32], h: u64, v: wl.math.Vec3) {
     state[b + E_POS_X] = v.x
     state[b + E_POS_X + 1] = v.y
     state[b + E_POS_X + 2] = v.z
+    state[H_SCENE_GEN] += 1.0
 }
 
 @overflow(wrap)
@@ -190,7 +193,7 @@ pub fn mesh(state: [f32], h: u64) -> f32 { state[ent_base(h) + E_MESH] }
 
 @overflow(wrap)
 @inline(always)
-pub fn set_mesh(mut state: [f32], h: u64, m: f32) { state[ent_base(h) + E_MESH] = m }
+pub fn set_mesh(mut state: [f32], h: u64, m: f32) { state[ent_base(h) + E_MESH] = m; state[H_SCENE_GEN] += 1.0 }
 
 @overflow(wrap)
 @inline(always)

@@ -26,6 +26,12 @@ pub const EV_STRIDE: u64 = 4
 // ── animation / skinning (ABI v8) ───────────────────────────────────────────
 /// Animation clock (seconds, advanced by wl.anim.evaluate).
 pub const H_ANIM_T: u64 = 21
+/// Scene mutation counter (bumped by any spawn/despawn/transform/tint/mesh write).
+pub const H_SCENE_GEN: u64 = 22
+/// Drawlist cache: generation + view signature + fresh flag (wb v9.1).
+pub const H_DLIST_GEN: u64 = 23
+pub const H_DLIST_VIEWH: u64 = 24
+pub const H_DLIST_FRESH: u64 = 25
 /// Per-frame bone palette: MAX_BONES 4x4 matrices (written by the animator).
 pub const PALETTE_BASE: u64 = EVENTS_BASE + EV_MAX * EV_STRIDE      // 295200
 pub const MAX_BONES: u64 = 32

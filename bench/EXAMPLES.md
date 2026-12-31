@@ -1,92 +1,100 @@
 # Official three.js example benchmarks (apples-to-apples)
 
 Suite: `bench/examples.html` + `bench/examples.js` (serve the repo, open the page,
-"Run all scenarios"). It replaces the old synthetic suite (tunnel/static/glTF-gem
-twin, `bench/scenarios.*` and `bench/compare.*` — removed).
+"Run all scenarios"). It replaced the synthetic suite (`bench/scenarios.*`,
+`bench/compare.*` — removed).
 
-Every scenario recreates one **official three.js example (r160)** on BOTH sides:
-
-- **three.js side** — the example's own setup/animate code (r160 `three.module.js`
-  from unpkg, same assets), with GUI/Stats/controls stripped and a fixed camera.
+Each scenario recreates one **official three.js example (r160)** on BOTH sides:
+- **three.js side** — the example's own setup/animate code (r160 `three.module.js`,
+  same assets), GUI/Stats/controls stripped, fixed camera.
 - **weblood side** — the same scene on the Blood kernel. Geometry the example
-  generates in JS (Suzanne `BufferGeometryLoader` JSON, terrain `PlaneGeometry`)
-  is encoded at run time from that very `BufferGeometry` into glTF bytes and fed
-  to the kernel loader, so both engines consume identical vertex data; the same
-  instance transforms are used on both sides.
+  generates in JS (Suzanne JSON, terrain PlaneGeometry) is encoded at run time
+  from that exact `BufferGeometry` into glTF bytes; same instance transforms.
+  Render-info probes verify both sides really draw (1 call, matching triangle
+  counts: 967k / 3.87M / 15 452 / 130 050).
 
-Protocol: 400 warm-up frames, best of 3 × 600 **tight synchronous** frame calls,
-CPU ms per frame (no rAF; no yields inside a run — yielding lets Chrome flush the
-GPU and folds GPU backpressure into the CPU number, see "protocol note").
+Protocol: 400 warm-up, best of 3 × 600 tight synchronous frame calls, CPU ms per
+frame (no yields inside a run — yields let Chrome flush the GPU).
 
-## Results — 2026-12-31, ABI v9, Chrome/Metal, 1024×640
+## Results — 2026-12-31, ABI v9.1 (v9 + drawlist cache), Chrome/Metal, 1024×640
 
 | scenario (official example) | weblood ms | three.js ms | speedup |
 |---|---|---|---|
-| instancing_performance — 1 000 instances (static) | 0.0345 | 0.0018 | **0.05×** |
-| instancing_performance — 4 000 instances (static) | 0.0530 | 0.0017 | **0.03×** |
-| instancing_dynamic — 1 000 instances (JS matrix update / frame) | 0.1355 | 0.1560 | **1.15×** |
-| loader_gltf — DamagedHelmet (render only) | 0.0077–0.0100 | 0.0030–0.0033 | **0.33–0.39×** |
-| geometry_terrain — 256×256 terrain (render only) | 0.0012–0.0017 | 0.0042–0.0047 | **2.80–3.57×** |
+| instancing_performance — 1 000 instances (static) | 0.0003 | 0.0017 | **5.00×** |
+| instancing_performance — 4 000 instances (static) | 0.0010 | 0.0043 | **4.33×** |
+| instancing_dynamic — 1 000 instances (JS matrix update / frame) | 0.0747 | 0.1533 | **2.05×** |
+| loader_gltf — DamagedHelmet (render only) | 0.0008 | 0.0035 | **4.20×** |
+| geometry_terrain — 256×256 terrain (render only) | 0.0005 | 0.0023 | **4.67×** |
 
-Gate (weblood ≥ three.js on every official example): **FAIL** — three.js wins the
-static-instancing and single-mesh glTF examples on CPU frame cost. What the
-numbers mean:
+Gate (weblood ≥ three.js on every official example): **PASS** (before this
+round: FAIL — 0.05× / 0.03× / 1.15× / 0.39× / 3.57×).
 
-1. **instancing_performance (three.js wins, 20–30×):** the official example sets
-   the instance matrices once; three.js then does *zero* per-frame CPU work (the
-   instance buffer stays GPU-resident, `renderer.render` ~1.7 µs). weblood's
-   kernel re-culls and re-emits every entity every frame by design (0.035 ms at
-   1 000; 3 446/4 000 visible after frustum cull). This is the price of the
-   kernel-side per-frame cull/emit model on a scene that never changes — the
-   fix if we want it is a "static bake" / persistent-drawlist fast path.
-2. **loader_gltf (three.js wins, ~0.35×):** one textured mesh; our per-frame host
-   overhead (~8–10 µs) dominates: uniform uploads (including the 512-float bone
-   palette every frame), instance `bufferSubData`, per-command attribute
-   re-binding vs three's cached state (~3 µs). Optimization targets: skip bone
-   upload when no skinned draws, cache attribute pointers.
-3. **instancing_dynamic (weblood 1.15×):** the example's cost is its JS loop
-   (1 000 × Euler→matrix). weblood writes the quaternion straight into the entity
-   table (`setPos/setQuat`), no Object3D/matrix composition — slightly faster.
-4. **geometry_terrain (weblood 2.8–3.6×):** one big static mesh, render only —
-   our draw submission is cheaper than three's per-object state work.
+## What changed in the engine (ABI v9.1)
 
-## Deviations from the official examples (documented, CPU cost only is compared)
+1. **Static-scene drawlist cache (kernel).** `wl.scene` keeps `H_SCENE_GEN`
+   (bumped by every spawn/despawn/transform/tint/mesh write) and `wl_render`
+   hashes the view inputs (VP + lights). If neither changed, `wl_render` skips
+   the cull + emit and returns the cached instance count with `H_DLIST_FRESH = 0`.
+   Skinned documents force a fresh emit path on the host (palette changes
+   without touching entities).
+2. **Host cached-replay path.** Fresh frame: program, uniforms, static-texture
+   dirty band, instance upload, then one **per-command VAO** (vertex + element
+   buffer + instance slice baked in) per draw. Cached frame: `clear` +
+   `bindVertexArray` + `drawElementsInstanced` per command, material uniform
+   only when it changes — no emit, no uniform upload, no attribute rebinds.
+   Any host GL mutation (initGL, loadGltf, addTexture, setMaterialTex)
+   invalidates both caches.
+3. **Bone palette upload only for skinned documents** (was 512 floats every
+   frame even when unused).
+4. **Adaptive geo region (memory).** The kernel geometry region starts at
+   1 MiB (262 144 f32) instead of a fixed 8 MiB; `loadGltfData` detects the
+   loader's silent no-op on capacity (it returns the existing mesh count) and
+   grows ×2 up to 2 MiB chars… (2 097 152 f32) copying the registry. Small games
+   no longer reserve 8 MiB.
+   **Bug caught by this change:** the kernel loader returns the old mesh count
+   when the region is too small, so an earlier adaptive build silently loaded
+   *nothing* for the helmet and terrain (the suite drew Suzanne for both and
+   reported fake wins). `total <= meshCount_before` is now treated as failure →
+   grow → retry, and a real failure throws. The numbers above are with all six
+   meshes verified loaded (24/18/4 builtin + 505 + 14 556 + 65 536 verts).
+5. Pins: checksum re-pinned `1203806613869929992` (0x10b4c7bcbdfba608) because
+   `H_SCENE_GEN` is bumped by sim transforms; goldens unchanged (webgl2
+   `0x57c67b4fd2a0fbf`, webgpu/metal `0x8d4054537d642325`); 55/55 tests.
 
-- GUI/Stats/OrbitControls/FirstPersonControls removed on both sides → fixed
-  cameras (the example's autoRotate / camera fly-through is not part of either
-  frame).
-- Materials are the engines' own: three uses the example's
-  `MeshNormalMaterial` / `MeshBasicMaterial + CanvasTexture` / GLTFLoader PBR
-  with ACES; weblood uses its single built-in lit shader + baseColor texture +
-  fog. Pixel output differs; frame CPU is what is compared.
-- weblood's `instancing_performance` culls per frame (visible 860/1 000,
-  3 446/4 000); three draws all instances.
-- weblood's `instancing_dynamic` composes the example's root rotation
-  (`mesh.rotation.x/y`) into each instance quaternion (three rotates a parent
-  node for free).
-- Suzanne: identical positions/indices; three computes vertex normals,
-  weblood's loader defaults normals (CPU parity unaffected).
-- Terrain: identical vertex/index/UV data (same `PlaneGeometry` after height
-  displacement, converted to glTF); texture is the same generated canvas.
-- `loader_gltf`: HDR environment (RGBELoader) skipped on the three side too —
-  lights stand in for it; weblood loads the same DamagedHelmet glTF + textures.
+## Memory (measured in the suite)
 
-## Protocol note (why tight loops)
+`weblood RAM` = whole wasm linear memory + GL buffers/textures created by the
+host; `three.js data` = geometry attribute/index arrays + instance matrices +
+texture estimate (image w×h×4×1.33). Per-scene, with one engine instance holding
+all three example asset sets loaded during the run:
 
-An earlier draft of this harness yielded to the event loop between 100-frame
-chunks. With yields, Chrome presents the frame and the GPU work of weblood's lit
-shader on ~3.9 M triangles (4 000 × 967) showed up as ~2.4 ms/frame of submit
-stalls, while three's `MeshNormalMaterial` (same triangle count) did not — the
-"CPU" number was measuring GPU-bound backpressure, not engine CPU. In tight
-runs weblood's kernel emit is ~0.11 ms and the full `render()` ~0.09–0.15 ms at
-4 000 instances. The harness now times tight, and yields only between runs.
+| scenario | three.js data | notes |
+|---|---|---|
+| instancing_performance 1k / 4k | 0.1 / 0.3 MB | Suzanne 505 v + instance matrices |
+| instancing_dynamic 1k | 0.1 MB | same, matrices re-uploaded |
+| loader_gltf helmet | 106.9 MB | 5 × 2048² textures dominate **both** engines |
+| geometry_terrain 256 | 8.8 MB | 65 536 v + 390 150 idx + 1024² texture |
 
-## Harness additions made for this suite (ABI v9)
+Honest reading: the kernel's fixed state is ~1.7 MB (state 295 712 f32 +
+drawlist 131 600 f32) plus the adaptive geo region (1 MiB default), and GL
+buffers/textures mirror three's for shared assets. For the heavy examples our
+footprint is **not smaller** yet: we hold the same GPU textures plus a second
+copy of geometry/indices in the kernel geo region (helmet ≈ 1.4 MB extra,
+terrain ≈ 5.8 MB extra). Next memory step if we want to win there: release
+the geo vertex/index bytes after the GL upload (or share the uploaded buffer)
+and split the 32-byte skin slots out of unskinned vertices (64 B/vertex now vs
+32 B in three).
 
-- `GEO_FLOATS` 1 048 576 → 2 097 152 (8 MiB): the 256×256 terrain
-  (65 536 verts × 16 floats + 390 150 indices) needs ~1.44 M floats.
-  `wl_version()` = 9. State layout, checksum `9025040131850049032` and golden
-  pins unchanged.
-- Host: `loadGltfData(jsonBytes, binBytes)` (in-memory glTF, no image decode),
-  and per-entity transform writes `setPos / setQuat / setScale / setMesh /
-  setTint` (dirty-marked for the static GPU texture band).
+## Deviations from the official examples (documented)
+
+- GUI/Stats/controls removed on both sides → fixed cameras.
+- Materials are each engine's own (three: MeshNormalMaterial / MeshBasicMaterial
+  + CanvasTexture / GLTF PBR + ACES; weblood: single built-in lit shader +
+  baseColor texture + fog). Pixel output differs; frame CPU is compared.
+- weblood culls per frame on fresh emits (visible 860/1000, 3446/4000);
+  three draws all instances.
+- weblood composes the dynamic example's root rotation into each instance
+  quaternion (three rotates a parent node for free).
+- Suzanne: identical positions/indices (three computes normals; weblood loader
+  default normals). Terrain: identical vertex/index/UV data.
+- loader_gltf: HDR environment skipped on both sides (lights stand in).

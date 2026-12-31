@@ -96,6 +96,30 @@ async function bench(fn) {
   return best;
 }
 
+/** Bytes held by a three.js scene's GPU-side data: buffer attributes, index,
+ *  instanced matrices and textures (RGBA8 + mipmaps ~1.33x). */
+function threeBytes(scene) {
+  let bytes = 0; const seen = new Set();
+  scene.traverse(o => {
+    if (o.geometry) {
+      for (const k in o.geometry.attributes) bytes += o.geometry.attributes[k].array.byteLength;
+      if (o.geometry.index) bytes += o.geometry.index.array.byteLength;
+    }
+    if (o.isInstancedMesh) bytes += o.count * 16 * 4;
+    if (o.material) {
+      for (const k of ['map', 'normalMap', 'metalnessMap', 'roughnessMap', 'aoMap', 'emissiveMap']) {
+        const t = o.material[k];
+        if (t && t.image && !seen.has(t)) {
+          seen.add(t);
+          const w = t.image.width || 1, h = t.image.height || 1;
+          bytes += Math.round(w * h * 4 * 1.33);
+        }
+      }
+    }
+  });
+  return bytes;
+}
+
 function makeThree(camera) {
   const renderer = new THREE.WebGLRenderer({ canvas: threeCanvas, antialias: false });
   renderer.setPixelRatio(1);
@@ -176,6 +200,7 @@ async function setupInstPerf(count) {
     threeFrame: () => t.renderer.render(t.scene, t.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: t.renderer.info.render.calls, threeTris: t.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t.scene) }),
   };
 }
 
@@ -249,7 +274,7 @@ async function setupInstDyn(amount) {
     }
     engine.render();
   }
-  return { threeFrame, bloodFrame, info: () => ({ threeCalls: t.renderer.info.render.calls, threeTris: t.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }) };
+  return { threeFrame, bloodFrame, info: () => ({ threeCalls: t.renderer.info.render.calls, threeTris: t.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }), mem: () => ({ blood: engine.e.memory.buffer.byteLength, three: threeBytes(t.scene) }) };
 }
 
 // ═══ 3. webgl_loader_gltf ═══════════════════════════════════════════════════
@@ -281,6 +306,7 @@ async function setupHelmetScene() {
     threeFrame: () => helmetThree.renderer.render(helmetThree.scene, helmetThree.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: helmetThree.renderer.info.render.calls, threeTris: helmetThree.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(helmetThree.scene) }),
   };
 }
 
@@ -368,6 +394,7 @@ async function setupTerrainScene() {
     threeFrame: () => terrainThree.renderer.render(terrainThree.scene, terrainThree.camera),
     bloodFrame: () => { engine.render(); },
     info: () => ({ threeCalls: terrainThree.renderer.info.render.calls, threeTris: terrainThree.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(terrainThree.scene) }),
   };
 }
 
@@ -391,7 +418,7 @@ async function runScenario(s) {
   const threeMs = await bench(frames.threeFrame);
   const ratio = threeMs / bloodMs;
   results = results.filter(r => r.id !== s.id);
-  results.push({ id: s.id, group: s.group, label: s.label, bloodMs, threeMs, ratio, info: frames.info ? frames.info() : null });
+  results.push({ id: s.id, group: s.group, label: s.label, bloodMs, threeMs, ratio, info: frames.info ? frames.info() : null, mem: frames.mem ? frames.mem() : null });
   render();
 }
 async function runAll() { for (const s of scenarios) await runScenario(s); status('done'); }
@@ -401,10 +428,12 @@ function status(t) { document.getElementById('status').textContent = t; }
 function render() {
   const order = { instperf: 0, instdyn: 1, gltf: 2, terrain: 3 };
   const sorted = [...results].sort((a, b) => (order[a.group] - order[b.group]) || a.id.localeCompare(b.id));
-  let html = '<tr><th class="l">scenario (official three.js example)</th><th>weblood ms</th><th>three.js ms</th><th>speedup</th></tr>';
+  let html = '<tr><th class="l">scenario (official three.js example)</th><th>weblood ms</th><th>three.js ms</th><th>speedup</th><th>weblood RAM</th><th>three.js data</th></tr>';
   for (const r of sorted) {
+    const mb = (b) => (b / 1048576).toFixed(2) + ' MB';
     html += `<tr><td class="l">${r.label}</td><td>${r.bloodMs.toFixed(4)}</td><td>${r.threeMs.toFixed(4)}</td>` +
-      `<td class="${r.ratio >= 1 ? 'ok' : 'bad'}">${r.ratio.toFixed(2)}×</td></tr>`;
+      `<td class="${r.ratio >= 1 ? 'ok' : 'bad'}">${r.ratio.toFixed(2)}×</td>` +
+      `<td>${r.mem ? mb(r.mem.blood) : '—'}</td><td>${r.mem ? mb(r.mem.three) : '—'}</td></tr>`;
   }
   document.getElementById('results').innerHTML = html;
   const gate = sorted.length === scenarios.length && sorted.every(r => r.ratio >= 1.0);
@@ -413,6 +442,7 @@ function render() {
     : '<span class="dim">gate: run all scenarios</span>';
   document.getElementById('json').value = JSON.stringify(sorted.map(r => ({
     id: r.id, bloodMs: +r.bloodMs.toFixed(4), threeMs: +r.threeMs.toFixed(4), speedup: +r.ratio.toFixed(2),
+    webloodRamMB: r.mem ? +(r.mem.blood / 1048576).toFixed(2) : null, threeDataMB: r.mem ? +(r.mem.three / 1048576).toFixed(2) : null,
   })), null, 1);
   window.__exResults = results;
 }
