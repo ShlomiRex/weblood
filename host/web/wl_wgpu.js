@@ -21,10 +21,13 @@ struct Globals {
 // bone palette: 32 mat4 as 128 columns (vec4) written per frame by wl.anim
 @group(0) @binding(2) var<storage, read> BP: array<vec4<f32>>;
 
-struct MatU { matA: vec4<f32>, matB: vec4<f32>, matC: vec4<f32>, emis: vec4<f32>, matD: vec4<f32>, matE: vec4<f32> };  // G14: matC.x kind, emis.w emissive int; matD = uv offset.xy/repeat.xy, matE = cos,sin
+struct MatU { matA: vec4<f32>, matB: vec4<f32>, matC: vec4<f32>, emis: vec4<f32>, matD: vec4<f32>, matE: vec4<f32>, mapF: vec4<f32> };  // G14: matC.x kind, emis.w emissive int; matD uv offset/repeat, matE cos,sin; mapF = mr, ao, emis, 0
 @group(1) @binding(0) var<uniform> M: MatU;
 @group(1) @binding(1) var tex: texture_2d<f32>;
 @group(1) @binding(2) var samp: sampler;
+@group(1) @binding(3) var mrTex: texture_2d<f32>;    // G14.4: metallic-roughness (G, B)
+@group(1) @binding(4) var aoTex: texture_2d<f32>;    // occlusion (R)
+@group(1) @binding(5) var emisTex: texture_2d<f32>;  // emissive (RGB)
 
 struct VOut {
   @builtin(position) pos: vec4<f32>,
@@ -111,8 +114,13 @@ fn aces(c: vec3<f32>) -> vec3<f32> {
     let V = normalize(G.cam.xyz - i.wpos);
     let ndv = max(dot(N, V), 1e-4);
     let ndl = max(dot(N, L), 0.0);
-    let metal = clamp(M.matB.y, 0.0, 1.0);
-    let rough = clamp(M.matB.z, 0.04, 1.0);
+    var metal = clamp(M.matB.y, 0.0, 1.0);
+    var rough = clamp(M.matB.z, 0.04, 1.0);
+    if (M.mapF.x > 0.5) {
+      let mrm = textureSample(mrTex, samp, uv);
+      rough = clamp(rough * mrm.g, 0.04, 1.0);
+      metal = clamp(metal * mrm.b, 0.0, 1.0);
+    }
     let a = rough * rough;
     let a2 = a * a;
     let albedo = i.tint * M.matA.rgb * texc;
@@ -140,6 +148,13 @@ fn aces(c: vec3<f32>) -> vec3<f32> {
     col = i.wn * 0.5 + 0.5;
   } else {
     col = i.tint * M.matA.rgb * lit * texc * i.fog;
+  }
+  if (M.mapF.y > 0.5) {                        // G14.4: AO map multiplies the lit result
+    col = col * textureSample(aoTex, samp, uv).r;
+  }
+  if (M.mapF.z > 0.5) {                        // G14.4: emissive map (times emissive colour/intensity when set)
+    let em = textureSample(emisTex, samp, uv).rgb;
+    if (M.emis.w != 0.0) { col = col + em * M.emis.rgb * M.emis.w; } else { col = col + em; }
   }
   if (M.emis.w != 0.0) {
     col = col + M.emis.rgb * M.emis.w;
@@ -355,19 +370,19 @@ export class WeBloodWgpu {
     this.createMaterialGroups();
   }
 
-  _uploadBitmap(bitmap) {
+  _uploadBitmap(bitmap, srgb = false) {
     const t = this.device.createTexture({
-      size: [bitmap.width, bitmap.height], format: 'rgba8unorm',
+      size: [bitmap.width, bitmap.height], format: srgb ? 'rgba8unorm-srgb' : 'rgba8unorm',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
     });
     this.device.queue.copyExternalImageToTexture({ source: bitmap, flipY: true }, { texture: t }, [bitmap.width, bitmap.height]);
     return t;
   }
 
-  async addTexture(url) {
+  async addTexture(url, opts = {}) {
     const img = await createImageBitmap(await (await fetch(url, { cache: 'no-store' })).blob());
     const slot = this.textures.length;
-    this.textures[slot] = this._uploadBitmap(img);
+    this.textures[slot] = this._uploadBitmap(img, !!(opts && opts.srgb));
     this.createMaterialGroups();
     return slot;
   }
@@ -423,6 +438,9 @@ export class WeBloodWgpu {
       { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
       { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+      { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
     ]});
     this.l0 = bgl0; this.l1 = bgl1;
     this.pipeline = device.createRenderPipeline({
@@ -495,27 +513,36 @@ export class WeBloodWgpu {
 
   createMaterialGroups() {
     const device = this.device;
+    const keepU = this.matU || [];
     this.matGroups = [];
     this.matU = [];
     this.matBufs = [];
     const matCount = this.geo[ABI.G_MAT_COUNT] | 0;
     for (let m = 0; m < matCount; m++) {
       const o = ABI.G_MAT_TBL + m * ABI.MAT_HDR;
-      const u = new Float32Array(24);
-      u[0] = this.geo[o + ABI.MAT_R]; u[1] = this.geo[o + ABI.MAT_G]; u[2] = this.geo[o + ABI.MAT_B];
-      u[3] = this.geo[o + ABI.MAT_SPEC_POW];
-      u[4] = this.geo[o + ABI.MAT_SPEC_INT];
-      u[18] = 1; u[19] = 1; u[20] = 1;   // matD repeat = (1,1), matE = (cos 1, sin 0) -> identity
+      const prev = keepU[m];
+      const u = prev || new Float32Array(28);
+      if (!prev) {
+        u[0] = this.geo[o + ABI.MAT_R]; u[1] = this.geo[o + ABI.MAT_G]; u[2] = this.geo[o + ABI.MAT_B];
+        u[3] = this.geo[o + ABI.MAT_SPEC_POW];
+        u[4] = this.geo[o + ABI.MAT_SPEC_INT];
+        u[18] = 1; u[19] = 1; u[20] = 1;   // matD repeat = (1,1), matE = (cos 1, sin 0) -> identity
+      }
       this.matU[m] = u;
-      const buf = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const buf = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(buf, 0, u);
       this.matBufs[m] = buf;
       const texIx = this.geo[o + ABI.MAT_TEX] | 0;
       const tex = this.textures[texIx] || this.textures[0];
+      const maps = (this.matMaps && this.matMaps[m]) || {};
+      const white = this.textures[0];
       this.matGroups[m] = device.createBindGroup({ layout: this.l1, entries: [
         { binding: 0, resource: { buffer: buf } },
         { binding: 1, resource: tex.createView() },
         { binding: 2, resource: this.sampler },
+        { binding: 3, resource: (this.textures[maps.mr] || white).createView() },
+        { binding: 4, resource: (this.textures[maps.ao] || white).createView() },
+        { binding: 5, resource: (this.textures[maps.emis] || white).createView() },
       ]});
     }
   }
@@ -552,6 +579,12 @@ export class WeBloodWgpu {
     if (opts.metalness !== undefined) u[5] = opts.metalness;
     if (opts.roughness !== undefined) u[6] = opts.roughness;
     if (opts.alphaTest !== undefined) u[9] = opts.alphaTest;
+    if (opts.maps !== undefined) {
+      this.matMaps = this.matMaps || [];
+      const mm = this.matMaps[m] = this.matMaps[m] || {};
+      for (const k of ['mr', 'ao', 'emis']) if (opts.maps[k] !== undefined) { mm[k] = opts.maps[k] | 0; if (opts.maps[k]) this.createMaterialGroups(); }
+      u[24] = mm.mr ? 1 : 0; u[25] = mm.ao ? 1 : 0; u[26] = mm.emis ? 1 : 0;
+    }
     if (opts.uvTransform !== undefined) {
       const t = opts.uvTransform || {};
       const off = t.offset || [0, 0], rep = t.repeat || [1, 1], rot = t.rotation || 0;
@@ -565,7 +598,7 @@ export class WeBloodWgpu {
     const u = this.matU && this.matU[m];
     if (!u) return null;
     const kind = ['phong', 'basic', 'lambert', 'toon', 'matcap', 'normal', 'depth', 'standard', 'physical'][u[8] | 0] || 'phong';
-    return { kind: kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15], metalness: u[5], roughness: u[6], alphaTest: u[9], uvTransform: { offset: [u[16], u[17]], repeat: [u[18], u[19]], rotation: Math.atan2(u[21], u[20]) } };
+    return { kind: kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15], metalness: u[5], roughness: u[6], alphaTest: u[9], uvTransform: { offset: [u[16], u[17]], repeat: [u[18], u[19]], rotation: Math.atan2(u[21], u[20]) }, maps: { mr: u[24] > 0.5, ao: u[25] > 0.5, emis: u[26] > 0.5 } };
   }
 
   /** Cull + emit in the kernel, then record one instanced drawIndexed per command. */

@@ -228,7 +228,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | colour space (sRGB decode / output encode, gated) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | cube maps (static env samplerCube; cube RTs waived) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
-| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ✅ G14.1+2 phong/basic/lambert/depth/emissive/toon/normal/matcap/standard(GGX metal-rough)/physical(GGX) + alphaTest (WGSL `setMaterial(m,{kind,emissive,emissiveIntensity,metalness,roughness,alphaTest,color})`; probes basic a367f4.., lambert f99d10.., depth 13443e.., emis f0e639.., std-dielectric ea2f84.., std-metal 491219.., physical bb1870.., toon e13a1c.., normal 2ff75d.., pin restored; alphaTest discards when texture alpha < cutoff — default texture opaque so hash unchanged) · ⏳ side/wireframe/polygonOffset, vertex colours, map set (normal/mr/ao/emis/env/bump/disp), compressed/cube/HDR, clearcoat/sheen (2026-12-31, G14.4+); sampler controls API added (setSampler wrap/filter/aniso rebuilds sampler + groups) | ✅ G14.1+2 MSL: kind/emissive/toon/normal/matcap/GGX/alphaTest branches + camera globals (native sets kind 0 → golden unchanged) · ⏳ same remainder (G14.3+) |
+| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ✅ G14.1+2 phong/basic/lambert/depth/emissive/toon/normal/matcap/standard(GGX metal-rough)/physical(GGX) + alphaTest (WGSL `setMaterial(m,{kind,emissive,emissiveIntensity,metalness,roughness,alphaTest,color})`; probes basic a367f4.., lambert f99d10.., depth 13443e.., emis f0e639.., std-dielectric ea2f84.., std-metal 491219.., physical bb1870.., toon e13a1c.., normal 2ff75d.., pin restored; alphaTest discards when texture alpha < cutoff — default texture opaque so hash unchanged) · ✅ G14.4 maps MR (G,B)*metal/rough) / AO (R)*lit / emissive (+); sRGB textures (`addTexture(url,{srgb:true})` → rgab8unorm-srgb) · ⏳ normal/env/bump/disp maps, side/wireframe/polygonOffset, vertex colours, cube/equirect, compressed KTX2/DDS/HDR, clearcoat/sheen (2026-12-31, G14.5+); sampler controls API (setSampler) added | ✅ G14.1+2 MSL: kind/emissive/toon/normal/matcap/GGX/alphaTest branches + camera globals (native sets kind 0 → golden unchanged) · ⏳ same remainder (G14.3+) |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | normal map (derivative TBN) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
@@ -486,3 +486,13 @@ scales + offsets when non-identity; identity default keeps both goldens identica
 material bind groups. Probes: raw uniform [0.25,0.5,2,3,0.955,0.296] + rotation round-trip, pin unchanged
 (default WGPU texture is uniform white so transform/sampler have no visible effect on the golden scene —
 visual verification of transform exists on the GL backend from G2).
+
+
+### G14.4 DONE (WGSL) 2026-12-31
+WGSL map set: bind group 1 gains mrTex/aoTex/emisTex (bindings 3–5); `MatU.mapF` = mr/ao/emis flags
+(112-B uniform); GGX multiplies roughness/metalness by MR.g/.b; AO multiplies the lit result; emissive map
+adds (times emissive colour/intensity when set). WebGPU `setMaterial(m,{maps:{mr,ao,emis}})` + getter;
+`addTexture(url,{srgb:true})` uploads rgab8unorm-srgb. Fixed `createMaterialGroups` to preserve per-material
+customisations across map/sampler rebuilds. Probes: pin; stdNoMap bb1870d497848a31; white MR/AO maps →
+unchanged hash (white = identity); white emissive map → 2d934131879a37d4; restore → pin. MSL map set
+(native has a single texture binding) deferred to G14.5.
