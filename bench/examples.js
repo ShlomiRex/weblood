@@ -644,6 +644,57 @@ async function setupShapes() {
   };
 }
 
+// ═══ 5e. webgl_buffergeometry_uint ══════════════════════════════════════════
+// Official: random triangle soup built with a Uint32 index buffer, flat
+// Phong material; static camera. Deviation: our glTF encode writes a Uint16
+// index accessor (values < 65536 fit) and no vertex colours; 2000 triangles
+// (both sides use the same reduced count).
+let uintData = null;
+async function setupUint() {
+  if (!uintData) {
+    const cam = new THREE.PerspectiveCamera(45, W / H, 1, 3000);
+    cam.position.set(0, 0, 700);
+    const t = makeThree(cam);
+    t.scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const pl = new THREE.PointLight(0xffffff, 3, 0, 0); cam.add(pl); t.scene.add(cam);
+    const mat = new THREE.MeshPhongMaterial({ color: 0x00bfff, side: THREE.DoubleSide, flatShading: true });
+    const rng = mulberry32(4242);
+    const NT = 2000;
+    const pos = new Float32Array(NT * 9), idx = new Uint32Array(NT * 3);
+    for (let i = 0; i < NT; i++) {
+      for (let k = 0; k < 3; k++) {
+        const o = (i * 3 + k) * 3;
+        pos[o] = (rng() - 0.5) * 400; pos[o + 1] = (rng() - 0.5) * 300; pos[o + 2] = (rng() - 0.5) * 300;
+        idx[i * 3 + k] = i * 3 + k;
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeVertexNormals();
+    t.scene.add(new THREE.Mesh(g, mat));
+    uintData = { t, g };
+  }
+  await newEngine();
+  const gd = uintData.g;
+  const g = encodeGltfMany([{
+    position: gd.attributes.position.array,
+    normal: gd.attributes.normal ? gd.attributes.normal.array : null,
+    uv: gd.attributes.uv ? gd.attributes.uv.array : null,
+    index: gd.index ? gd.index.array : null,
+  }]);
+  const firstId = await bloodLoadGeometry(g);
+  engine.spawn(firstId, 0, 0, 0, 1);
+  engine.setCamera([0, 0, 700], [0, 0, 0], [0, 1, 0], 45 * Math.PI / 180, 1, 3000);
+  const t3 = uintData.t;
+  return {
+    threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
+    bloodFrame: () => { engine.render(); },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+  };
+}
+
 // ═══ 5d. webgl_geometry_convex ══════════════════════════════════════════════
 // Official: ConvexGeometry hulls built from random points (convex-mesh demo);
 // weblood side gets the exact hull BufferGeometry via encodeGltfMany, static
@@ -801,6 +852,7 @@ const scenarios = [
   { id: 'geometries_12',               group: 'geoms',    label: 'webgl_geometries — 12 primitives, orbit camera + per-mesh rotation', setup: () => setupGeometries() },
   { id: 'geometry_shapes',             group: 'geoms',    label: 'webgl_geometry_shapes — ShapeGeometry collection (8 shapes, static)', setup: () => setupShapes() },
   { id: 'geometry_convex',             group: 'geoms',    label: 'webgl_geometry_convex — 6 ConvexGeometry hulls (static)', setup: () => setupConvex() },
+  { id: 'buffergeometry_uint',         group: 'geoms',    label: 'webgl_buffergeometry_uint — 2 000 random triangles (indexed, static)', setup: () => setupUint() },
   { id: 'animation_skinning_blending', group: 'anim',     label: 'webgl_animation_skinning_blending — Xbot.glb, 2-clip crossfade (H_ANIM_W 0.5)', setup: () => setupXbot() },
   { id: 'geometry_extrude_shapes',     group: 'extrude',  label: 'webgl_geometry_extrude_shapes — 3 extruded shapes (render only)', setup: () => setupExtrude() },
 ];

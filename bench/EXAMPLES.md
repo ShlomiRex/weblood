@@ -771,3 +771,15 @@ Full 11-scenario paired+drain suite:
 | geometry_extrude_shapes | 0.0020 | 0.0060 | 3.00× | 2.27 MB | 34.67 MB |
 
 CPU gate 11/11 PASS; total RAM WIN 11/11. Coverage: 11 / 20 scenarios.
+
+
+## M10 coverage — scenario 12: webgl_buffergeometry_uint
+
+2 000 random indexed triangles (mulberry32(4242), 6 000 verts, flat Phong),
+static camera; both sides get the same BufferGeometry via encodeGltfMany.
+Deviations: our glTF encode writes a Uint16 index accessor (values < 65536) and
+no vertex colours; 2 000 tris on both sides (official uses more).
+Probes: threeCalls 1, threeTris 2 000, visible 2.
+Paired+drain: blood 0.0040 ms vs three 0.0080 ms -> **2.00×**; scene-data
+205.6 KB vs 168 KB (weblood 32 B/vertex vs three 24 B without UV);
+total 1.38 MB vs three 2.50 MB. Coverage: 12 / 20 scenarios.
