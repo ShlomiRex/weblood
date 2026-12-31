@@ -23,7 +23,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Tone mapping (Linear/Reinhard/Cineon/ACES/AgX/Neutral) + exposure | ✅ GL | `setToneMapping(on, exposure, mode)`: aces (default, unchanged formula) / reinhard / cineon / agx (approximate) / neutral (Khronos PBR neutral) / linear, + exposure; probe: 6 modes distinct avgs; off restores exact no-tone pixels |
 | Logarithmic depth buffer | ❌ | plain depth |
 | Transparent sorting / blending modes | ✅ GL | `setMaterial(m, {transparent:true, opacity, blending:'normal'|'additive'|'multiply'|'subtract'})`; opaque pass skips transparent cmds, `_drawTransparent` sorts instances far->near per command (scratch VBO + VAO), draws with BLEND + depthMask(false); FS `u_opacity` (+ texture alpha); glTF `alphaMode BLEND` auto-sets transparent. Probe exact: .5 [116,19,119] = .5*blue+.5*red, .2 [179,15,55], additive [226,25,125], multiply [11,1,11]. NOTE default material side is double -> both cube faces blend; use `side:'front'` for single-surface |
-| Per-object render order / layers | ❌ | single flat drawlist order from kernel |
+| Per-object render order / layers | ✅ GL (material granularity) | `setMaterial(m,{visible, renderOrder, layers})` + `setCameraLayers(mask)`: opaque commands sorted by material renderOrder (stable), invisible/layer-mismatched materials skipped in opaque/transparent/shadow passes; probe: visible:false hides cube (only hero 3 px), layers 2 vs cam 1 → miss, cam 3 → hit, renderOrder ok |
 | Scissor / per-object viewport | ✅ GL | `setScissor(x,y,w,h)` (clips clear + draws; null clears) and `setViewport(x,y,w,h)`; probe: scissor right half untouched [0,0,0], cleared after; viewport 160x200 restricts drawing |
 | Multiple render targets (MRT) | ❌ | single RGBA8 target |
 | Read back render targets / pixels API | ✅ GL | `renderTo(rt)` + `readRenderTarget(rt, x,y,w,h)` -> {width,height,data RGBA8}; `golden()` remains; probe 128x128 centre [25,213,50,255] corner bg |
@@ -31,6 +31,8 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Depth textures, shadow map formats | ✅ GL | render-target depth textures (DEPTH_COMPONENT24) + shadow depth texture DEPTH_COMPONENT24 / VSM RGBA16F moments; single sun shadow |
 | Texture anisotropy (EXT_texture_filter_anisotropic) | ✅ GL | G2: `{aniso:N}` on addTexture/setTextureParams, clamped to device max |
 | Pixel ratio / resize | ✅ | resize(w,h,dpr) |
+| Clipping planes (local/global) | ✅ GL (global planes) | `setClippingPlanes([{normal, constant}])` <=4 world-space planes (FS discard; probe plane x>=0 / y>=0 keep exactly halves: 66 vs 121 px); material-local clipping planes waived |
+| Camera projections (Perspective / Orthographic / ArrayCamera) | ✅ GL perspective + ortho (ArrayCamera waived) | `setCamera` perspective + `setCameraOrtho(eye,target,up,left,right,bottom,top,near,far)` (host overrides VP with ortho matrix; kernel cull uses wide perspective frustum); probe persp 121 px [140,180] vs ortho 100 px [140,176]; ArrayCamera/stereo waived |
 | WebGLRenderer.info | ⚠ | host exposes glMem + state counters, not full info |
 
 ## 2. Materials & shading
