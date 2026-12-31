@@ -1985,15 +1985,14 @@ export class Weblood {
     this.view[ABI.V_ASPECT] = saveAspect;
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this._chainVao);
-    // ping-pong buffers per scale, sized from rt
-    const bufs = {};
+    // ping-pong buffers per scale/size — cached across frames (re-creating RTs every frame cost ~0.7 ms)
+    const cache = this._chainBufs || (this._chainBufs = {});
     const getBuf = (scale, i) => {
-      const k = String(scale);
-      if (!bufs[k]) {
-        const w = Math.max(1, Math.round(rt.w * scale)), h = Math.max(1, Math.round(rt.h * scale));
-        bufs[k] = [this.addRenderTarget(w, h), this.addRenderTarget(w, h)];
-      }
-      return bufs[k][i % 2];
+      const w = Math.max(1, Math.round(rt.w * scale)), h = Math.max(1, Math.round(rt.h * scale));
+      const k = w + 'x' + h;
+      let b = cache[k];
+      if (!b) b = cache[k] = [this.addRenderTarget(w, h), this.addRenderTarget(w, h)];
+      return b[i % 2];
     };
     let prevTex = rt.tex;
     for (let i = 0; i < passes.length; i++) {
@@ -2923,6 +2922,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
   /** Release GL objects + wasm regions held by this engine (for hosts that
    *  create a fresh Weblood per scene on a shared context). */
   dispose() {
+    this._chainBufs = null;
     const gl = this.gl;
     if (gl && !this.contextLost) {
       try {

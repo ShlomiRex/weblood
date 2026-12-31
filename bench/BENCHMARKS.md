@@ -273,3 +273,12 @@ New scenarios (G17-rem): `shadow_directional_pcf` (10 000-wide directional PCF-s
 Totals (25/25 measured): gate ≥1.0 **24/25 PASS**; gate ≥1.25 **23/25 PASS**; RAM **20/20 comparable WIN**, rest n/a (three heap delta 0).
 
 Honest losses / soft spots: `post_bloom` 0.10× (weblood bloom pipeline ~0.72 ms vs three UnrealBloomPass ~0.074 ms — our bright-pass/blur shaders are far heavier; tracked perf gap); `morph_flamingo` 1.22× (just under the 1.25 target — both ~5 µs, timer-quantised); `instancing_dynamic_*` 1.43–1.45× (JS per-instance matrix update dominates on both sides).
+
+### post_bloom fix — 2026-12-31
+
+Root cause of the 0.10× loss: `renderChain()` in `host/web/wl.js` allocated 4 fresh render targets every
+frame (`addRenderTarget` → 2 textures + FBO each, texImage2D per frame). Ping-pong RTs are now cached by
+size across frames (`this._chainBufs`). Re-measured (`?proto=paired&rounds=12&only=post_bloom`):
+weblood **0.0440 ms** vs three **0.0745 ms** → **1.69×** (was 0.7200 ms / 0.10×). GL golden
+0xd6939835f4fba2af still matches. With this, all 25 scenarios are ≥1.0× (24/25 ≥1.25×; morph_flamingo
+1.22× at the 5 µs timer floor remains the only sub-1.25 soft spot).

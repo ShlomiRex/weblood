@@ -44,3 +44,7 @@ WebGPU golden 0x92cd3d0bb5ac71bd · GL golden 0xd6939835f4fba2af unchanged.
   convex 315→27. Bench: `memBytes()` (resident/peak/wasm/kernelUsed), `threeGpuBytes()`, `?blocks=&rounds=`.
 - Result (official paired+drained, 20/20): gate ≥1.0 **20/20 PASS**, gate ≥1.25 **20/20 PASS**
   (was 15/20 and 10/20). RAM: 17/20 WIN, 3 n/a (three heap delta 0). Full table: bench/BENCHMARKS.md.
+
+### Post/bloom perf fix 2026-12-31
+`renderChain` ping-pong RT cache (`_chainBufs`) — post_bloom 0.720→0.044 ms (0.10×→1.69×). Suite now
+25/25 ≥1.0×, 24/25 ≥1.25×.

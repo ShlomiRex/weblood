@@ -505,3 +505,5 @@ blending sorted pass, morph) are explicitly deferred with dated reasons in GAPS 
   TransformControls, Object3D scene graph, kernel cap lifts deferred (dated, G20-rem).
 - **G18**: audio decode ✅; playback service, WebXR, physics bindings, OffscreenCanvas/worker deferred (G18-rem).
 - **G19**: Draco/meshopt/sparse/quantization/gpu-instancing/TTF/multi-material OBJ deferred (G19-rem).
+
+- **post/bloom perf fix 2026-12-31**: `renderChain` caches ping-pong render targets per size (`_chainBufs`) instead of allocating 4 RTs every frame; GL post_bloom 0.720→0.044 ms (1.69× vs three).
