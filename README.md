@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: Phase 4 features — 4.1 post-processing + 4.2 shadow maps DONE** (kernel sun light-space VP in view[76..91]; host depth FBO + depth program reusing cmd VAOs + 2x2 PCF; `setShadows(on, size)`; `examples/11-shadows/`; suite unchanged: CPU 2.0×–7.5×, RAM 0.88/23.75/10.95/6.51/1.75 MB). Next: 4.3 PBR maps, 4.4 GLB/>32-joint animation, 4.5 lines/points/raycast.
+**Status: Phase 4 features — 4.1 post, 4.2 shadows, 4.3 PBR-ish maps + ACES tone mapping DONE** (host-only, opt-in: `setMaps`, `setToneMapping`; `examples/12-pbr-maps/`; suite unchanged: CPU 2.11×–7.5×, RAM 0.88/23.75/10.95/6.51/1.75 MB; GL golden unchanged). Next: 4.3b normal maps (lighting → FS), 4.4 GLB/>32-joint animation, 4.5 lines/points/raycast.
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

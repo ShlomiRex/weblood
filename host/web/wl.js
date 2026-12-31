@@ -193,12 +193,19 @@ export class Weblood {
       const used = new Set();
       const mats = doc.materials || [];
       if (mats.length === 0) { for (let i = 0; i < imgs.length; i++) used.add(i); }
+      const srcOf = (b) => { const t = texs[b.index]; return t && t.source != null ? t.source : b.index; };
+      const extra = [];
       for (const m of mats) {
-        const b = m && m.pbrMetallicRoughness && m.pbrMetallicRoughness.baseColorTexture;
-        if (b && b.index != null) {
-          const t = texs[b.index];
-          used.add(t && t.source != null ? t.source : b.index);
+        const pbr = m && m.pbrMetallicRoughness;
+        let bc = 0;
+        if (pbr && pbr.baseColorTexture && pbr.baseColorTexture.index != null) { bc = srcOf(pbr.baseColorTexture); used.add(bc); }
+        const e = { base: bc, ao: 0, emis: 0, metal: (pbr && pbr.metallicFactor != null) ? pbr.metallicFactor : 1, rough: (pbr && pbr.roughnessFactor != null) ? pbr.roughnessFactor : 1 };
+        if (this.mapsEnabled) {
+          const occ = m.occlusionTexture, em = m.emissiveTexture;
+          if (occ && occ.index != null) { e.ao = srcOf(occ) + 1; used.add(e.ao - 1); }
+          if (em && em.index != null) { e.emis = srcOf(em) + 1; used.add(e.emis - 1); }
         }
+        extra.push(e);
       }
       const base = new URL(jsonUrl, location.href);
       const bitmaps = await Promise.all(imgs.map(async (im, i) => {
@@ -226,6 +233,17 @@ export class Weblood {
         this.glMem.tex += Math.round(bitmaps[i].width * bitmaps[i].height * 4 * 1.33);
       }
       this.gltfBitmaps = null;        // decoded images are freed once uploaded
+      // map doc materials to kernel material ids (built-in 2 + previously loaded):
+      // match by baseColor texture slot; record AO/emissive slots + metal/rough.
+      let firstNew = this._matLoaded | 0;
+      const newCount = (this.geo[ABI.G_MAT_COUNT] | 0) - 2 - firstNew;
+      for (let k = 0; k < newCount; k++) {
+        const matIx = 2 + firstNew + k;
+        const texSlot = this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + ABI.MAT_TEX] | 0;
+        const md = extra.find(e => e.base + 1 === texSlot) || extra[Math.min(k, extra.length - 1)] || { ao: 0, emis: 0, metal: 0, rough: 1 };
+        this.matExtra[matIx] = { aoSlot: md.ao, emisSlot: md.emis, metal: md.metal, rough: md.rough };
+      }
+      this._matLoaded = firstNew + newCount;
     }
     return total;
   }
@@ -436,6 +454,11 @@ export class Weblood {
     return this;
   }
 
+  /** Phase 4.3: decode occlusion + emissive maps on the next glTF loads and
+   *  enable per-material metallic/roughness scalars (opt-in: costs RAM). */
+  setMaps(on) { this.mapsEnabled = !!on; return this; }
+  setToneMapping(on, exposure = 1.0) { this.toneMapping = !!on; this.exposure = exposure; this._invalidateDlist(); return this; }
+
   /** Background / fog: clear colour rgb (linear 0..1), fog distance + colour. */
   setClear(r, g, b) { this.clearCol = [r, g, b]; return this; }
   setAmbient(r, g, b) { this.ambient = [r, g, b]; return this; }
@@ -605,6 +628,9 @@ export class Weblood {
       gl.uniform1f(this.uFog, this.fogFar);
       gl.uniform3fv(this.uFogCol, this.fogCol);
       gl.uniform3fv(this.uAmbient, this.ambient);
+      gl.uniform1f(this.uTone, this.toneMapping ? 1.0 : 0.0);
+      gl.uniform1f(this.uExposure, this.exposure);
+      gl.uniform3f(this.uEmis, 1.0, 1.0, 1.0);
       if (this.shadows) {
         gl.uniformMatrix4fv(this.uShadowVp, false, this.view.subarray(76, 92));
         gl.uniform2f(this.uShadowTexel, 1 / this.shadowSize, 1 / this.shadowSize);
@@ -703,6 +729,17 @@ export class Weblood {
     const texIx = this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + ABI.MAT_TEX] | 0;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.textures[texIx] || this.textures[0]);
+    const ex = this.matExtra[matIx];
+    if (ex && this.mapsEnabled) {
+      gl.uniform4f(this.uMapB, ex.aoSlot ? 1 : 0, ex.metal, ex.rough, ex.emisSlot ? 1 : 0);
+      gl.uniform1i(this.uAoMap, 4);
+      gl.uniform1i(this.uEmisMap, 5);
+      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.textures[ex.aoSlot || 0] || this.textures[0]);
+      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, (ex.emisSlot && this.textures[ex.emisSlot]) || this.textures[0]);
+      gl.activeTexture(gl.TEXTURE1);
+    } else {
+      gl.uniform4f(this.uMapB, 0, 0, 1, 0);
+    }
   }
 
   /**
@@ -834,11 +871,18 @@ export class Weblood {
       uniform sampler2D u_shadowMap;
       uniform float u_shadowOn;
       uniform vec2 u_shadowTexel;
+      uniform sampler2D u_aoMap; uniform sampler2D u_emisMap;
+      uniform vec4 u_mapB;      // x aoOn | y metallic | z roughness | w emisOn
+      uniform vec3 u_emis;      // emissive colour
+      uniform float u_tone; uniform float u_exposure;
       in vec2 v_uv;
       uniform sampler2D u_tex;      // material baseColor texture (unit 1); 1x1 white default
       out vec4 o;
       void main() {
         vec3 c = v_col * texture(u_tex, v_uv).rgb;
+        if (u_mapB.x > 0.5) { float ao = texture(u_aoMap, v_uv).r; c *= mix(1.0, ao, 0.8); }
+        if (u_mapB.w > 0.5) { c += texture(u_emisMap, v_uv).rgb * u_emis; }
+        c *= mix(1.0, 0.8, u_mapB.y);                 // metallic: diffuse fade (approx)
         float sh = 1.0;
         if (u_shadowOn > 0.5) {
           vec3 sc = v_shadow.xyz * 0.5 + 0.5;
@@ -853,7 +897,13 @@ export class Weblood {
           } else { sh = 1.0; }
         }
         c *= mix(0.5, 1.0, sh);
-        o = vec4(mix(u_fogCol, c, v_fog), 1.0);
+        c = mix(u_fogCol, c, v_fog);
+        if (u_tone > 0.5) {
+          c *= u_exposure;
+          c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+          c = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+        }
+        o = vec4(c, 1.0);
       }`;
     const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
@@ -879,6 +929,16 @@ export class Weblood {
     this.uShadowMap = gl.getUniformLocation(prog, 'u_shadowMap');
     this.uShadowOn = gl.getUniformLocation(prog, 'u_shadowOn');
     this.uShadowTexel = gl.getUniformLocation(prog, 'u_shadowTexel');
+    this.uAoMap = gl.getUniformLocation(prog, 'u_aoMap');
+    this.uEmisMap = gl.getUniformLocation(prog, 'u_emisMap');
+    this.uMapB = gl.getUniformLocation(prog, 'u_mapB');
+    this.uEmis = gl.getUniformLocation(prog, 'u_emis');
+    this.uTone = gl.getUniformLocation(prog, 'u_tone');
+    this.uExposure = gl.getUniformLocation(prog, 'u_exposure');
+    this.mapsEnabled = false;
+    this.toneMapping = false;
+    this.exposure = 1.0;
+    this.matExtra = [];
     this.ambient = [0, 0, 0];
     this.uFogCol = gl.getUniformLocation(prog, 'u_fogCol');
     if (!this.fogFar) { this.fogFar = 46.0; this.fogCol = [0.043, 0.047, 0.063]; this.clearCol = [0.043, 0.047, 0.063]; }
