@@ -9,7 +9,7 @@ const CUSTOM_FS = `#version 300 es
   void main() {
     vec3 c = texture(u_tex, v_uv).rgb;
     float g = dot(c, vec3(0.299, 0.587, 0.114));
-    c = mix(c, vec3(g * 1.1, g * 0.9, g * 0.62), 0.85) * 2.2;          // sepia
+    c = mix(c, vec3(g * 1.1, g * 0.9, g * 0.62), 0.85) * 1.3;          // sepia
     c *= 0.92 + 0.08 * sin(v_uv.y * u_res.y * 1.2);               // scanlines
     vec2 d = v_uv - 0.5;
     c *= clamp(1.0 - dot(d, d) * 1.3, 0.0, 1.0);                  // vignette
@@ -22,7 +22,7 @@ const dpr = () => Math.min(devicePixelRatio || 1, 2);
 const fit = () => w.resize(innerWidth, innerHeight, dpr());
 fit(); addEventListener('resize', fit);
 w.setClear(0.03, 0.03, 0.05);
-w.setAmbient(1.6, 1.6, 1.75);
+w.setAmbient(0.8, 0.8, 0.9);
 w.setSun(0.4, 0.7, 0.6, 1.0, 0.96, 0.9);
 const cube = w.spawn(0, 0, 0, 0, 1.6);
 w.setPostShader(CUSTOM_FS);

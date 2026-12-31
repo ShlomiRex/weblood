@@ -204,3 +204,23 @@ Minimal page (builtin cube, 320x200, camera [0,0,9]):
   renderPost step poisons it (comment out blit vs rt pass vs _invalidateDlist).
 Applied while debugging: useProgram(this.prog)+_lastMat=-1 at end of renderPost
 (kept; harmless). Golden 02 unchanged 0xd6939835f4fba2af. Example 16 remains WIP.
+
+
+### 4.8a RESOLVED — root cause: unit 0 static-texture clobbering
+The main VS samples the static entity texture (`u_static`: quat/scale/tint) on
+texture unit 0 and the material texture on unit 1; units were assumed stable
+across passes. renderPost bound rt.tex on TEXTURE0 (post sampler) and
+addRenderTarget left rt.tex on TEXTURE2; the post-blit unbind left unit 0
+empty, so the next scene draw sampled an unbound u_static -> tint 0 -> invisible
+(even though draws, uniforms, VAO, viewport, program, GL error all looked
+correct — the unit-0 texture content was the only difference, found by diffing
+TEXTURE_BINDING_2D per unit before/after renderPost).
+Fix: render-target texture uses dedicated unit 7 everywhere (addRenderTarget
+creates on TEXTURE7 then unbinds + back to unit 0; renderPost blit binds rt.tex
+on TEXTURE7, sampler uniform = 7, unbinds after blit and returns activeTexture
+to 0; remove the unit-0 unbind; keep feedback-loop safety).
+Verified: minimal repro plain/post1/post2/plainAfterPost all 81 bright pixels;
+example 16-custom-post shows the cube through the user sepia/scanline/vignette
+shader (screenshot); example 02 GL golden unchanged 0xd6939835f4fba2af.
+M8 custom shader hook is now complete (post stage). Remaining M8: main-pass
+material shader hook, env/IBL, KTX2, Draco, morph targets.

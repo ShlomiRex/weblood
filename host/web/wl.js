@@ -446,13 +446,15 @@ export class Weblood {
   addRenderTarget(w, h) {
     const gl = this.gl;
     const tex = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE2);
+    gl.activeTexture(gl.TEXTURE7);              // dedicated rt unit (0 = static, 1.. = materials)
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
@@ -527,15 +529,16 @@ export class Weblood {
     gl.disable(gl.DEPTH_TEST);
     this._ensurePost();
     gl.useProgram(this._postProg);
-    gl.activeTexture(gl.TEXTURE0);
+    gl.activeTexture(gl.TEXTURE7);
     gl.bindTexture(gl.TEXTURE_2D, rt.tex);
-    gl.uniform1i(this._postTex, 0);
+    gl.uniform1i(this._postTex, 7);
     gl.uniform1i(this._postMode, mode | 0);
     gl.uniform2f(this._postRes, rt.w, rt.h);
     gl.bindVertexArray(this._postVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
-    gl.bindTexture(gl.TEXTURE_2D, null);   // avoid rt.tex staying on unit 0 -> feedback loop on next scene pass
+    gl.bindTexture(gl.TEXTURE_2D, null);   // unbind rt.tex on unit 7 (feedback loop + unit 0 untouched)
+    gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
     this.view[ABI.V_ASPECT] = saveAspect;
     gl.useProgram(this.prog);                   // replay path assumes main program bound
