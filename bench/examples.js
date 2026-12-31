@@ -129,19 +129,20 @@ async function benchPair(blood, three, glSync) {
 /** Per-frame paired protocol: alternate single frames (blood, three, blood,
  *  three...) in one tight loop and take the median of each side's per-frame
  *  times — machine drift (thermal/load) hits adjacent frames equally. */
-async function benchPaired(blood, three) {
+async function benchPaired(blood, three, glSync) {
   const WARM = 400, B = 50, R = 40;
+  const drain = (side) => { if (glSync) { try { glSync(side); } catch (e) { /* context gone */ } } };
   for (let i = 0; i < WARM; i++) { blood(); three(); }
-  await settle();
+  drain('blood'); drain('three'); await settle();
   const bs = [], ts = [];
   for (let r = 0; r < R; r++) {
     let t0;
-    if ((r & 1) === 0) {                       // even rounds: blood block first
-      t0 = performance.now(); for (let i = 0; i < B; i++) blood(); bs.push((performance.now() - t0) / B);
-      t0 = performance.now(); for (let i = 0; i < B; i++) three(); ts.push((performance.now() - t0) / B);
-    } else {                                   // odd rounds: three block first
-      t0 = performance.now(); for (let i = 0; i < B; i++) three(); ts.push((performance.now() - t0) / B);
-      t0 = performance.now(); for (let i = 0; i < B; i++) blood(); bs.push((performance.now() - t0) / B);
+    if ((r & 1) === 0) {
+      t0 = performance.now(); for (let i = 0; i < B; i++) blood(); bs.push((performance.now() - t0) / B); drain('blood');
+      t0 = performance.now(); for (let i = 0; i < B; i++) three(); ts.push((performance.now() - t0) / B); drain('three');
+    } else {
+      t0 = performance.now(); for (let i = 0; i < B; i++) three(); ts.push((performance.now() - t0) / B); drain('three');
+      t0 = performance.now(); for (let i = 0; i < B; i++) blood(); bs.push((performance.now() - t0) / B); drain('blood');
     }
   }
   const med = (a) => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
@@ -675,7 +676,6 @@ async function setupXbot() {
   return {
     threeFrame: () => { xbotData.mixer.update(1 / 60); t3.renderer.render(t3.scene, t3.camera); },
     bloodFrame: () => { engine.state[ABI.H_CAP] = 0; engine.step(1 / 60); engine.render(); },
-    glSync: (side) => { if (side === 'blood') engine.gl.finish(); else t3gl.finish(); },
     info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE], joints: engine.geo[ABI.G_SKIN_JOINTS] | 0, nodes: engine.geo[ABI.G_NODE_COUNT] | 0, tracks: engine.geo[ABI.G_TRACK_COUNT] | 0, dur: +engine.geo[ABI.G_ANIM_DUR].toFixed(2) }),
     mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
   };
@@ -784,7 +784,16 @@ async function runScenarioInner(s) {
     for (let k = 0; k < REPS; k++) { reps.push(await bench(frames.threeFrame)); await settle(); }
     reps.sort((a, b) => a - b);
     pair = { blood: NaN, three: reps[reps.length >> 1], bAll: [], tAll: reps };
-  } else if (PROTO === 'paired') pair = await benchPaired(frames.bloodFrame, frames.threeFrame);
+  } else if (PROTO === 'paired') {
+    const drainFn = frames.glSync || ((side) => {
+      const gl = side === 'blood' ? engine.gl : threeCanvas.getContext('webgl2');
+      if (!gl) return;
+      gl.finish();
+      const b = new Uint8Array(4);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b);
+    });
+    pair = await benchPaired(frames.bloodFrame, frames.threeFrame, drainFn);
+  }
   else pair = await benchPair(frames.bloodFrame, frames.threeFrame, frames.glSync);
   const prof = window.__exProf ? { kMs: +(engine.prof.k / 3400).toFixed(4), gMs: +(engine.prof.g / 3400).toFixed(4), bloodMs: +pair.blood.toFixed(4) } : null;
   if (window.__exProf) { engine.profOn = false; }

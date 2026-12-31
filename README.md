@@ -6,7 +6,7 @@
 
 **Goal:** [docs/GOAL.md](docs/GOAL.md) — three.js r160 parity, CPU ≥1.25× and total RAM < three.js in every suite scenario.
 
-**Status: ABI v14 — criteria 1/2 done, CPU gate 9/9 PASS (2.09×–5.5× stable; dynamic_1000 shows stall noise), total RAM WIN 9/9 (1.63×–9.3× less), scene-data 8/9 PASS; M10 coverage 9/20 scenarios (scenario 9: webgl_geometry_shapes). Next: more M10 scenarios, M7b lines/points, M8, M12 backends.
+**Status: ABI v15 — CPU gate 10/10 PASS (1.71×–5.00×) and total RAM WIN 10/10 on all 10 scenarios under the official paired+drain protocol; coverage 10/20 scenarios. Done: criteria 1, 2, 4; remaining: criterion 3 coverage (20 scenarios / 60 examples), M7b lines/points, M8 (shaders/IBL/KTX2/Draco/morphs), M12 (WebGPU+Metal parity).
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

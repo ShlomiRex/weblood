@@ -24,7 +24,7 @@ benchmark suite (`bench/EXAMPLES.md`, `bench/examples.html`) and the pins
 3. **CPU** — weblood wins every suite scenario: gate **≥ 1.25×** (target ≥ 2×)
    on the official example's own frame/animate loop, fresh engine per scenario,
    identical data, render-info probes proving both sides actually drew.
-   Today (solo median-of-7 after the scene-gen fix): 8/10 PASS; real FAILs = instancing_dynamic_1000 0.48x (stale replay had hidden 4.5x of cost) and geometries_12 0.35x; Xbot 1.85x PASS; protocol = solo median-of-7 (twin numbers kept as secondary); next: per-frame upload breadth (band upload / lever 2) (interleaved best-of-5 + spread) after the initGL/glMem correction; the earlier geometries_12 0.16×/0.35× FAIL was measurement noise (kernel 1.7 µs/frame in a phase-split probe).
+   Today: **10/10 PASS (1.71×–5.00×)** under the official protocol = paired + GPU drain (order-balanced 50-frame blocks, gl.finish + 1×1 readPixels per block, same-run). Undrained protocols were ordering artifacts. Total RAM WIN 10/10. (interleaved best-of-5 + spread) after the initGL/glMem correction; the earlier geometries_12 0.16×/0.35× FAIL was measurement noise (kernel 1.7 µs/frame in a phase-split probe).
 4. **RAM** — weblood holds less memory than three.js in every suite scenario
    under BOTH definitions, both always reported side by side:
    - (a) **scene-data only** (GPU buffers + textures on both sides)

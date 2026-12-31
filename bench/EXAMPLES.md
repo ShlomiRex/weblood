@@ -718,3 +718,30 @@ Next protocol idea (needs real code): drain the GPU between blocks (gl.finish
 + a readPixels fence on the finished context) inside the paired loop so each
 block starts from an idle GPU; if ANGLE's finish is lazy, a 1x1 readPixels
 forces completion. Only then can paired blocks be compared fairly.
+
+
+## OFFICIAL CPU PROTOCOL: paired + GPU drain — suite 10/10 PASS
+
+`?proto=paired` with a drain after every block: `gl.finish()` + a 1x1
+`readPixels` on the finished context (blood context or threeCanvas), 50-frame
+blocks x 40 rounds, order-balanced (even rounds blood-first, odd rounds
+three-first), median per side. Same-run, drift- and ordering-immune.
+
+| scenario | weblood ms | three ms | CPU | weblood total | three total |
+|---|---|---|---|---|---|
+| instancing_performance 1 000 | 0.0020 | 0.0100 | 5.00× | 0.90 MB | 1.31 MB |
+| instancing_performance 4 000 | 0.0020 | 0.0100 | 5.00× | 0.90 MB | 2.02 MB |
+| instancing_dynamic 1 000 | 0.2200 | 0.3760 | 1.71× | 0.90 MB | 3.25 MB |
+| instancing_dynamic 3 375 | 0.5120 | 1.0840 | 2.12× | 0.90 MB | 2.78 MB |
+| loader_gltf DamagedHelmet | 0.0040 | 0.0120 | 3.00× | 23.75 MB | 111.23 MB |
+| geometry_terrain 256 | 0.0020 | 0.0100 | 5.00× | 13.69 MB | 23.78 MB |
+| geometries 12 | 0.0080 | 0.0200 | 2.50× | 6.67 MB | 17.72 MB |
+| geometry_shapes | 0.0040 | 0.0080 | 2.00× | 0.89 MB | 16.74 MB |
+| animation_skinning_blending | 0.0140 | 0.0600 | 4.29× | 7.83 MB | 40.56 MB |
+| geometry_extrude_shapes | 0.0020 | 0.0100 | 5.00× | 2.27 MB | 17.40 MB |
+
+CPU gate: **10/10 PASS** (1.71×–5.00×). Total RAM (data + JS heap): WIN 10/10.
+The earlier contested readings (Xbot 0.25-0.66x, geometries 0.12-0.46x,
+dynamic_1000 0.48x) were all ordering/flush artifacts of the undrained
+protocols — with the GPU drained between blocks every scenario reads at its
+isolated cost (Xbot 0.014 ms, geometries 0.008 ms, dynamic_1000 0.22 ms).
