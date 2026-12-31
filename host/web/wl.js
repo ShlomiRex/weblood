@@ -186,9 +186,23 @@ export class Weblood {
     if (total > 0 && jsonUrl) {
       const doc = JSON.parse(new TextDecoder().decode(jb));
       const imgs = doc.images || [];
+      const texs = doc.textures || [];
+      // RAM: decode only the images we actually sample (baseColorTexture).
+      // three.js decodes every map (normal / metalRough / AO / emissive); our
+      // shader does not sample those yet, so we never fetch them.
+      const used = new Set();
+      const mats = doc.materials || [];
+      if (mats.length === 0) { for (let i = 0; i < imgs.length; i++) used.add(i); }
+      for (const m of mats) {
+        const b = m && m.pbrMetallicRoughness && m.pbrMetallicRoughness.baseColorTexture;
+        if (b && b.index != null) {
+          const t = texs[b.index];
+          used.add(t && t.source != null ? t.source : b.index);
+        }
+      }
       const base = new URL(jsonUrl, location.href);
       const bitmaps = await Promise.all(imgs.map(async (im, i) => {
-        if (!im.uri || im.uri.startsWith('data:')) return null;
+        if (!used.has(i) || !im.uri || im.uri.startsWith('data:')) return null;
         const r = await fetch(new URL(im.uri, base).href);
         return await createImageBitmap(await r.blob());
       }));
