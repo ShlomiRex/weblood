@@ -169,3 +169,10 @@ Next real lever for <0.3 ms @10k: kernel-side wl_batch_euler (wasm f32 trig writ
 Variant for per-batch constant scale/tint (written once, invalidated on change): per-frame stores pos3 + quat4 only.
 Probe be10 (Euler path, 10k): 1.5-1.8 -> 1.4-1.6 ms med (p95 2.1-2.5). Still ~5x three's 0.3 ms: remaining cost is 6 trig/entity in JS;
 kernel-side batch Euler export is the next lever. Campaign be10 probe now uses Const path.
+
+
+## Kernel-side batch Euler attempt (2027-01-01) — blocked by 64 KB kernel gate
+Tried adding export wl_batch_euler(state, ids, x,y,z,rx,ry,rz, n, sx,sy,sz) composing YXZ quats in wasm (replacing the
+6 JS trig/entity). With libm sin/cos the kernel hit 67,774 B; a compact range-reduced polynomial still 66,775 B vs the
+65,536 B gate (current kernel 63,500 B -> ~1.2 KB short even with the small trig). Reverted; host setBatchEulerConst remains
+(1.4-1.6 ms @10k). To land it: free >= ~1.5 KB of kernel code (or pass a packed 6-float slice to cut bounds-check code).
