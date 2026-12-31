@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: planning. This repo currently contains only the plan.**
+**Status: Phase 0 complete** — workspace skeleton, wasm build pipeline with gates (`scripts/build-kernel.sh`), host shell prints `weblood ABI 1`. No engine code yet; Phase 1 (math + pool) is next.
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)
