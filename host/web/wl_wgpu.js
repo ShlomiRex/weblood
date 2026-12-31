@@ -253,7 +253,7 @@ fn shade(i: VOut) -> vec4<f32> {
     let suv = vec2<f32>(sp.x / sp.w * 0.5 + 0.5, 0.5 - sp.y / sp.w * 0.5);
     let sz = sp.z / sp.w;
     if (suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0 && sz <= 1.0) {
-      let t = G.shadowP.y;
+      let t = G.shadowP.y * G.logD.z;   // G.logD.z = PCF radius multiplier
       let zref = clamp(sz - G.shadowP.z, 0.0, 1.0);
       var sh = 0.0;
       if (G.logD.y < 0.5) {
@@ -901,7 +901,7 @@ export class WeBloodWgpu {
       this.gf.set(svp, 88);
       this.gf[104] = 1; this.gf[105] = 1 / this.shadowSize; this.gf[106] = this.shadowBias; this.gf[107] = this.shadowNormalBias || 0;
     } else { this.gf[104] = 0; this.gf[105] = 0; this.gf[106] = 0; this.gf[107] = 0; }
-    this.gf[108] = this.logDepthFc || 0; this.gf[109] = this.shadows ? (this.shadowMode || 0) : 0; this.gf[110] = 0; this.gf[111] = 0;
+    this.gf[108] = this.logDepthFc || 0; this.gf[109] = this.shadows ? (this.shadowMode || 0) : 0; this.gf[110] = this.shadows && this.shadowRadius !== undefined ? this.shadowRadius : 1; this.gf[111] = 0;
     q.writeBuffer(this.globalsBuf, 0, this.gf);
     q.writeBuffer(this.paletteBuf, 0, this.state.subarray(ABI.PALETTE_BASE, ABI.PALETTE_BASE + ABI.MAX_BONES * 16));
     const dmin = this.state[ABI.H_DIRTY_MIN] | 0, dmax = this.state[ABI.H_DIRTY_MAX] | 0;
@@ -1306,6 +1306,7 @@ struct LineOut { @builtin(position) pos: vec4<f32>, @location(0) col: vec3<f32> 
     if (opts.mode !== undefined) this.shadowMode = opts.mode === 'basic' || opts.mode === 0 ? 0 : 1;
     else if (this.shadowMode === undefined) this.shadowMode = 1;
     if (opts.autoUpdate !== undefined) this.shadowAutoUpdate = !!opts.autoUpdate;
+    if (opts.radius !== undefined) this.shadowRadius = opts.radius;
     this._shadowDirty = true;
     if (this.shadows && !this._shadowView) {
       const size = this.shadowSize || 1024;

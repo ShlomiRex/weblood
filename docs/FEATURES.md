@@ -476,6 +476,7 @@ three-adapter}.js, index.html (playable ?engine=), bench.html (comparison).
 
 ## G15 — Backend parity II (lighting, shadows, RT breadth, post, morph) — scope-accounted 2026-12-31
 
+- **G15-rem slice (WGSL shadow radius) 2026-12-31**: `setShadows(on,{radius})` scales PCF tap size (`G.logD.z`). Probe: radius 1 = PCF 0x38a7eab8…, radius 2.5 → 0x92cd3d0bb5ac71bd (probe shadow filtered away), pin held. VSM still deferred.
 - **G15-rem slice (WGSL line overlays) 2026-12-31**: `setLines([{a,b,color}])` — line-list pipeline (24-B interleaved pos+colour, own WGSL module binding `Globals`), depth-test no-write, drawn after opaque/transparent passes. Probe: 58→277 non-clear px, red 109 / green 110 px, clear restores, pin held. Limits: no point overlays/sprites, MSL not done.
 - **G15-rem slice (WGSL shadow modes) 2026-12-31**: `setShadows(on,{mode:'basic'|'pcf', normalBias, autoUpdate})` — mode in `G.logD.y`, normalBias in `shadowP.w` (world pos offset along normal), shadow pass skipped when `autoUpdate:false` and not dirty. Probes: pcf 0x38a7eab8…, basic 0xa9b8b4c3…, normalBias 0.2 → 0x725990cc…, autoUpdate off == pcf, pin held. Limits: no VSM/radius, MSL not done.
 - **G15-rem slice (WGSL point lights) 2026-12-31**: `setLights({points})` (≤4, pos/range/colour/intensity → `G.ld[2..10]`, overrides kernel lights only when called) + `setAmbient`. Probe: red point light 16 px changed/8 redder; default pin held. Limits: no spot/probe/rect lights on WGPU, MSL not done.
