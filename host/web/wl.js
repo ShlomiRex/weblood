@@ -2900,6 +2900,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         else if (v.length === 4) gl.uniform4fv(l, v);
         else if (v.length === 16) gl.uniformMatrix4fv(l, false, v);
         else if (v.length === 9) gl.uniformMatrix3fv(l, false, v);
+        else if (v && typeof v === 'object' && v.texSlot !== undefined) { this._bindU(v.unit | 0, this.textures[v.texSlot] || white); gl.uniform1i(l, v.unit | 0); }
       }
     } else {
       gl.uniform4f(this.uMatA, mat.r, mat.g, mat.b, mat.specPow);

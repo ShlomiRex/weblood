@@ -696,7 +696,7 @@ export class FogExp2 {
   constructor(color = 0xffffff, density = 0.00025) { this.isFogExp2 = true; this.color = new Color(color); this.density = density; }
 }
 export class Texture {
-  constructor(image) { this.image = image; this.needsUpdate = false; this.colorSpace = ''; this.userData = {}; this.wrapS = ClampToEdgeWrapping; this.wrapT = ClampToEdgeWrapping; this.anisotropy = 1; this.flipY = true; this.repeat = new Vector2(1, 1); this.offset = new Vector2(0, 0); this.__slot = undefined; }
+  constructor(image) { this.isTexture = true; this.image = image; this.needsUpdate = false; this.colorSpace = ''; this.userData = {}; this.wrapS = ClampToEdgeWrapping; this.wrapT = ClampToEdgeWrapping; this.anisotropy = 1; this.flipY = true; this.repeat = new Vector2(1, 1); this.offset = new Vector2(0, 0); this.__slot = undefined; }
   dispose() {}
 }
 export class CanvasTexture extends Texture {
@@ -952,15 +952,18 @@ export class WebGLRenderer {
     }
     body = body.replace(/^\s*in\s+vec[234]\s+(v_wp|v_uv|v_wn|v_col|v_tint|vShadowCoord)\s*;\s*$/gm, '');
     // drop the user's own uniform declarations (we declare them from material.uniforms above)
-    body = body.replace(/\buniform\s+(?:float|vec[234]|mat[234]|int)\s+[^;]+;/g, '');
-    const uniforms = {}; const decls = [];
+    body = body.replace(/\buniform\s+(?:float|vec[234]|mat[234]|int|sampler2D|samplerCube)\s+[^;]+;/g, '');
+    const uniforms = {}; const decls = []; let _custUnit = 14;
     for (const k of Object.keys(mat.uniforms || {})) {
       const u = mat.uniforms[k]; const v = u && u.value;
       if (v && v.isColor) { uniforms[k] = [v.r, v.g, v.b]; decls.push('uniform vec3 ' + k + ';'); }
       else if (v && v.isVector3) { uniforms[k] = [v.x, v.y, v.z]; decls.push('uniform vec3 ' + k + ';'); }
       else if (v && v.isVector2) { uniforms[k] = [v.x, v.y]; decls.push('uniform vec2 ' + k + ';'); }
       else if (v && v.isVector4) { uniforms[k] = [v.x, v.y, v.z, v.w]; decls.push('uniform vec4 ' + k + ';'); }
-      else if (v && v.isTexture) { this._gap('ShaderMaterial texture uniform ' + k + ' not bound'); }
+      else if (v && v.isTexture) {
+        if (v.__slot !== undefined && _custUnit < 16) { uniforms[k] = { texSlot: v.__slot, unit: _custUnit++ }; decls.push('uniform sampler2D ' + k + ';'); }
+        else this._gap('ShaderMaterial texture uniform ' + k + ' not bound');
+      }
       else if (typeof v === 'number') { uniforms[k] = v; decls.push('uniform float ' + k + ';'); }
       else this._gap('ShaderMaterial uniform type for ' + k + ' not translated');
     }
