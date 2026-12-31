@@ -414,3 +414,9 @@ Xbot: weblood 0.0955 ms vs three 0.0438 ms -> **0.46x FAIL** (was 0.27x / 0.1475
 Suite this run: 8/10 PASS >=1.25x; animation_skinning_blending 0.46x FAIL;
 geometries_12 0.99x (noise, spread-flagged — kernel is 1.7 us/frame per the
 phase probe). RAM unchanged (0.90 / 23.75 / 13.69 / 6.67 / 0.89 / 7.83 / 2.27 MB).
+
+
+## Animator opt run 2 (per-node local mats + memo worlds)
+
+Xbot: weblood 0.0762 ms vs three 0.045 -> **0.59x FAIL** (0.27x -> 0.46x -> 0.59x).
+Other scenarios 2.1x-5.5x PASS; dynamic_1000 30.65x is three-side stall noise.

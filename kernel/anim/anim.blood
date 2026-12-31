@@ -132,42 +132,70 @@ pub fn evaluate(mut state: [f32], geo: [f32], dt: f32) {
         }
     }
 
-    // world matrices by parent chain -> palette
-    let chain: [u64; 96] = [999u64; 96]
+    // per-node local matrices built once; worlds by parent with memo flags
+    let loc: [f32; 1536] = [0.0; 1536]
     let n: u64 = 0
     while n < nn {
-        let jix: f32 = geo[ab + wl.scene.ANIM_NODES + n * 12u64 + 11u64]
+        let lm = wl.math.Mat4.from_translation(wl.math.Vec3.new(ta[n * 3u64], ta[n * 3u64 + 1u64], ta[n * 3u64 + 2u64]))
+            .mul(wl.math.Mat4.from_quat(wl.math.Quat { x: qa[n * 4u64], y: qa[n * 4u64 + 1u64], z: qa[n * 4u64 + 2u64], w: qa[n * 4u64 + 3u64] }))
+            .mul(wl.math.Mat4.from_scale(wl.math.Vec3.new(sa[n * 3u64], sa[n * 3u64 + 1u64], sa[n * 3u64 + 2u64])))
+        let e: u64 = 0
+        while e < 16u64 { loc[n * 16u64 + e] = lm.m[e]; e += 1u64 }
+        n += 1u64
+    }
+    let wm: [f32; 1536] = [0.0; 1536]
+    let wdone: [u64; 96] = [0u64; 96]
+    let pathn: [u64; 96] = [0u64; 96]
+    let n2: u64 = 0
+    while n2 < nn {
+        if wdone[n2] == 0u64 {
+            let d: u64 = 0
+            let cur: u64 = n2
+            while cur != 999u64 && cur < nn && wdone[cur] == 0u64 && d < 96u64 {
+                pathn[d] = cur
+                d += 1u64
+                cur = geo[ab + wl.scene.ANIM_NODES + cur * 12u64].to_u64()
+            }
+            let bm: [f32; 16] = [0.0; 16]
+            if cur != 999u64 && cur < nn {
+                let e2: u64 = 0
+                while e2 < 16u64 { bm[e2] = wm[cur * 16u64 + e2]; e2 += 1u64 }
+            } else {
+                bm[0] = 1.0; bm[5] = 1.0; bm[10] = 1.0; bm[15] = 1.0
+            }
+            let w = wl.math.Mat4 { m: bm }
+            while d > 0u64 {
+                d -= 1u64
+                let node: u64 = pathn[d]
+                let mm: [f32; 16] = [0.0; 16]
+                let e3: u64 = 0
+                while e3 < 16u64 { mm[e3] = loc[node * 16u64 + e3]; e3 += 1u64 }
+                w = w.mul(wl.math.Mat4 { m: mm })
+                let e4: u64 = 0
+                while e4 < 16u64 { wm[node * 16u64 + e4] = w.m[e4]; e4 += 1u64 }
+                wdone[node] = 1u64
+            }
+        }
+        n2 += 1u64
+    }
+    let n3: u64 = 0
+    while n3 < nn {
+        let jix: f32 = geo[ab + wl.scene.ANIM_NODES + n3 * 12u64 + 11u64]
         if jix >= 0.0 {
             let j: u64 = jix.to_u64()
             if j < nj {
-                let depth: u64 = 0
-                let cur: u64 = n
-                while cur != 999u64 && depth < 96u64 {
-                    chain[depth] = cur
-                    depth += 1u64
-                    cur = geo[ab + wl.scene.ANIM_NODES + cur * 12u64].to_u64()
-                }
-                let w = wl.math.Mat4.identity()
-                let dk: u64 = depth
-                while dk > 0u64 {
-                    dk -= 1u64
-                    let q: u64 = chain[dk]
-                    let lm = wl.math.Mat4.from_translation(wl.math.Vec3.new(ta[q * 3u64], ta[q * 3u64 + 1u64], ta[q * 3u64 + 2u64]))
-                        .mul(wl.math.Mat4.from_quat(wl.math.Quat { x: qa[q * 4u64], y: qa[q * 4u64 + 1u64], z: qa[q * 4u64 + 2u64], w: qa[q * 4u64 + 3u64] }))
-                        .mul(wl.math.Mat4.from_scale(wl.math.Vec3.new(sa[q * 3u64], sa[q * 3u64 + 1u64], sa[q * 3u64 + 2u64])))
-                    w = w.mul(lm)
-                }
+                let mm2: [f32; 16] = [0.0; 16]
+                let e5: u64 = 0
+                while e5 < 16u64 { mm2[e5] = wm[n3 * 16u64 + e5]; e5 += 1u64 }
+                let w2 = wl.math.Mat4 { m: mm2 }
                 let ibm = read_mat4(geo, ab + wl.scene.ANIM_IBM + j * 16u64)
-                let m = w.mul(ibm)
+                let m = w2.mul(ibm)
                 let po: u64 = wl.scene.PALETTE_BASE + j * 16u64
                 let k: u64 = 0
-                while k < 16u64 {
-                    state[po + k] = m.m[k]
-                    k += 1u64
-                }
+                while k < 16u64 { state[po + k] = m.m[k]; k += 1u64 }
             }
         }
-        n += 1u64
+        n3 += 1u64
     }
 }
 

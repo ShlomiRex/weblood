@@ -121,3 +121,15 @@ scan and per-chain-node track lookups. Xbot: weblood 0.1475 -> 0.0955 ms/frame
 62.2 KB. Remaining animator cost: per-joint chain matrix building
 (T*R*S mat4 muls per ancestor per joint, ~50 joints x 3-4 ancestors) — next:
 cache local matrices per node once, and reuse culled joints only.
+
+
+### 4.4b-7 — animator: per-node local matrices + memoised world matrices
+`evaluate` now builds each node's local T*R*S matrix once (into a stack array)
+and computes world matrices by parent chain with a done-memo, instead of
+rebuilding chain matrices per joint. Xbot: 0.0955 -> 0.0762 ms/frame (0.59x vs
+three 0.045 ms; spread 0.99/0.11 = tight). Remaining cost is per-access bounds
+checks over the stack arrays plus the two-clip sampling; next ideas: skip stack
+zero-inits, pack TRS into one array, early-out clip B when wb == 0 (already),
+reduce per-node bounds-checked indexing by processing slices in order.
+Kernel 62.8 KB (gate 64 KB). 55/55, checksum 334276854849676808, native golden
+match=YES, skinned example verified.
