@@ -23,13 +23,15 @@ struct Globals {
 // bone palette: 32 mat4 as 128 columns (vec4) written per frame by wl.anim
 @group(0) @binding(2) var<storage, read> BP: array<vec4<f32>>;
 
-struct MatU { matA: vec4<f32>, matB: vec4<f32>, matC: vec4<f32>, emis: vec4<f32>, matD: vec4<f32>, matE: vec4<f32>, mapF: vec4<f32> };  // G14: matC.x kind, emis.w emissive int; matD uv offset/repeat, matE cos,sin; mapF = mr, ao, emis, 0
+struct MatU { matA: vec4<f32>, matB: vec4<f32>, matC: vec4<f32>, emis: vec4<f32>, matD: vec4<f32>, matE: vec4<f32>, mapF: vec4<f32>, mapE: vec4<f32> };  // G14: matC.x kind, emis.w emissive int; matD uv offset/repeat, matE cos,sin; mapF = mr, ao, emis, 0; mapE = nrm, env, bump, 0
 @group(1) @binding(0) var<uniform> M: MatU;
 @group(1) @binding(1) var tex: texture_2d<f32>;
 @group(1) @binding(2) var samp: sampler;
 @group(1) @binding(3) var mrTex: texture_2d<f32>;    // G14.4: metallic-roughness (G, B)
 @group(1) @binding(4) var aoTex: texture_2d<f32>;    // occlusion (R)
 @group(1) @binding(5) var emisTex: texture_2d<f32>;  // emissive (RGB)
+@group(1) @binding(6) var nrmTex: texture_2d<f32>;   // G14.8: normal map (tangent-space)
+@group(1) @binding(7) var envTex: texture_2d<f32>;   // G14.8: equirect env map
 
 struct VOut {
   @builtin(position) pos: vec4<f32>,
@@ -40,6 +42,18 @@ struct VOut {
   @location(4) fog: f32,
 };
 
+fn perturbN(N0: vec3<f32>, wp: vec3<f32>, uvc: vec2<f32>, nm: vec3<f32>) -> vec3<f32> {
+  // derivative TBN (Mikkelsen / three perturbNormal): no tangent attribute needed
+  let q0 = dpdx(wp); let q1 = dpdy(wp);
+  let st0 = dpdx(uvc); let st1 = dpdy(uvc);
+  let q1p = cross(q1, N0); let q0p = cross(N0, q0);
+  let T = q1p * st0.x + q0p * st1.x;
+  let B = q1p * st0.y + q0p * st1.y;
+  let det = max(dot(T, T), dot(B, B));
+  if (det < 1e-12) { return N0; }
+  let inv = inverseSqrt(det);
+  return normalize(T * inv * nm.x + B * inv * nm.y + N0 * nm.z);
+}
 fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
   return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
 }
@@ -104,6 +118,10 @@ fn tmNeutral(c: vec3<f32>) -> vec3<f32> {
     uv = vec2<f32>(c.x * M.matE.x - c.y * M.matE.y, c.x * M.matE.y + c.y * M.matE.x) * vec2<f32>(M.matD.z, M.matD.w) + vec2<f32>(0.5, 0.5) + vec2<f32>(M.matD.x, M.matD.y);
   }
   var lit = G.amb.rgb + G.env.w * mix(G.envBot.rgb, G.env.rgb, i.wn.y * 0.5 + 0.5) + G.ld[1].rgb * max(dot(i.wn, G.ld[0].xyz), 0.0);
+  if (M.mapE.y > 0.5) {
+    let euv = vec2<f32>(atan2(i.wn.z, i.wn.x) * 0.15915494 + 0.5, acos(clamp(i.wn.y, -1.0, 1.0)) * 0.31830989);
+    lit = lit + textureSample(envTex, samp, euv).rgb * M.matB.w;
+  }
   let cnt = i32(G.ld[2].x);
   for (var k = 0; k < 4; k++) {
     if (k >= cnt) { break; }
@@ -136,7 +154,11 @@ fn tmNeutral(c: vec3<f32>) -> vec3<f32> {
     let d = clamp(i.pos.z * 0.5 + 0.5, 0.0, 1.0);
     col = vec3<f32>(d);
   } else if (kind == 7 || kind == 8) {         // standard/physical: GGX metal-rough (sun + ambient/hemi)
-    let N = i.wn;
+    var N = i.wn;
+    if (M.mapE.x > 0.5) {
+      let nm = textureSample(nrmTex, samp, uv).rgb * 2.0 - 1.0;
+      N = perturbN(i.wn, i.wpos, uv, nm);
+    }
     let L = normalize(G.ld[0].xyz);
     let V = normalize(G.cam.xyz - i.wpos);
     let ndv = max(dot(N, V), 1e-4);
@@ -162,7 +184,11 @@ fn tmNeutral(c: vec3<f32>) -> vec3<f32> {
     let vdh = max(dot(V, H), 0.0);
     let F = F0 + (1.0 - F0) * pow(1.0 - vdh, 5.0);
     let specT = (D * G1 * F) / (4.0 * ndv * ndl + 1e-4);
-    let amb = G.amb.rgb + G.env.w * mix(G.envBot.rgb, G.env.rgb, N.y * 0.5 + 0.5);
+    var amb = G.amb.rgb + G.env.w * mix(G.envBot.rgb, G.env.rgb, N.y * 0.5 + 0.5);
+    if (M.mapE.y > 0.5) {
+      let euv = vec2<f32>(atan2(N.z, N.x) * 0.15915494 + 0.5, acos(clamp(N.y, -1.0, 1.0)) * 0.31830989);
+      amb = amb + textureSample(envTex, samp, euv).rgb * M.matB.w;
+    }
     col = ((kD * albedo * (1.0 / 3.14159265) + specT) * ndl * G.ld[1].rgb + kD * albedo * amb) * i.fog;
   } else if (kind == 3) {                      // toon (2-band ramp on sun ndl)
     let ndl = max(dot(i.wn, normalize(G.ld[0].xyz)), 0.0);
@@ -511,6 +537,8 @@ export class WeBloodWgpu {
       { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
     ]});
     this.l0 = bgl0; this.l1 = bgl1;
     const pipeDesc = {
@@ -629,7 +657,7 @@ export class WeBloodWgpu {
     for (let m = 0; m < matCount; m++) {
       const o = ABI.G_MAT_TBL + m * ABI.MAT_HDR;
       const prev = keepU[m];
-      const u = prev || new Float32Array(28);
+      const u = prev || new Float32Array(32);
       if (!prev) {
         u[0] = this.geo[o + ABI.MAT_R]; u[1] = this.geo[o + ABI.MAT_G]; u[2] = this.geo[o + ABI.MAT_B];
         u[3] = this.geo[o + ABI.MAT_SPEC_POW];
@@ -637,7 +665,7 @@ export class WeBloodWgpu {
         u[18] = 1; u[19] = 1; u[20] = 1;   // matD repeat = (1,1), matE = (cos 1, sin 0) -> identity
       }
       this.matU[m] = u;
-      const buf = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const buf = device.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(buf, 0, u);
       this.matBufs[m] = buf;
       const texIx = this.geo[o + ABI.MAT_TEX] | 0;
@@ -651,6 +679,8 @@ export class WeBloodWgpu {
         { binding: 3, resource: (this.textures[maps.mr] || white).createView() },
         { binding: 4, resource: (this.textures[maps.ao] || white).createView() },
         { binding: 5, resource: (this.textures[maps.emis] || white).createView() },
+        { binding: 6, resource: (this.textures[maps.nrm] || white).createView() },
+        { binding: 7, resource: (this.textures[maps.env] || white).createView() },
       ]});
     }
   }
@@ -693,13 +723,14 @@ export class WeBloodWgpu {
     if (opts.emissiveIntensity !== undefined) u[15] = opts.emissiveIntensity;
     if (opts.color !== undefined) { u[0] = opts.color[0]; u[1] = opts.color[1]; u[2] = opts.color[2]; }
     if (opts.metalness !== undefined) u[5] = opts.metalness;
+    if (opts.envIntensity !== undefined) u[7] = opts.envIntensity;
     if (opts.roughness !== undefined) u[6] = opts.roughness;
     if (opts.alphaTest !== undefined) u[9] = opts.alphaTest;
     if (opts.maps !== undefined) {
       this.matMaps = this.matMaps || [];
       const mm = this.matMaps[m] = this.matMaps[m] || {};
-      for (const k of ['mr', 'ao', 'emis']) if (opts.maps[k] !== undefined) { mm[k] = opts.maps[k] | 0; if (opts.maps[k]) this.createMaterialGroups(); }
-      u[24] = mm.mr ? 1 : 0; u[25] = mm.ao ? 1 : 0; u[26] = mm.emis ? 1 : 0;
+      for (const k of ['mr', 'ao', 'emis', 'nrm', 'env']) if (opts.maps[k] !== undefined) { mm[k] = opts.maps[k] | 0; if (opts.maps[k]) this.createMaterialGroups(); }
+      u[24] = mm.mr ? 1 : 0; u[25] = mm.ao ? 1 : 0; u[26] = mm.emis ? 1 : 0; u[28] = mm.nrm ? 1 : 0; u[29] = mm.env ? 1 : 0;
     }
     if (opts.side !== undefined) {
       this.matSide[m] = opts.side === 'double' ? 'none' : (opts.side === 'front' ? 'front' : 'back');
@@ -721,7 +752,7 @@ export class WeBloodWgpu {
     const u = this.matU && this.matU[m];
     if (!u) return null;
     const kind = ['phong', 'basic', 'lambert', 'toon', 'matcap', 'normal', 'depth', 'standard', 'physical'][u[8] | 0] || 'phong';
-    return { kind: kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15], metalness: u[5], roughness: u[6], alphaTest: u[9], uvTransform: { offset: [u[16], u[17]], repeat: [u[18], u[19]], rotation: Math.atan2(u[21], u[20]) }, maps: { mr: u[24] > 0.5, ao: u[25] > 0.5, emis: u[26] > 0.5 }, side: (this.matSide && this.matSide[m]) || 'none', polygonOffset: (this.matBias && this.matBias[m]) || [0, 0] };
+    return { kind: kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15], metalness: u[5], roughness: u[6], alphaTest: u[9], uvTransform: { offset: [u[16], u[17]], repeat: [u[18], u[19]], rotation: Math.atan2(u[21], u[20]) }, maps: { mr: u[24] > 0.5, ao: u[25] > 0.5, emis: u[26] > 0.5, nrm: u[28] > 0.5, env: u[29] > 0.5 }, envIntensity: u[7], side: (this.matSide && this.matSide[m]) || 'none', polygonOffset: (this.matBias && this.matBias[m]) || [0, 0] };
   }
 
   /** Cull + emit in the kernel, then record one instanced drawIndexed per command. */
