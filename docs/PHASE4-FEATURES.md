@@ -224,3 +224,16 @@ example 16-custom-post shows the cube through the user sepia/scanline/vignette
 shader (screenshot); example 02 GL golden unchanged 0xd6939835f4fba2af.
 M8 custom shader hook is now complete (post stage). Remaining M8: main-pass
 material shader hook, env/IBL, KTX2, Draco, morph targets.
+
+
+### 4.8b (M8, partial) — hemisphere environment lighting: setEnv(top, bottom)
+Host `setEnv([r,g,b], [r,g,b])` enables a hemisphere ambient term
+`u_envOn * mix(u_envBot, u_envTop, wn.y * 0.5 + 0.5)` added to the ambient in
+both the VS lighting and the 4.3b per-pixel FS lighting; uniform-gated so the
+default path (u_envOn = 0) is unchanged — GL golden 0xd6939835f4fba2af intact.
+Uniform cache extended (envOn + both colors compared; cache-field update
+behaves correctly on repeated setEnv). Probe: builtin cube at ambient 0.05,
+plain render max pixel sum 369 -> setEnv([0.2,0.45,1],[0.9,0.5,0.2]) 707 ->
+setEnv([1,0.2,0.2],[0.1,0.1,0.1]) 582 with the hue following the new colors,
+GL error 0. Remaining M8: main-pass material shader hook, env map/IBL texture
+sampling, KTX2, Draco, morph targets.
