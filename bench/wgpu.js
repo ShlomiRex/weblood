@@ -77,7 +77,7 @@ async function run() {
   const gGL = glW.golden();
   const gGPU = await gpuW.golden();
   const same = gGL === gGPU;
-  const pins = { gl: '0x57c67b4fd2a0fbf', gpu: '0x8d4054537d642325' };
+  const pins = { gl: '0x92cd3d0bb5ac71bd', gpu: '0x8d4054537d642325' };
   const ok = gGL === pins.gl && gGPU === pins.gpu;
   document.getElementById('golden').innerHTML =
     `golden 256×256: webgl2 <b>${gGL}</b>  webgpu <b>${gGPU}</b>  ` +

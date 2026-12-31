@@ -100,8 +100,8 @@ M12 parity audit + staged plan: docs/M12-PARITY.md
 ## Status snapshot (appended by working loop — supersedes stale rows above)
 
 Pins (re-verified): blood test 55/55; checksum 334276854849676808; GL golden
-0xd6939835f4fba2af; native `--golden-only` match=YES (0x57c67b4fd2a0fbf);
-WebGPU golden probe 0x57c67b4fd2a0fbf; wl_version 15.
+0xd6939835f4fba2af; native `--golden-only` match=YES (0x92cd3d0bb5ac71bd);
+WebGPU golden probe 0x92cd3d0bb5ac71bd == Metal (P3); wl_version 15.
 
 Done criteria:
 1. 4.3b normal maps (FS lighting + derivative TBN), default golden unchanged — DONE.
@@ -118,7 +118,7 @@ Done criteria:
    Suggested explicit waiver: accept per-scenario total-RAM comparison measured
    in the same page load (suite run); under that protocol the two rows above
    are WIN as recorded in the suite table.
-5. M12 WebGPU + Metal parity: P1 (ambient) and P2 (tone mapping + exposure) are
+5. M12 WebGPU + Metal parity: P1 (ambient), P2 (tone mapping + exposure) and P3 base (per-pixel FS lighting) are
    implemented in both WGSL and Metal, goldens verified; P2b emissive map,
    P3 FS per-pixel lighting/normal maps, P4 shadows, P5 post/overlays/KTX2,
    P6 env + skinning parity remain open. See docs/M12-PARITY.md.

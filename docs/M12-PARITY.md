@@ -11,7 +11,8 @@ Status baseline (measured by grep audit of `host/web/wl_wgpu.js` and `native/mai
 | material albedo / tint (u_matA) | yes | yes (matA) | yes (matA) |
 | ambient + sun + point lights | yes | ambient+sun+points (P1) | ambient+sun+points (P1) |
 | emissive / emissive map | yes | **no** | **no** |
-| normal maps (4.3b FS lighting, derivative TBN) | yes | **no** | **no** |
+| per-pixel FS lighting (4.3b) | yes | P3 (base, no normal map yet) | P3 (base, no normal map yet) |
+| normal maps (derivative TBN) | yes | **no** | **no** |
 | skinning (bones palette, GL only by design) | yes (GL) | no | no |
 | animation blending (2 clips) | kernel-side | kernel-side | kernel-side |
 | tone mapping + exposure | yes | P2 (ACES+gamma 2.2) | P2 (ACES+gamma 2.2) |
@@ -24,8 +25,8 @@ Status baseline (measured by grep audit of `host/web/wl_wgpu.js` and `native/mai
 
 Current goldens (`bench/goldens.tsv`):
 - webgl2 `0xd6939835f4fba2af`
-- webgpu `0x57c67b4fd2a0fbf`
-- metal  `0x57c67b4fd2a0fbf` (native `--golden-only` → `match=YES`, verified)
+- webgpu `0x92cd3d0bb5ac71bd` (after P3 per-pixel lighting)
+- metal  `0x92cd3d0bb5ac71bd` (identical to webgpu; native `--golden-only` → `match=YES`)
 
 ## Staged plan (each stage: WGSL + Metal implemented together, then re-pin both backends' own goldens in goldens.tsv)
 
@@ -67,3 +68,15 @@ Same formula as the WebGL FS (u_tone/u_exposure): c *= exposure; c = ACES approx
   [[buffer(0)]] (setFragmentBytes 272 at index 0), same formula.
   Verified native rebuild (470 096 B) --golden-only -> match=YES 0x57c67b4fd2a0fbf.
 Next: P2 emissive map, then P3 (FS per-pixel lighting + normal maps).
+
+
+### P3 (base) — per-pixel fragment lighting in WGSL + Metal (DONE; normal-map term open)
+VS now only transforms (world pos / world normal / tint / fog); the FS computes
+ambient + sun + point lights + sun spec from interpolated world position/normal
+(same formula as the WebGL 4.3b FS base path, no normal-map sampling yet).
+- WGSL: VOut carries wpos/wn/uv/tint/fog; FS reads G (bgl0 VERTEX|FRAGMENT) and M
+  (bgl1 binding 0 raised to VERTEX|FRAGMENT — first run rendered black 0x9c735bed0a722325).
+- Metal: same VOut; FS takes Globals [[buffer(0)]] + MatU [[buffer(1)]] (setFragmentBytes 32 at 1).
+- Re-pinned: webgpu 0x92cd3d0bb5ac71bd, metal 0x92cd3d0bb5ac71bd — discoverably
+  identical across both backends; native --golden-only match=YES. webgl2 unchanged.
+Next: normal-map sampling (derivative TBN) in the FS for both backends; shadows; post; env; skinning.

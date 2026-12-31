@@ -81,8 +81,9 @@ static const char *kMSL =
 "struct StaticSlot { float4 q; float4 sc; float4 tn; };\n"
 "struct Globals { float4x4 vp; float4 ld[11]; float4 amb; float4 tone; };\n"
 "struct MatU { float4 matA; float4 matB; };\n"
-"struct VOut { float4 pos [[position]]; float3 col; float2 uv; };\n"
+"struct VOut { float4 pos [[position]]; float3 wpos; float3 wn; float2 uv; float3 tint; float fog; };\n"
 "static float3 qrot(float4 q, float3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }\n"
+"static float3 aces(float3 c) { return (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); }\n"
 "vertex VOut vs(uint vid [[vertex_id]], uint iid [[instance_id]],\n"
 "               constant Vertex *verts [[buffer(0)]], constant Inst *insts [[buffer(1)]],\n"
 "               constant Globals &G [[buffer(2)]], constant MatU &M [[buffer(3)]],\n"
@@ -97,32 +98,34 @@ static const char *kMSL =
 "  float3 wn = normalize(qrot(s.q, ln));\n"
 "  VOut o;\n"
 "  o.pos = G.vp * float4(wp, 1.0);\n"
-"  float3 lit = G.amb.rgb + G.ld[1].rgb * max(dot(wn, G.ld[0].xyz), 0.0);\n"
+"  o.wpos = wp; o.wn = wn; o.uv = float2(v.uv); o.tint = s.tn.xyz;\n"
+"  o.fog = clamp(1.0 - wp.z / 46.0, 0.12, 1.0);\n"
+"  return o;\n"
+"}\n"
+"\n"
+"struct FSOut { float4 col [[color(0)]]; };\n"
+"// M12 P3: per-pixel lighting in the fragment shader (same formula as the GLSL host)\n"
+"fragment FSOut fs(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler smp [[sampler(0)]],\n"
+"                  constant Globals &G [[buffer(0)]], constant MatU &M [[buffer(1)]]) {\n"
+"  FSOut o;\n"
+"  float3 lit = G.amb.rgb + G.ld[1].rgb * max(dot(in.wn, G.ld[0].xyz), 0.0);\n"
 "  int cnt = int(G.ld[2].x);\n"
 "  for (int i = 0; i < 4; i++) {\n"
 "    if (i >= cnt) break;\n"
 "    float4 lp = G.ld[3 + 2 * i];\n"
 "    float4 lc = G.ld[4 + 2 * i];\n"
-"    float3 d = lp.xyz - wp;\n"
+"    float3 d = lp.xyz - in.wpos;\n"
 "    float dist = max(length(d), 0.0001);\n"
 "    float att = clamp(1.0 - dist / lp.w, 0.0, 1.0);\n"
 "    att *= att;\n"
-"    lit += lc.rgb * lc.w * att * max(dot(wn, d / dist), 0.0);\n"
+"    lit += lc.rgb * lc.w * att * max(dot(in.wn, d / dist), 0.0);\n"
 "  }\n"
 "  float3 L = normalize(G.ld[0].xyz);\n"
 "  float3 H = normalize(L + float3(0.0, 0.0, -1.0));\n"
-"  float spec = pow(max(dot(wn, H), 0.0), M.matA.w) * M.matB.x;\n"
-"  float3 col = s.tn.xyz * M.matA.rgb * lit + G.ld[1].rgb * float3(spec);\n"
-"  float fog = clamp(1.0 - wp.z / 46.0, 0.12, 1.0);\n"
-"  o.col = col * fog;\n"
-"  o.uv = float2(v.uv);\n"
-"  return o;\n"
-"}\n"
-"struct FSOut { float4 col [[color(0)]]; };\n"
-"static float3 aces(float3 c) { return (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); }\n"
-"fragment FSOut fs(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler smp [[sampler(0)]], constant Globals &G [[buffer(0)]]) {\n"
-"  FSOut o;\n"
-"  float3 col = in.col * tex.sample(smp, in.uv).rgb;\n"
+"  float spec = pow(max(dot(in.wn, H), 0.0), M.matA.w) * M.matB.x;\n"
+"  float3 col = in.tint * M.matA.rgb * lit + G.ld[1].rgb * float3(spec);\n"
+"  col *= in.fog;\n"
+"  col *= tex.sample(smp, in.uv).rgb;\n"
 "  if (G.tone.x > 0.5) {\n"
 "    col = aces(col * G.tone.y);\n"
 "    col = pow(max(col, float3(0.0)), float3(1.0 / 2.2));\n"
@@ -249,6 +252,7 @@ static float *g_state, *g_input, *g_view, *g_dl, *g_geo;
       [enc setVertexBytes:matU length:32 atIndex:3];
       [enc setVertexBuffer:staticBuf offset:0 atIndex:4];
       [enc setFragmentBytes:globalsBuf.contents length:272 atIndex:0];
+      [enc setFragmentBytes:matU length:32 atIndex:1];
       [enc setFragmentTexture:whiteTex atIndex:0];
       [enc setFragmentSamplerState:smp atIndex:0];
       [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:meshIcount[meshIx]
@@ -359,10 +363,10 @@ int main(int argc, char **argv) {
     [r setup];
     wl_reset(g_state, STATE_FLOATS, 1.0f);
 
-    // self-check: golden image hash must match the web pins (0x57c67b4fd2a0fbf)
+    // self-check: golden image hash must match the web pins (0x92cd3d0bb5ac71bd)
     NSString *g = [r golden];
-    BOOL match = [g isEqualToString:@"0x57c67b4fd2a0fbf"];
-    printf("GOLDEN native=%s web-pin=0x57c67b4fd2a0fbf match=%s\n", [g UTF8String], match ? "YES" : "NO");
+    BOOL match = [g isEqualToString:@"0x92cd3d0bb5ac71bd"];
+    printf("GOLDEN native=%s web-pin=0x92cd3d0bb5ac71bd match=%s\n", [g UTF8String], match ? "YES" : "NO");
     fflush(stdout);
 
     if (argc > 1 && strcmp(argv[1], "--golden-only") == 0) return match ? 0 : 3;

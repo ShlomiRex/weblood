@@ -279,3 +279,15 @@ default; WGSL Globals.tone (272 B globals, group 0 visible to FRAGMENT, host
 setToneMapping) and Metal Globals.tone (272 B, FS takes Globals at buffer 0).
 WebGPU: off=pin 0x57c67b4fd2a0fbf, tone on exposure 1 -> 0xea088c8916398d98,
 exposure 2 -> 0x30374cd1770d6813, off -> pin. Native --golden-only match=YES.
+
+
+### M12 P3 base — per-pixel fragment lighting in WGSL + Metal
+VS now only transforms (wpos/wn/tint/fog); FS computes ambient + sun + point
+lights + sun spec from interpolated world pos/normal (same formula as the
+WebGL 4.3b FS base path). WGSL: VOut extended; G read from FS (bgl0), M read
+from FS (bgl1 binding 0 -> VERTEX|FRAGMENT; black render until fixed,
+0x9c735bed0a722325). Metal: FS takes Globals@buffer(0) + MatU@buffer(1).
+Re-pinned: webgpu = metal = 0x92cd3d0bb5ac71bd (bit-identical across backends);
+native --golden-only match=YES; webgl2 pin unchanged 0xd6939835f4fba2af.
+bench/wgpu.js pin updated. Normal-map sampling (derivative TBN) in FS still
+open for both backends.

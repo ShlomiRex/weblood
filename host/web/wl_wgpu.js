@@ -25,8 +25,11 @@ struct MatU { matA: vec4<f32>, matB: vec4<f32> };
 
 struct VOut {
   @builtin(position) pos: vec4<f32>,
-  @location(0) col: vec3<f32>,
-  @location(1) uv: vec2<f32>,
+  @location(0) wpos: vec3<f32>,
+  @location(1) wn: vec3<f32>,
+  @location(2) uv: vec2<f32>,
+  @location(3) tint: vec3<f32>,
+  @location(4) fog: f32,
 };
 
 fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
@@ -44,40 +47,42 @@ fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
   let q = S[slot * 3];
   let sc = S[slot * 3 + 1].xyz;
   let tn = S[slot * 3 + 2].xyz;
-  let lp = pos;
-  let ln = nrm;
-  let wp = qrot(q, lp * sc) + ipos;
-  let wn = normalize(qrot(q, ln));
+  let wp = qrot(q, pos * sc) + ipos;
+  let wn = normalize(qrot(q, nrm));
   var o: VOut;
   o.pos = G.vp * vec4<f32>(wp, 1.0);
-  // lighting math identical to the GLSL host
-  var lit = G.amb.rgb + G.ld[1].rgb * max(dot(wn, G.ld[0].xyz), 0.0);
-  let cnt = i32(G.ld[2].x);
-  for (var i = 0; i < 4; i++) {
-    if (i >= cnt) { break; }
-    let lp = G.ld[3 + 2 * i];
-    let lc = G.ld[4 + 2 * i];
-    let d = lp.xyz - wp;
-    let dist = max(length(d), 0.0001);
-    var att = clamp(1.0 - dist / lp.w, 0.0, 1.0);
-    att = att * att;
-    lit += lc.rgb * lc.w * att * max(dot(wn, d / dist), 0.0);
-  }
-  let L = normalize(G.ld[0].xyz);
-  let H = normalize(L + vec3<f32>(0.0, 0.0, -1.0));
-  let spec = pow(max(dot(wn, H), 0.0), M.matA.w) * M.matB.x;
-  let col = tn * M.matA.rgb * lit + G.ld[1].rgb * vec3<f32>(spec);
-  let fog = clamp(1.0 - wp.z / 46.0, 0.12, 1.0);
-  o.col = col * fog;
+  o.wpos = wp;
+  o.wn = wn;
   o.uv = uv;
+  o.tint = tn;
+  o.fog = clamp(1.0 - wp.z / 46.0, 0.12, 1.0);
   return o;
 }
 
 fn aces(c: vec3<f32>) -> vec3<f32> {
   return (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
 }
+
+// M12 P3: per-pixel lighting in the fragment shader (same formula the GLSL host used in its VS)
 @fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
-  var col = i.col * textureSample(tex, samp, i.uv).rgb;
+  var lit = G.amb.rgb + G.ld[1].rgb * max(dot(i.wn, G.ld[0].xyz), 0.0);
+  let cnt = i32(G.ld[2].x);
+  for (var k = 0; k < 4; k++) {
+    if (k >= cnt) { break; }
+    let lp = G.ld[3 + 2 * k];
+    let lc = G.ld[4 + 2 * k];
+    let d = lp.xyz - i.wpos;
+    let dist = max(length(d), 0.0001);
+    var att = clamp(1.0 - dist / lp.w, 0.0, 1.0);
+    att = att * att;
+    lit += lc.rgb * lc.w * att * max(dot(i.wn, d / dist), 0.0);
+  }
+  let L = normalize(G.ld[0].xyz);
+  let H = normalize(L + vec3<f32>(0.0, 0.0, -1.0));
+  let spec = pow(max(dot(i.wn, H), 0.0), M.matA.w) * M.matB.x;
+  var col = i.tint * M.matA.rgb * lit + G.ld[1].rgb * vec3<f32>(spec);
+  col = col * i.fog;
+  col = col * textureSample(tex, samp, i.uv).rgb;
   if (G.tone.x > 0.5) {                       // M12 P2: tone mapping + exposure (same as GLSL host)
     col = aces(col * G.tone.y);
     col = pow(max(col, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
@@ -352,7 +357,7 @@ export class WeBloodWgpu {
       { binding: 2, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
     ]});
     const bgl1 = device.createBindGroupLayout({ entries: [
-      { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+      { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
       { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
     ]});

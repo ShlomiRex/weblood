@@ -1,7 +1,9 @@
 # Golden framebuffer hash: seed 1, 60 fixed steps, 256x256, FNV-1a over RGBA
 # ABI v9.4: state/drawlist resized (ENT_CAP 4096) — no image change.
+# M12 P3: webgpu/metal moved lighting to a per-pixel fragment shader (same formula);
+# both re-pinned to 0x92cd3d0bb5ac71bd (identical on WebGPU and Metal).
 # webgl2 has the fog-colour + ambient shader; webgpu/metal keep the multiply-fog
 # shader (their pin equals the old GL value by construction).
 tunnel_frame60_256x256_webgl2	0xd6939835f4fba2af
-tunnel_frame60_256x256_webgpu	0x57c67b4fd2a0fbf
-tunnel_frame60_256x256_metal	0x57c67b4fd2a0fbf
+tunnel_frame60_256x256_webgpu	0x92cd3d0bb5ac71bd
+tunnel_frame60_256x256_metal	0x92cd3d0bb5ac71bd
