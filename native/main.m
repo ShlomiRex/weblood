@@ -80,7 +80,7 @@ static const char *kMSL =
 "struct Inst { packed_float3 ipos; float slot; };\n"
 "struct StaticSlot { float4 q; float4 sc; float4 tn; };\n"
 "struct Globals { float4x4 vp; float4 ld[11]; float4 amb; float4 tone; float4 env; float4 envBot; };\n"
-"struct MatU { float4 matA; float4 matB; };\n"
+"struct MatU { float4 matA; float4 matB; float4 matC; float4 emis; };\n"
 "struct VOut { float4 pos [[position]]; float3 wpos; float3 wn; float2 uv; float3 tint; float fog; };\n"
 "static float3 qrot(float4 q, float3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }\n"
 "static float3 aces(float3 c) { return (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); }\n"
@@ -120,12 +120,28 @@ static const char *kMSL =
 "    att *= att;\n"
 "    lit += lc.rgb * lc.w * att * max(dot(in.wn, d / dist), 0.0);\n"
 "  }\n"
-"  float3 L = normalize(G.ld[0].xyz);\n"
-"  float3 H = normalize(L + float3(0.0, 0.0, -1.0));\n"
-"  float spec = pow(max(dot(in.wn, H), 0.0), M.matA.w) * M.matB.x;\n"
-"  float3 col = in.tint * M.matA.rgb * lit + G.ld[1].rgb * float3(spec);\n"
-"  col *= in.fog;\n"
-"  col *= tex.sample(smp, in.uv).rgb;\n"
+"  float3 texc = tex.sample(smp, in.uv).rgb;\n"
+"  int kind = int(M.matC.x + 0.5);\n"
+"  float3 col;\n"
+"  if (kind == 0) {\n"
+"    float3 L = normalize(G.ld[0].xyz);\n"
+"    float3 H = normalize(L + float3(0.0, 0.0, -1.0));\n"
+"    float spec = pow(max(dot(in.wn, H), 0.0), M.matA.w) * M.matB.x;\n"
+"    col = in.tint * M.matA.rgb * lit + G.ld[1].rgb * float3(spec);\n"
+"    col *= in.fog;\n"
+"    col *= texc;\n"
+"  } else if (kind == 1) {\n"
+"    col = in.tint * M.matA.rgb * texc;\n"
+"  } else if (kind == 2) {\n"
+"    col = in.tint * M.matA.rgb * lit * texc * in.fog;\n"
+"  } else if (kind == 6) {\n"
+"    float d = clamp(in.pos.z * 0.5 + 0.5, 0.0, 1.0);\n"
+"    col = float3(d);\n"
+"  } else {\n"
+"    col = in.tint * M.matA.rgb * lit * texc * in.fog;\n"
+"  }\n"
+"  if (M.emis.w != 0.0) { col = col + M.emis.rgb * M.emis.w; }\n"
+
 "  if (G.tone.x > 0.5) {\n"
 "    col = aces(col * G.tone.y);\n"
 "    col = pow(max(col, float3(0.0)), float3(1.0 / 2.2));\n"
@@ -245,15 +261,15 @@ static float *g_state, *g_input, *g_view, *g_dl, *g_geo;
       if (meshIx < 0 || meshIx >= meshCount || count <= 0) continue;
       int matIx = (int)g_geo[G_MESH_TBL + meshIx * MESH_HDR + MESH_MAT];
       int mo = G_MAT_TBL + matIx * MAT_HDR;
-      float matU[8] = { g_geo[mo + MAT_R], g_geo[mo + MAT_G], g_geo[mo + MAT_B],
+      float matU[16] = { g_geo[mo + MAT_R], g_geo[mo + MAT_G], g_geo[mo + MAT_B],
                         g_geo[mo + MAT_SPEC_POW], g_geo[mo + MAT_SPEC_INT], 0, 0, 0 };
       [enc setVertexBuffer:meshVerts[meshIx] offset:0 atIndex:0];
       [enc setVertexBuffer:instBuf offset:(NSUInteger)(first * 16) atIndex:1];
       [enc setVertexBytes:globalsBuf.contents length:304 atIndex:2];
-      [enc setVertexBytes:matU length:32 atIndex:3];
+      [enc setVertexBytes:matU length:64 atIndex:3];
       [enc setVertexBuffer:staticBuf offset:0 atIndex:4];
       [enc setFragmentBytes:globalsBuf.contents length:304 atIndex:0];
-      [enc setFragmentBytes:matU length:32 atIndex:1];
+      [enc setFragmentBytes:matU length:64 atIndex:1];
       [enc setFragmentTexture:whiteTex atIndex:0];
       [enc setFragmentSamplerState:smp atIndex:0];
       [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:meshIcount[meshIx]

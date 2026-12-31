@@ -228,7 +228,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | colour space (sRGB decode / output encode, gated) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | cube maps (static env samplerCube; cube RTs waived) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
-| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ✅ G14.1 phong/basic/lambert/depth + emissive (MatU.matC kind + emis, `setMaterial(m,{kind,emissive,emissiveIntensity}), material(m)`; probes basic a367f4.., lambert f99d10.., depth 13443e.., emis f0e639.., default pin restored 0x92cd3d0bb5ac71bd) · ⏳ toon/matcap/normal/standard(GGX)/physical, alphaTest, side/wireframe/polygonOffset, bump/disp (2026-12-31, G14.2+) | ✅ G14.1 MSL kind/emissive branches (native host sets kind 0 → golden unchanged); GGX/maps/alphaTest etc ⏳ 2026-12-31 (G14.2+) |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | normal map (derivative TBN) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
@@ -458,3 +458,13 @@ overlays/sprites, HDR, tone modes + FogExp2, alpha blending sorted pass, morph).
 to G16 (examples corpus 60), G17 (benchmarks + K2 RAM proxy), G18 (WebXR/audio/physics/workers), G19
 (asset pipeline depth), G20 (Reflector, built-in passes, gizmos, scene-graph API, cap lifts). See
 GOAL.md "Phase 2" table and docs/STATUS.md.
+
+
+## G14 progress (Phase 2 — backend parity I)
+
+- G14.1 DONE 2026-12-31: material kind + emissive on WGSL and MSL (MatU grows to 64 B: matC.x = kind,
+  emis.rgb/emis.w = emissive); WGSL host gains `setMaterial(m,{kind,emissive,emissiveIntensity,color})` /
+  `material(m)` (phong/basic/lambert/depth mapping); default kind 0 path kept bit-identical so both goldens
+  hold (WebGPU pin 0x92cd3d0bb5ac71bd restored after kind toggles; native match=YES).
+  Remaining G14: toon/matcap/normal/standard(GGX)/physical shading, alphaTest, side/wireframe/polygonOffset,
+  vertex colours attr, map set + sampler controls + texture transform + sRGB, compressed/cube/HDR textures.

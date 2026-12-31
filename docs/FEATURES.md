@@ -447,3 +447,8 @@ three-adapter}.js, index.html (playable ?engine=), bench.html (comparison).
 ## G13 — Known-issues register
 
 - **G13 close**: K1 (tint pale) CLOSED — root cause setTint/setQuat/setScale writing dead entity-record offsets instead of the static GPU region (fixed in G10, verified tint [255,68,75]); K2 RAM heap-metric variance DOCUMENTED (same-load protocol; browser JS-heap capture non-deterministic); K3 dead setSun CLOSED (live override since G5); K4 stale WGPU bench harness CLOSED (deleted; WebGPU golden re-verified G11); K5 ENT_CAP divergence CLOSED (reverted; checksums match); K6 AO/emissive slots CLOSED (surfaced via setMaterial maps + material().maps, loader fills aoSlot/emisSlot); K7 bench chunking DOCUMENTED (only= chunks). **G13 COMPLETE**.
+
+
+## Phase 2 — G14 (backend parity I: WGSL/MSL material uber-FS)
+
+- **G14.1 — WGSL+MSL material kinds + emissive**: `MatU` extended to 64 B (`matC.x` = kind, `emis` = emissive rgb/intensity); WGSL FS branches: kind 0 phong (bit-identical default), 1 basic (unlit), 2 lambert (diffuse), 6 depth (normalized z), fallback lit diffuse; emissive added when intensity ≠ 0. MSL mirrors the same branches. WGSL host API `setMaterial(m,{kind,emissive,emissiveIntensity,color})` + `material(m)`. Probes: WebGPU golden pin 0x92cd3d0bb5ac71bd; basic a367f43db6e867c8, lambert f99d101ef6c4623d, depth 13443e154ac5e140, emissive f0e639331b56c96c; restore → pin. Native Metal golden match=YES (kind 0 default). Remaining G14.2+: GGX standard/physical, toon/matcap/normal, alphaTest, side/wireframe/polygonOffset, vertex colours, map set + samplers + texture transform + sRGB, compressed/cube/HDR textures.

@@ -20,7 +20,7 @@ struct Globals {
 // bone palette: 32 mat4 as 128 columns (vec4) written per frame by wl.anim
 @group(0) @binding(2) var<storage, read> BP: array<vec4<f32>>;
 
-struct MatU { matA: vec4<f32>, matB: vec4<f32> };
+struct MatU { matA: vec4<f32>, matB: vec4<f32>, matC: vec4<f32>, emis: vec4<f32> };  // G14: matC.x = material kind, emis.w = emissive intensity
 @group(1) @binding(0) var<uniform> M: MatU;
 @group(1) @binding(1) var tex: texture_2d<f32>;
 @group(1) @binding(2) var samp: sampler;
@@ -79,12 +79,29 @@ fn aces(c: vec3<f32>) -> vec3<f32> {
     att = att * att;
     lit += lc.rgb * lc.w * att * max(dot(i.wn, d / dist), 0.0);
   }
-  let L = normalize(G.ld[0].xyz);
-  let H = normalize(L + vec3<f32>(0.0, 0.0, -1.0));
-  let spec = pow(max(dot(i.wn, H), 0.0), M.matA.w) * M.matB.x;
-  var col = i.tint * M.matA.rgb * lit + G.ld[1].rgb * vec3<f32>(spec);
-  col = col * i.fog;
-  col = col * textureSample(tex, samp, i.uv).rgb;
+  let texc = textureSample(tex, samp, i.uv).rgb;
+  let kind = i32(M.matC.x + 0.5);
+  var col: vec3<f32>;
+  if (kind == 0) {                             // phong (default path kept bit-identical for the golden pin)
+    let L = normalize(G.ld[0].xyz);
+    let H = normalize(L + vec3<f32>(0.0, 0.0, -1.0));
+    let spec = pow(max(dot(i.wn, H), 0.0), M.matA.w) * M.matB.x;
+    col = i.tint * M.matA.rgb * lit + G.ld[1].rgb * vec3<f32>(spec);
+    col = col * i.fog;
+    col = col * texc;
+  } else if (kind == 1) {                      // basic (unlit albedo * tint * texture)
+    col = i.tint * M.matA.rgb * texc;
+  } else if (kind == 2) {                      // lambert (diffuse only)
+    col = i.tint * M.matA.rgb * lit * texc * i.fog;
+  } else if (kind == 6) {                      // depth
+    let d = clamp(i.pos.z * 0.5 + 0.5, 0.0, 1.0);
+    col = vec3<f32>(d);
+  } else {                                     // fallback lit diffuse (GGX standard/physical in G14.2)
+    col = i.tint * M.matA.rgb * lit * texc * i.fog;
+  }
+  if (M.emis.w != 0.0) {
+    col = col + M.emis.rgb * M.emis.w;
+  }
   if (G.tone.x > 0.5) {                       // M12 P2: tone mapping + exposure (same as GLSL host)
     col = aces(col * G.tone.y);
     col = pow(max(col, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
@@ -436,15 +453,19 @@ export class WeBloodWgpu {
   createMaterialGroups() {
     const device = this.device;
     this.matGroups = [];
+    this.matU = [];
+    this.matBufs = [];
     const matCount = this.geo[ABI.G_MAT_COUNT] | 0;
     for (let m = 0; m < matCount; m++) {
       const o = ABI.G_MAT_TBL + m * ABI.MAT_HDR;
-      const u = new Float32Array(8);
+      const u = new Float32Array(16);
       u[0] = this.geo[o + ABI.MAT_R]; u[1] = this.geo[o + ABI.MAT_G]; u[2] = this.geo[o + ABI.MAT_B];
       u[3] = this.geo[o + ABI.MAT_SPEC_POW];
       u[4] = this.geo[o + ABI.MAT_SPEC_INT];
-      const buf = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      this.matU[m] = u;
+      const buf = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(buf, 0, u);
+      this.matBufs[m] = buf;
       const texIx = this.geo[o + ABI.MAT_TEX] | 0;
       const tex = this.textures[texIx] || this.textures[0];
       this.matGroups[m] = device.createBindGroup({ layout: this.l1, entries: [
@@ -461,6 +482,24 @@ export class WeBloodWgpu {
   setToneMapping(on, exposure = 1.0) { this.toneOn = !!on; this.toneExposure = exposure; return this; }
   /** M12 P6a: hemisphere env light (top/bottom colours blended by world normal.y). */
   setEnv(top, bottom) { this.envTop = top; this.envBot = bottom; this.envOn = true; return this; }
+  /** G14: material controls on the WebGPU host — kind ('phong'|'basic'|'lambert'|'depth'), emissive rgb, emissiveIntensity. */
+  setMaterial(m, opts = {}) {
+    const KIND = { phong: 0, basic: 1, lambert: 2, toon: 2, depth: 6, normal: 0, standard: 0, physical: 0, matcap: 1, distance: 6 };
+    const u = this.matU && this.matU[m];
+    if (!u) return this;
+    if (opts.kind !== undefined) u[8] = KIND[opts.kind] !== undefined ? KIND[opts.kind] : 0;
+    if (opts.emissive !== undefined) { const e = opts.emissive; u[12] = e[0]; u[13] = e[1]; u[14] = e[2]; if (u[15] === 0 && (e[0] + e[1] + e[2]) > 0) u[15] = 1; }
+    if (opts.emissiveIntensity !== undefined) u[15] = opts.emissiveIntensity;
+    if (opts.color !== undefined) { u[0] = opts.color[0]; u[1] = opts.color[1]; u[2] = opts.color[2]; }
+    this.device.queue.writeBuffer(this.matBufs[m], 0, u);
+    return this;
+  }
+  material(m) {
+    const u = this.matU && this.matU[m];
+    if (!u) return null;
+    const kind = ['phong', 'basic', 'lambert', null, null, null, 'depth'][u[8] | 0] || 'phong';
+    return { kind, emissive: [u[12], u[13], u[14]], emissiveIntensity: u[15] };
+  }
 
   /** Cull + emit in the kernel, then record one instanced drawIndexed per command. */
   render() {
