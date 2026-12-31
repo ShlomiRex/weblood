@@ -475,3 +475,16 @@ pointer-lock rejection only). Shared fog bug fixed (f78f54a) -> knight/ground/bo
 Ratio: 1.00x (tie at wave-1 idle; both ~22 fps so the frame is load-bound, likely fill/draw in this
 headless GPU). Honest: not faster yet on this scenario; heavier moments (more enemies) / RAM columns
 still to measure.
+
+
+### CPU-side frame cost — Catapult & Blade wave 1 (2026-12-31)
+rAF callback duration (main-thread work incl. GL submit), 4 s window, same instrumentation both sides:
+| metric | three.js r160 | weblood shim |
+|---|---|---|
+| frames in 4 s | 67 | 106 |
+| median ms | 4.50 | 4.05 |
+| mean ms | 8.29 | 5.05 (-39%) |
+| p90 ms | 10.2 | 5.4 (-47%) |
+Earlier rAF-fps run was a tie (~22 fps both); this CPU measurement shows a modest median edge and a
+much smaller tail for weblood on the same wave-1 scene. Next: heavier moment (mid-wave combat), RAM
+columns (memBytes vs heap), and exact same-run screenshot comparison.

@@ -299,3 +299,6 @@ Median ratio 1.48x (earlier single run 1.33x). See docs/GAME_CHALLENGE.md for pr
 ## Catapult & Blade (complex unmodified three.js game, wave 1) — 2026-12-31
 Paired order-balanced rAF fps (4 s), 2 rounds: three.js 21.2/24.1 (median 22.65) vs weblood 23.4/22.1
 (median 22.75) = 1.00x. Game runs/plays on weblood; see docs/GAME_CHALLENGE.md.
+
+Catapult & Blade CPU frame cost (rAF callback ms, 4 s): three median 4.50 / mean 8.29 / p90 10.2 (67 fr);
+weblood 4.05 / 5.05 / 5.4 (106 fr).
