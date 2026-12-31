@@ -38,7 +38,7 @@ Each sub-phase: implement, then re-run the official-example suite (CPU + RAM che
 - Normal / metalRough / AO / emissive maps + tone mapping; decode all maps
   again for docs that use them (RAM grows then, offset by 4.1/4.2 wins).
 
-## 4.4 Animation for character games — 4.4a GLB container DONE; 4.4b (joints/blending) NEXT
+## 4.4 Animation for character games — 4.4a GLB DONE; 4.4b caps raised (blending/error path next)
 - 4.4a: host `loadGlb(url)` parses the binary glTF 2.0 container (magic
   0x46546C67, JSON + BIN chunks), decodes bufferView-embedded images, and feeds
   the existing `loadGltfData` path (BIN must be passed as a Uint8Array — it
@@ -46,7 +46,18 @@ Each sub-phase: implement, then re-run the official-example suite (CPU + RAM che
   Example `examples/13-glb/` loads `examples/06-geometries/model.glb`
   (packed JSON+BIN from the baked assets). Suite unchanged (est: anim/skin
   docs get +16384 f32 geo slack; non-animated docs unchanged).
-- 4.4b (next): raise MAX_BONES > 32 / multi-clip anim + blending in kernel/anim;
+- 4.4b-part1 (ABI v13) DONE: MAX_BONES 32→64 (palette 512→1024 f32, STATE_FLOATS
+  148256→148768), ANIM_MAX_NODES 32→64, ANIM_MAX_TRACKS 16→48, ANIM_MAX_KEYS
+  128→512 (ANIM_FLOATS 1600→4544), GLSL `u_bones[64]`, native palette upload
+  4096 B. Checksum re-pinned 9040862241124165128 → 14048567845041923592
+  (native == wasm ✓ — the earlier v12 divergence was specific to the ENT_CAP /
+  pool change, not state-size growth in general). GL golden unchanged
+  0xd6939835f4fba2af, native golden match=YES 0x57c67b4fd2a0fbf, replay OK,
+  55/55, suite unchanged (CPU 2.0×–9.33×, RAM 0.88/23.75/10.95/6.51/1.75 MB).
+- 4.4b-remaining (next): animation blending (crossfade two clips — anim block
+  holds 1 clip today) + host loader-reject error path (distinguish 'kernel
+  rejected doc' from 'geo region too small' so `_growGeo` isn't called on
+  unsupported docs; r160 Flamingo.glb still surfaces that trap).
   NOTE: r160 Flamingo.glb (skinned, multi-clip) is rejected by the current
   kernel loader and the failure surfaces as the grow-retry trapping in
   `_growGeo` — fix that error path (distinguish 'doc rejected' from 'region too

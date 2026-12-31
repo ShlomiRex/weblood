@@ -13,7 +13,7 @@ const wasm = readFileSync(path.join(root, 'host/web/wl.wasm'));
 const e = new WebAssembly.Instance(new WebAssembly.Module(wasm), {}).exports;
 e.__wasm_call_ctors();
 
-const STATE_FLOATS = 148256, INPUT_FLOATS = 16, GEO_FLOATS = 2097152;   // ABI v7
+const STATE_FLOATS = 148768, INPUT_FLOATS = 16, GEO_FLOATS = 2097152;   // ABI v7
 const KEY_LEFT = 1, KEY_RIGHT = 2, KEY_RESTART = 4;
 const sp = e.blood_alloc(STATE_FLOATS * 4, 16) >>> 0;
 const ip = e.blood_alloc(INPUT_FLOATS * 4, 16) >>> 0;

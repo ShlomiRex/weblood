@@ -35,7 +35,7 @@ benchmark suite (`bench/EXAMPLES.md`, `bench/examples.html`) and the pins
    fixed engine tables are at their minimum.
    Today: (b) PASS on all measured scenes (2.0×–14.6× less); (a) PASS 1/8
    (helmet, 4.5× less), FAIL 7/8 (1.2×–11× more).
-5. **Determinism** — sim checksum (`9040862241124165128` currently) and
+5. **Determinism** — sim checksum (`14048567845041923592` currently, ABI v13) and
    per-backend framebuffer goldens stay pinned through every feature phase; any
    change is explained, never silently re-pinned. Native and wasm checksums
    must agree (the v12 ENT_CAP 2048 resize diverged: 16700982940700059144 vs
@@ -56,7 +56,7 @@ benchmark suite (`bench/EXAMPLES.md`, `bench/examples.html`) and the pins
 | M3 | PBR-ish materials + ACES tone mapping | DONE (4.3a) |
 | M4 | Normal maps (FS lighting + TBN) | DONE (4.3b) |
 | M5 | GLB container | DONE (4.4a) |
-| M6 | >32 joints + animation blending + loader-reject error path | OPEN (4.4b) |
+| M6 | >32 joints + animation blending + loader-reject error path | PARTIAL — caps v13 done; blending + error path open |
 | M7 | Lines / points / sprites; raycast picking | OPEN (4.5) |
 | M8 | Custom shader hook + env/IBL + KTX2/Draco | OPEN |
 | M9 | Physics/particles | OUT OF SCOPE (not three.js core) |

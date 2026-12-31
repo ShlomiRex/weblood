@@ -8,8 +8,8 @@
 // The numbers below mirror kernel/scene/caps.blood — keep all three in sync
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 export const ABI = {
-  VERSION: 11,
-  STATE_FLOATS: 148256, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 16912,
+  VERSION: 13,
+  STATE_FLOATS: 148768, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 16912,
   GEO_FLOATS: 2097152, MAX_GEO_FLOATS: 2097152, DEFAULT_GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
@@ -17,7 +17,7 @@ export const ABI = {
   H_ACTIVE: 11, H_VISIBLE: 12, H_PLAYER_H: 13,
   H_DENSE_N: 17, H_DIRTY_MIN: 18, H_DIRTY_MAX: 19, H_EV_COUNT: 20, H_ANIM_T: 21,
   H_SCENE_GEN: 22, H_DLIST_GEN: 23, H_DLIST_VIEWH: 24, H_DLIST_FRESH: 25,
-  PALETTE_BASE: 147744, MAX_BONES: 32,
+  PALETTE_BASE: 147744, MAX_BONES: 64,
   EVENTS_BASE: 147488, EV_MAX: 64, EV_STRIDE: 4,
   STATIC_BASE: 98336, STATIC_STRIDE: 12, ENT_CAP: 4096,
   ENT_DATA: 32, ENT_STRIDE: 20, E_QUAT_X: 3, E_SCALE_X: 7, E_MESH: 10,
@@ -843,7 +843,7 @@ export class Weblood {
       layout(location=4) in vec2 a_uv;
       layout(location=5) in vec4 a_j;
       layout(location=6) in vec4 a_w;
-      uniform mat4 u_bones[32];      // bone palette (world * inverseBind)
+      uniform mat4 u_bones[64];      // bone palette (world * inverseBind)
       uniform sampler2D u_static;   // 3 RGBA32F texels per slot: quat | scale+pad | tint+pad
       uniform mat4 u_vp;
       uniform vec4 u_ld[11];   // 0 sun dir | 1 sun color | 2.x light count | 3+2i point pos/radius | 4+2i color/intensity
