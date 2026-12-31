@@ -1116,6 +1116,7 @@ export class WebGLRenderer {
     o._syncWorld();
     const posAttr = o.geometry.attributes.position;
     if (!posAttr) return;
+    if (o.material && o.material.isShaderMaterial) { this._gap('ShaderMaterial Points (particle FX) skipped'); return; }
     let ov = this._overlays.get(o);
     let arr = posAttr.array;
     // apply object world transform (points are in local space)
