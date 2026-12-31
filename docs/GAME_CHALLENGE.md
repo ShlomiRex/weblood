@@ -156,3 +156,13 @@ when `u_fogLin>0`, `v_fog = clamp((length(wp-u_camPos)-u_fogNear)/max(far-near,1
 Default path bit-identical -> pins 55/55, native match=YES, GL golden 0xd6939835f4fba2af verified twice.
 Shim maps THREE.Fog to setFogLinear. Gaps 9->8. Screenshot: terrain disc + player visible, still
 uncoloured (vertex colours gap) and scenery (trees/flowers) + sky dome not visible -> next gaps.
+
+
+### Diagnosis snapshot (2026-12-31, after G-GAME-4)
+
+- Camera correct: eye [0,3.12,6.30], target [0,0.01,0], fov 70 (radians, same convention as engine examples).
+- Scene: 3088 meshes (3029 MeshStandardMaterial, 58 MeshBasicMaterial, 1 ShaderMaterial), all visible,
+  all spawned as entities; draw calls 6153 (shadow + main).
+- Screenshot shows a pale disc filling the view + player dot: hypoth. the sky-dome ShaderMaterial sphere
+  is drawn over the world (side/depth of translated shader), masking terrain/trees; terrain grey = vertex
+  colours missing. Next probe: render with sky material skipped and inspect a tree group's world pose.

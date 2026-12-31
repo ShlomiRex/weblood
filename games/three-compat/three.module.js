@@ -456,6 +456,7 @@ export class WebGLRenderer {
       const tgt = camera._lookTarget || new Vector3(0, 0, -1).add(e);
       const k = [e.x, e.y, e.z, tgt.x, tgt.y, tgt.z, camera.fov, camera.near, camera.far, this._size.w / this._size.h].join(',');
       if (k !== this._camKey) { this._camKey = k; w.setCamera([e.x, e.y, e.z], [tgt.x, tgt.y, tgt.z], [0, 1, 0], camera.fov * Math.PI / 180, camera.near, camera.far); }
+      window.__threeCompat.cam = { eye: [e.x, e.y, e.z], tgt: [tgt.x, tgt.y, tgt.z], fov: camera.fov, near: camera.near, far: camera.far };
     }
     // objects
     const seen = new Set();
