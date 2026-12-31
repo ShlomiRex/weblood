@@ -895,7 +895,7 @@ export class WebGLRenderer {
     const colA = geo.attributes.color;
     const vcount = g.positions ? g.positions.length / 3 : 0;
     let rgba = null;
-    if (colA && mat.vertexColors && colA.array && colA.array.length === vcount * colA.itemSize) {
+    if (colA && (mat.vertexColors || mat.isShaderMaterial) && colA.array && colA.array.length === vcount * colA.itemSize) {
       rgba = new Float32Array(vcount * 4);
       const isz = colA.itemSize, a = colA.array;
       for (let i = 0; i < vcount; i++) { rgba[i*4] = a[i*isz]; rgba[i*4+1] = a[i*isz+1]; rgba[i*4+2] = a[i*isz+2]; rgba[i*4+3] = isz === 4 ? a[i*isz+3] : 1; }
