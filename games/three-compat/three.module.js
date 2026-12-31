@@ -251,6 +251,8 @@ export class BufferAttribute {
   getX(i) { return this.array[i * this.itemSize]; }
   getY(i) { return this.array[i * this.itemSize + 1]; }
   getZ(i) { return this.array[i * this.itemSize + 2]; }
+  getW(i) { return this.array[i * this.itemSize + 3]; }
+  setW(i, w) { this.array[i * this.itemSize + 3] = w; return this; }
   setX(i, x) { this.array[i * this.itemSize] = x; return this; }
   setY(i, y) { this.array[i * this.itemSize + 1] = y; return this; }
   setZ(i, z) { this.array[i * this.itemSize + 2] = z; return this; }
