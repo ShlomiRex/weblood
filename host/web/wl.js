@@ -702,7 +702,11 @@ export class Weblood {
   render() {
     if (this.contextLost) return 0;
     const gl = this.gl, st = this.state, dl = this.dl;
+    const _p = this.profOn;
+    const _t0 = _p ? performance.now() : 0;
+    let _t1 = _t0;
     const n = this.e.wl_render(this.sp, ABI.STATE_FLOATS, this.vp, ABI.VIEW_FLOATS, this.dp, ABI.DRAWLIST_FLOATS, this.gp, this.geoCap);
+    if (_p) { _t1 = performance.now(); this.prof.k += _t1 - _t0; }
     gl.clearColor(this.clearCol[0], this.clearCol[1], this.clearCol[2], 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (n <= 0) return 0;
@@ -807,6 +811,7 @@ export class Weblood {
       }
       gl.bindVertexArray(null);
     }
+    if (_p) this.prof.g += performance.now() - _t1;
     return n;
   }
 
@@ -1120,6 +1125,7 @@ export class Weblood {
     // one VAO per mesh, built from the geo region (vertex = pos3 + nrm3 + uv2)
     this.meshes = [];
     this.glMem = { mesh: 0, tex: 4 };
+    if (!this.prof) { this.prof = { k: 0, g: 0 }; this.profOn = false; }
     const meshCount = this.geo[ABI.G_MESH_COUNT] | 0;
     for (let m = 0; m < meshCount; m++) {
       const ho = ABI.G_MESH_TBL + m * ABI.MESH_HDR;

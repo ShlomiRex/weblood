@@ -619,6 +619,7 @@ async function runScenarioInner(s) {
   results.push({ id: s.id, group: s.group, label: s.label, bloodMs, threeMs, ratio, info: frames.info ? frames.info() : null, mem: frames.mem ? frames.mem() : null });
   render();
 }
+window.__EX = { get scenarios() { return scenarios; }, get engine() { return engine; }, get bench() { return bench; }, runScenario, runScenarioInner };
 async function runAll() { window.__exErr = null; for (const s of scenarios) await runScenario(s); if (!window.__exErr) status('done'); }
 
 // ── UI ──────────────────────────────────────────────────────────────────────

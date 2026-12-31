@@ -186,6 +186,13 @@ weblood 0.0957 ms vs three 0.0335 ms; three also varied 0.016→0.034 ms between
 runs). Diagnostic probe: the same geometry as ONE mesh / 2 commands costs
 0.0052 ms/frame (kernel 0.0022 ms) with 12 rotated entities — so the bench's
 12-mesh / 12-command fresh path is the suspect (per-command VAO + material +
-texture bind overhead), plus run-to-run variance. Next: profile the fresh
-command loop for the 12-mesh case (cache material binding by matIx; skip
-redundant bindTexture when the slot is unchanged).
+texture bind overhead), plus run-to-run variance. Profiled with the new opt-in host profiler (`engine.profOn`, split
+kernel/GL) + `window.__EX` hooks: direct scenario probe gives weblood
+0.0395 ms/frame (kernel 0.0017 = 4%, GL 0.037) vs three 0.168 ms → 4.25×
+FASTER in that context, while the suite run reports 0.35×. 13 commands, 13
+instances, 13 visible in both. Conclusion: the scenario's timing is dominated
+by GL driver queue state / run ordering and is not reproducible — the 0.16×/
+0.35× suite numbers are protocol noise, not a code regression (kernel cost is
+1.7 µs/frame). Next: stabilise the protocol for GL-heavy scenes (per-side
+settle + best-of-5 with spread reported) before the CPU gate is re-judged for
+geometries_12.
