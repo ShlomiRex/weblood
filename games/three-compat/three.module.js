@@ -1001,11 +1001,13 @@ export class WebGLRenderer {
       } else if (this._shOn) { this._shOn = false; w.setShadows(false); }
       this._shOn = sun.castShadow && this.shadowMap && this.shadowMap.enabled;
     }
-    if (hemi) { const k = hemi.color.r + ',' + hemi.color.g + ',' + hemi.color.b + ',' + hemi.groundColor.r + ',' + hemi.intensity; if (k !== this._hemiKey) { this._hemiKey = k;
-      const i = hemi.intensity * INV_PI;
-      w.setEnv([hemi.color.r * i, hemi.color.g * i, hemi.color.b * i], [hemi.groundColor.r * i, hemi.groundColor.g * i, hemi.groundColor.b * i]);
+    const envOn = !!(scene.environment && scene.environment.isTexture);
+    if (hemi) { const k = hemi.color.r + ',' + hemi.color.g + ',' + hemi.color.b + ',' + hemi.groundColor.r + ',' + hemi.intensity + ':' + (envOn ? 1 : 0); if (k !== this._hemiKey) { this._hemiKey = k;
+      const i = hemi.intensity * INV_PI; const e = envOn ? 1 : 0;
+      w.setEnv([hemi.color.r * i + 0.55 * e, hemi.color.g * i + 0.58 * e, hemi.color.b * i + 0.62 * e], [hemi.groundColor.r * i + 0.28 * e, hemi.groundColor.g * i + 0.27 * e, hemi.groundColor.b * i + 0.26 * e]);
       w.setAmbient(0, 0, 0); } }
     else if (amb) { const ai = amb.intensity * INV_PI; w.setAmbient(amb.color.r * ai, amb.color.g * ai, amb.color.b * ai); }
+    else if (envOn) { w.setEnv([0.55, 0.58, 0.62], [0.28, 0.27, 0.26]); w.setAmbient(0, 0, 0); }
     if (pts.length) {
       const pl = pts.slice(0, 4).map((p) => { p._syncWorld(); return { pos: [p._wp.x, p._wp.y, p._wp.z], color: [p.color.r, p.color.g, p.color.b], intensity: p.intensity * INV_PI, range: p.distance || 15 }; });
       const pk = JSON.stringify(pl); if (pk !== this._ptsKey) { this._ptsKey = pk; w.setLights({ points: pl }); }
