@@ -1345,8 +1345,51 @@ export class Weblood {
   setEnv(top, bottom) { this.envTop = top; this.envBot = bottom; this.envOn = 1; this._invalidateDlist(); return this; }
   /** M8 equirect environment map: sample an addTexture() slot by world-normal direction (intensity 0 disables). */
   setEnvMap(slot, intensity = 1) { this.envMapSlot = slot; this.envMapOn = intensity; this._invalidateDlist(); return this; }
-  setSun(dirX, dirY, dirZ, r, g, b) { this.sun = { dir: [dirX, dirY, dirZ], col: [r, g, b] }; return this; }
+  setSun(dirX, dirY, dirZ, r, g, b) {
+    this.sun = { dir: [dirX, dirY, dirZ], col: [r, g, b] };
+    if (this._uc && this._uc.ld) this._uc.ld.fill(NaN);   // force u_ld re-upload
+    this._invalidateDlist();
+    return this;
+  }
   setFog(far, r, g, b) { this.fogFar = far; if (r !== undefined) this.fogCol = [r, g, b]; return this; }
+  /** G5: light helper overlay — wireframe cone (spot/directional: needs pos+dir, optional range/angle) or
+   *  an axis cross (point). Uses addLines; returns the overlay slot. */
+  addLightHelper(l) {
+    const seg = [];
+    const push = (a, b) => { seg.push(a[0], a[1], a[2], b[0], b[1], b[2]); };
+    const col = l.color || [1, 0.9, 0.4];
+    if (l.dir && l.pos) {
+      const d = l.dir, dl = Math.hypot(d[0], d[1], d[2]) || 1;
+      const dx = d[0] / dl, dy = d[1] / dl, dz = d[2] / dl;
+      const len = l.range || 3, rad = Math.tan(l.angle !== undefined ? l.angle : 0.4) * len;
+      const u = Math.abs(dy) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      let ax = [dy * u[2] - dz * u[1], dz * u[0] - dx * u[2], dx * u[1] - dy * u[0]];
+      const al = Math.hypot(ax[0], ax[1], ax[2]) || 1; ax = ax.map(v => v / al);
+      const bx = [dy * ax[2] - dz * ax[1], dz * ax[0] - dx * ax[2], dx * ax[1] - dy * ax[0]];
+      const p = l.pos, c = [p[0] + dx * len, p[1] + dy * len, p[2] + dz * len];
+      const rim = [];
+      for (let k = 0; k < 8; k++) {
+        const t = k / 8 * Math.PI * 2, cs = Math.cos(t) * rad, sn = Math.sin(t) * rad;
+        rim.push([c[0] + ax[0] * cs + bx[0] * sn, c[1] + ax[1] * cs + bx[1] * sn, c[2] + ax[2] * cs + bx[2] * sn]);
+      }
+      for (let k = 0; k < 8; k++) { push(p, rim[k]); push(rim[k], rim[(k + 1) % 8]); }
+    } else if (l.pos) {
+      const p = l.pos, sz = 0.35;
+      push([p[0] - sz, p[1], p[2]], [p[0] + sz, p[1], p[2]]);
+      push([p[0], p[1] - sz, p[2]], [p[0], p[1] + sz, p[2]]);
+      push([p[0], p[1], p[2] - sz], [p[0], p[1], p[2] + sz]);
+    }
+    if (!seg.length) return -1;
+    return this.addLines(new Float32Array(seg), col);
+  }
+
+  /** G5: dynamic lights — points (<=4): {pos, color, intensity, range}; spots (<=2): {pos, dir, color, intensity, angle, penumbra, range, decay}. */
+  setLights(cfg = {}) {
+    this.pointLights = cfg.points || [];
+    this.spotLights = cfg.spots || [];
+    this._invalidateDlist();
+    return this;
+  }
 
   /** Level-triggered key state; the kernel does edge detection itself. */
   setKey(bit, down) { if (down) this.keys |= bit; else this.keys &= ~bit; }
@@ -1557,6 +1600,30 @@ export class Weblood {
       if (_uc.exp !== this.exposure) { _uc.exp = this.exposure; gl.uniform1f(this.uExposure, this.exposure); }
       if (this.uOutEnc && _uc.enc !== this.colorManagement) { _uc.enc = this.colorManagement; gl.uniform1f(this.uOutEnc, this.colorManagement ? 1.0 : 0.0); }
       if (_uc.emis !== 1.0) { _uc.emis = 1.0; gl.uniform3f(this.uEmis, 1.0, 1.0, 1.0); }
+      if (this.uLightCounts) {
+        const nP = Math.min(4, (this.pointLights || []).length), nS = Math.min(2, (this.spotLights || []).length);
+        const pp = new Float32Array(16), pc = new Float32Array(16);
+        for (let i = 0; i < nP; i++) { const l = this.pointLights[i]; pp.set([l.pos[0], l.pos[1], l.pos[2], l.range !== undefined ? l.range : 10], i * 4); pc.set([l.color[0], l.color[1], l.color[2], l.intensity !== undefined ? l.intensity : 1], i * 4); }
+        gl.uniform4fv(this.uPointPos, pp); gl.uniform4fv(this.uPointCol, pc);
+        const sp = new Float32Array(8), sd = new Float32Array(8), sc = new Float32Array(8), sa = new Float32Array(8);
+        for (let i = 0; i < nS; i++) {
+          const l = this.spotLights[i]; const ang = l.angle !== undefined ? l.angle : 0.5, pen = l.penumbra !== undefined ? l.penumbra : 0;
+          const d = l.dir || [0, -1, 0]; const dl = Math.hypot(d[0], d[1], d[2]) || 1;
+          sp.set([l.pos[0], l.pos[1], l.pos[2], Math.cos(ang)], i * 4);
+          sd.set([d[0] / dl, d[1] / dl, d[2] / dl, Math.cos(ang * (1 - pen))], i * 4);
+          sc.set([l.color[0], l.color[1], l.color[2], l.intensity !== undefined ? l.intensity : 1], i * 4);
+          sa.set([l.range !== undefined ? l.range : 15, l.decay !== undefined ? l.decay : 2, 0, 0], i * 4);
+        }
+        gl.uniform4fv(this.uSpotPos, sp); gl.uniform4fv(this.uSpotDir, sd); gl.uniform4fv(this.uSpotCol, sc); gl.uniform4fv(this.uSpotAtt, sa);
+        gl.uniform2f(this.uLightCounts, nP, nS);
+      }
+      if (this.sun) {
+        const arr = ldD.slice();
+        const d = this.sun.dir, dl = Math.hypot(d[0], d[1], d[2]) || 1;
+        arr[0] = d[0] / dl; arr[1] = d[1] / dl; arr[2] = d[2] / dl; arr[3] = 0;
+        arr[4] = this.sun.col[0]; arr[5] = this.sun.col[1]; arr[6] = this.sun.col[2]; arr[7] = 1;
+        gl.uniform4fv(this.uLd, arr);
+      }
       if (this.shadows) {
         gl.uniformMatrix4fv(this.uShadowVp, false, this.view.subarray(76, 92));
         gl.uniform2f(this.uShadowTexel, 1 / this.shadowSize, 1 / this.shadowSize);
@@ -1680,7 +1747,7 @@ export class Weblood {
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, frag));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc','u_toneMode','u_fogExp2','u_opacity','u_shadowMode','u_shadowBias','u_shadowRadius','u_shadowNormalBias'];
+    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc','u_toneMode','u_fogExp2','u_opacity','u_shadowMode','u_shadowBias','u_shadowRadius','u_shadowNormalBias','u_pointPos','u_pointCol','u_spotPos','u_spotDir','u_spotCol','u_spotAtt','u_lightCounts'];
     const L = {};
     for (const n of names) L[n] = gl.getUniformLocation(prog, n);
     const samplers = { u_static: 0, u_tex: 1, u_shadowMap: 3, u_aoMap: 4, u_emisMap: 5, u_nrmMap: 6, u_bumpMap: 8, u_alphaMap: 9, u_matcapMap: 10, u_dispMap: 11, u_matEnvMap: 12 };
@@ -1989,6 +2056,10 @@ export class Weblood {
       uniform sampler2D u_nrmMap;
       uniform float u_nrmOn;    // 4.3b: normal-map path (FS lighting + derivative TBN)
       uniform highp vec4 u_ld[11]; uniform highp vec3 u_ambient; uniform highp vec4 u_matA; uniform highp vec4 u_matB;
+      uniform highp vec4 u_pointPos[4]; uniform highp vec4 u_pointCol[4];   // G5 point lights (xyz pos, w range)
+      uniform highp vec4 u_spotPos[2]; uniform highp vec4 u_spotDir[2];     // G5 spots (pos+w cosAngle; dir+w cosInner)
+      uniform highp vec4 u_spotCol[2]; uniform highp vec4 u_spotAtt[2];     // (rgb+w intensity; range, decay, 0, 0)
+      uniform highp vec2 u_lightCounts;
       uniform highp vec3 u_envTop; uniform highp vec3 u_envBot; uniform highp float u_envOn;
       uniform highp sampler2D u_envMap; uniform highp float u_envMapOn;
       uniform highp samplerCube u_envCube; uniform highp float u_envCubeOn;   // G2 cube env (samplerCube, unit 14)
@@ -2169,6 +2240,42 @@ export class Weblood {
             vec3 specP = (D * G * F) / (4.0 * ndv * ndl + 1e-4);
             vec3 kD = (1.0 - F) * (1.0 - metal);
             vec3 direct = (kD * albedo / 3.14159 + specP) * u_ld[1].rgb * ndl;
+            // G5: point lights (physically-correct decay + range cutoff + GGX spec)
+            for (int li = 0; li < 4; li++) {
+              if (float(li) >= u_lightCounts.x) break;
+              vec3 lp = u_pointPos[li].xyz; float rng = max(u_pointPos[li].w, 1e-3);
+              vec3 Lv = lp - v_wp; float dl = max(length(Lv), 1e-4); vec3 Ld = Lv / dl;
+              float ndl2 = max(dot(N, Ld), 0.0);
+              float att = pow(clamp(1.0 - pow(dl / rng, 4.0), 0.0, 1.0), 2.0) / max(dl * dl, 0.01);
+              vec3 lc = u_pointCol[li].rgb * u_pointCol[li].w * att;
+              vec3 H2 = normalize(Ld + V);
+              float ndh2 = max(dot(N, H2), 0.0), vdh2 = max(dot(V, H2), 0.0);
+              float dd2 = ndh2 * ndh2 * (a2 - 1.0) + 1.0; float D2 = a2 / (3.14159 * dd2 * dd2);
+              float G2 = (ndv / (ndv * (1.0 - k) + k)) * (ndl2 / (ndl2 * (1.0 - k) + k));
+              vec3 F2 = F0 + (1.0 - F0) * pow(1.0 - vdh2, 5.0);
+              vec3 spec2 = (D2 * G2 * F2) / (4.0 * ndv * ndl2 + 1e-4);
+              direct += ((1.0 - F2) * (1.0 - metal) * albedo / 3.14159 + spec2) * lc * ndl2;
+            }
+            // G5: spot lights (cone + penumbra + range/decay)
+            for (int si = 0; si < 2; si++) {
+              if (float(si) >= u_lightCounts.y) break;
+              vec3 lp = u_spotPos[si].xyz; float rng = max(u_spotAtt[si].x, 1e-3); float decay = max(u_spotAtt[si].y, 0.0);
+              vec3 Lv = lp - v_wp; float dl = max(length(Lv), 1e-4); vec3 Ld = Lv / dl;
+              float cone = dot(-Ld, normalize(u_spotDir[si].xyz));
+              float spA = smoothstep(u_spotDir[si].w, u_spotPos[si].w, cone);
+              if (spA > 0.0) {
+                float ndl2 = max(dot(N, Ld), 0.0);
+                float att = pow(clamp(1.0 - pow(dl / rng, 4.0), 0.0, 1.0), 2.0) / max(pow(dl, decay), 0.01);
+                vec3 lc = u_spotCol[si].rgb * u_spotCol[si].w * att * spA;
+                vec3 H2 = normalize(Ld + V);
+                float ndh2 = max(dot(N, H2), 0.0), vdh2 = max(dot(V, H2), 0.0);
+                float dd2 = ndh2 * ndh2 * (a2 - 1.0) + 1.0; float D2 = a2 / (3.14159 * dd2 * dd2);
+                float G2 = (ndv / (ndv * (1.0 - k) + k)) * (ndl2 / (ndl2 * (1.0 - k) + k));
+                vec3 F2 = F0 + (1.0 - F0) * pow(1.0 - vdh2, 5.0);
+                vec3 spec2 = (D2 * G2 * F2) / (4.0 * ndv * ndl2 + 1e-4);
+                direct += ((1.0 - F2) * (1.0 - metal) * albedo / 3.14159 + spec2) * lc * ndl2;
+              }
+            }
             vec2 euv = vec2(atan(N.z, N.x) * 0.15915494 + 0.5, acos(clamp(N.y, -1.0, 1.0)) * 0.31830989);
             vec3 envMapC = u_envMapOn * texture(u_envMap, euv).rgb;
             if (u_envCubeOn > 0.5) envMapC += textureLod(u_envCube, N, clamp(rough, 0.0, 1.0) * 5.0).rgb * 2.0;
@@ -2327,6 +2434,10 @@ export class Weblood {
     this.uShadowBias = gl.getUniformLocation(prog, 'u_shadowBias');
     this.uShadowRadius = gl.getUniformLocation(prog, 'u_shadowRadius');
     this.uShadowNormalBias = gl.getUniformLocation(prog, 'u_shadowNormalBias');
+    const ul = (n) => gl.getUniformLocation(prog, n) || gl.getUniformLocation(prog, n + '[0]');
+    this.uPointPos = ul('u_pointPos'); this.uPointCol = ul('u_pointCol');
+    this.uSpotPos = ul('u_spotPos'); this.uSpotDir = ul('u_spotDir'); this.uSpotCol = ul('u_spotCol'); this.uSpotAtt = ul('u_spotAtt');
+    this.uLightCounts = gl.getUniformLocation(prog, 'u_lightCounts');
     if (this.mapsEnabled === undefined) this.mapsEnabled = false;
     if (this.toneMapping === undefined) this.toneMapping = false;
     if (this.exposure === undefined) this.exposure = 1.0;

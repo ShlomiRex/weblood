@@ -65,15 +65,15 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | AmbientLight | ✅ | GL + WGPU + Metal (M12 P1) |
 | HemisphereLight | ✅ | setEnv(top, bottom) (GL, WGPU, Metal) |
 | DirectionalLight (+ target) | ✅ | single sun (dir + colour) via kernel view |
-| PointLight | ✅ | up to 4, with linear attenuation |
-| SpotLight (angle, penumbra, decay, maps/cookies) | ❌ | — |
+| PointLight | ✅ GL | `setLights({points:[{pos,color,intensity,range}]})` up to 4; FS standard/physical: inverse-square decay + range cutoff `(1-(d/r)^4)^2` + GGX spec; probe on-axis [82,8,8] red / off-axis dark |
+| SpotLight (angle, penumbra, decay, maps/cookies) | ✅ GL (cookies waived) | `setLights({spots:[{pos,dir,color,intensity,angle,penumbra,range,decay}]})` up to 2: cone smoothstep(cosInner, cosAngle) + range/decay + GGX; probe blue [17,50,166], penumbra 0.9 -> [4,10,33], off-cone dark. Cookie/projection textures **waived** |
 | RectAreaLight (+ LTC) | ❌ | — |
 | LightProbe (SH) | ❌ | — |
 | Shadow casting from multiple lights | ❌ | one sun shadow only |
 | Shadow modes (PCF / PCFSoft / VSM, map size, bias, normalBias) | ✅ GL | `setShadows(on, {size, mode:'basic'|'pcf'|'pcfsoft'|'vsm', bias, normalBias, radius, autoUpdate})`: basic 1-tap; pcf 4-tap; pcfsoft 3x3; vsm (RGBA16F moments pass + Chebyshev upper bound, 4-tap moments); VS normalBias receiver offset; bias/radius uniforms; autoUpdate caches the map. Shadow pass moved BEFORE main draws (was one frame late). Probe: noShadow 652 / basic 636 / pcf 635 / pcfsoft 635 / vsm 646 / bias .1 -> 652 / off -> 652 |
 | Shadow auto-update / caching | ✅ GL | `setShadows(on, {autoUpdate:false})` renders the map once until the next `_invalidateDlist` (`_shadowDirty`) |
-| Light helpers | ❌ | — |
-| Physically correct lights / decay / intensity units | ❌ | simplified attenuation |
+| Light helpers | ✅ GL | `addLightHelper({pos,dir,angle,range,color})` -> wireframe cone via addLines (spot/directional) or axis cross for points; probe cone 16 segs + cross 6 verts render |
+| Physically correct lights / decay / intensity units | ✅ GL | FS point/spot use inverse-square decay with range cutoff window `(1-(d/r)^4)^2` and explicit `intensity`/`range`/`decay` params (three legacy non-physical mode waived; sun derived from kernel light 0, host `setSun` overrides it live via u_ld + cache invalidation) |
 
 ## 4. Textures & images
 
@@ -210,6 +210,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ❌ debt | ❌ debt |
 | alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ❌ debt | ❌ debt |
 | RT readback/depth textures/MSAA/scissor/viewport | ✅ GL | ❌ debt | ❌ debt |
+| point/spot lights + helpers + physical decay | ✅ GL | ❌ debt | ❌ debt |
 | shadow modes (basic/pcf/pcfsoft/vsm) + size/bias/normalBias/radius + autoUpdate | ✅ GL | ❌ debt | ❌ debt |
 | DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ❌ debt | ❌ debt |
 | colour space (sRGB decode / output encode, gated) | ✅ GL | ❌ debt | ❌ debt |
