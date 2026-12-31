@@ -311,6 +311,7 @@ export class Weblood {
     const s = this.state;
     if (slot < s[ABI.H_DIRTY_MIN]) s[ABI.H_DIRTY_MIN] = slot;
     if (slot + 1 > s[ABI.H_DIRTY_MAX]) s[ABI.H_DIRTY_MAX] = slot + 1;
+    s[ABI.H_SCENE_GEN] += 1;   // kernel drawlist cache keys on scene gen: must re-emit
   }
   setPos(id, x, y, z) {
     const b = this._entBase(id);

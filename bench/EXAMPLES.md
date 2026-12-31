@@ -623,3 +623,21 @@ geometries_12 0.0430 ms. Remaining real work: reduce our per-frame GL calls
 (lever 2: instance-record TRS to drop texSubImage2D; per-command VAO/draw cost
 ~2.6us each) — that improves every protocol. Then official CPU metric = solo
 median-of-7, documented alongside the twin numbers.
+
+
+## Correctness fix: host setters now bump H_SCENE_GEN (stale-drawlist bug)
+
+`_dirtySlot()` (called by setPos/setQuat/setScale/setMesh/setTint) only marked
+the static texture band dirty and never incremented `H_SCENE_GEN`, so the
+kernel drawlist cache (gen + view-hash) returned a STALE drawlist whenever the
+camera didn't change: host-driven per-frame moves were not re-emitted. Fixed:
+`_dirtySlot` also does `state[H_SCENE_GEN] += 1`. Verified with a pixel probe:
+spawn cube -> render -> setPos -> render: gen 8 -> 9, H_DLIST_FRESH 1 on both
+frames, readback hash changes (640814112 -> 2742077685).
+
+Consequence for the measurements above: the geometries_12 "0.12-0.38x" numbers
+were replay-path measurements of a stale drawlist (12 draws, no emit). After
+this fix the geometry scenario emits per frame (fresh path: emit 13 entities,
+static band upload, instance upload, 12 commands) — re-measure solo median
+before drawing any conclusion about the 12-command cost. Same applies to the
+dynamic-instancing scenarios' weblood side (they use setPos/setQuat per frame).
