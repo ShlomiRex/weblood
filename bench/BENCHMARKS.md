@@ -380,3 +380,40 @@ LIMIT: weblood supports at most 4 point lights (host `setLights` slices to 4); t
 WINS: CPU overhead & draw calls (6-10x less CPU, 200-340x fewer calls for many-mesh scenes), engine payload (3.3x smaller gzip), time-to-first-frame (1.47x), JS heap after scenes (-58%), clean engine dispose.
 LOSSES/LIMITS: dynamic instancing scale (three scales past 10k; weblood entity cap 4096), point lights hard cap 4 vs 256, grow-only arenas (no per-geometry/texture free).
 OPEN (not captured yet): GPU-side timings, max-N-at-60fps capacity curves (need GPU-bound measurement), Sponza glTF, external cross-engine suites, pick-10k, transparent sort, skinning crowd, texture upload throughput, R>=5 order-balanced repeats.
+
+
+## Campaign 2026-12-31 — R=3 order-balanced repeats (r1 blood→three, r2 three→blood, r3 blood→three)
+Raw: bench/results/2026-12-31-r{1,2,3}-{blood,three}.json · GPU: ANGLE Metal Renderer: Apple M1, headless Chrome 158 · viewport 1280x720 DPR=1 · 30 warmup + 90 frames per test · fresh tab per run.
+Values = [r1, r2, r3] per engine; CPU = ms around render() (weblood: entity sync + kernel render in JS; three: renderer.render only).
+
+| test | three r160 | weblood | ratio (CPU med) |
+|---|---|---|---|
+| 500 rotating meshes CPU med | 0.3 / 0.4 / 0.4 | 0.1 / 0.1 / 0.1 | ~4x faster |
+| 500 meshes CPU p95 | 0.5 / 0.6 / 0.6 | 0.2 / 1.1 / 0.1 | ~2-3x |
+| 500 meshes draw calls | 416 | 2 | 208x fewer |
+| 2000 rotating meshes CPU med | 0.9 / 1.0 / 1.0 | 0.1 / 0.1 / 0.1 | ~10x faster |
+| 2000 meshes CPU p95 | 1.0 / 1.2 / 1.3 | 0.2 / 0.3 / 0.2 | ~5x |
+| 2000 meshes draw calls | 1029 | 3 | 343x fewer |
+| static instancing 10k | 0.00 / 0.00 / 0.00 (10k, 100k, 1M all ~0 CPU; 1 call) | 512-4096: 0.00 (4-5 calls; entity cap 4096) | tie on CPU |
+| dynamic instancing 10k | 0.3 / 0.3 / 0.3; p95 4.1 / 2.4 / 1.6 | — (cap 4096) | three wins at scale |
+| dynamic instancing 4096 | — | 0.9 / 0.2 / 0.9; p95 3.7 / 2.3 / 2.6 | — |
+| dynamic instancing 1024 | — | 0.10 / 0.10 / 0.10 | — |
+| lights 8/64/256 | 0.0-0.1 med, p95 0.1-0.2 | 4 applied (host cap): 0.3/0.3/0.3, p95 0.8/0.8/0.9 | limit: 4 point lights |
+| **GPU time (EXT_disjoint_timer_query_webgl2)** | 10k instanced: median 0.53 ms, p95 2.00, mean 0.85 | 2048 entities: median 0.74 ms, p95 2.83, mean 2.17 | comparable; note 10k vs 2048 |
+| startup loadMs | 28.9 / 23.1 / 14.5 (med 23.1) | 37.7 / 49.2 / 40.2 (med 40.2) | weblood ~1.7x slower load |
+| startup totalToFirstFrameMs | 66.1 / 54.7 / 51.7 (med 54.7) | 50.7 / 62.0 / 49.5 (med 50.7) | weblood ~1.08x faster TTF |
+| JS heap after suite (MB) | 73.89 / 84.07 / 81.53 (med 81.5) | 3.27 / 69.33 / 12.68 (med 12.7) | weblood lower but noisy |
+| WebGL approx total after suite (MB) | 72.19 (includes 64 MB 1M-instance matrix test buffer) | 12.96 (suite caps at 4096) | not apples-to-apples, stated |
+| engine memBytes total / resident (MB) | n/a | 3.85 / 2.58 all runs | deterministic |
+| soak: arena growth (24 geo+tex adds) | n/a | memTotal 2.25 → 2.78 → 3.32 → 3.85 (linear, grow-only) | by design, no free API |
+| soak: engine reload x4 | n/a | heap 4.25 / 4.57 / 2.94 / 3.27 (flat) | clean dispose |
+| soak: three churn x40 geo+tex | heap 73.53 → 73.89 (+0.36 MB) | — | flat |
+
+### Real rAF fps / max-N-at-60fps
+- Headless Chromium throttles rAF to ~8-10 fps for every scene (both engines: 10.0 vs 10.1 fps on GPU-probe scene; three 1M-instanced 8.2-10.6 fps) → **max-N-at-60fps cannot be measured headless**; CPU and GPU time medians above are the honest signal. Capacity limits observed: weblood entity cap 4096; three InstancedMesh handled 1,000,000 static and 10,000 dynamic.
+- GPU probe scene: weblood 2048 entities GPU 0.74 ms vs three 10k instanced 0.53 ms — both well under 16.7 ms GPU budget; CPU is the limiting factor for weblood's instanced-emulation path.
+
+### Updated TL;DR (R=3, honest)
+BETTER: CPU frame cost 4x (500 meshes) to 10x (2000 meshes) lower; draw calls 208-343x fewer (2-3 vs 416-1029); GPU time comparable (0.74 ms @2048 vs 0.53 ms @10k); payload 3.3x smaller gzip (79 vs 258 KB); TTF ~1.08x faster; heap lower (med 12.7 vs 81.5 MB, noisy); deterministic engine memory 3.85 MB total / 2.58 MB resident; clean engine dispose loop.
+WORSE: engine load/init 1.7x slower (40.2 vs 23.1 ms); dynamic instancing scale capped at 4096 entities vs 10k+ (three 1M static); point lights capped at 4 vs 256; arenas grow-only (no per-geometry/texture free API); WebGL proxy memory 12.96 MB vs three baseline ~10.55 MB on equal small scenes (three's 72 MB in suite includes the 1M-instance test).
+OPEN: true max-N-at-60fps (needs visible/non-throttled browser), Sponza glTF, external OSS suites (webgl-engine-bench, endel K1-K9, mvaligursky boxes), pick-10k, transparent sort, skinning crowd, texture upload throughput.

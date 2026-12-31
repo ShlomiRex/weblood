@@ -93,6 +93,36 @@ async function init() {
   OUT.memory.afterInit = memNow();
 }
 
+// GPU time via EXT_disjoint_timer_query_webgl2 (async, frame-lagged poll; median of n)
+async function gpuTimed(renderFn, n = 20) {
+  const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  if (!ext) return { available: false };
+  const ms = [];
+  for (let i = 0; i < n; i++) {
+    const q = gl.createQuery();
+    gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+    renderFn(i);
+    gl.endQuery(ext.TIME_ELAPSED_EXT);
+    let guard = 0;
+    while (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE) && guard++ < 60) await sleep(2);
+    if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) {
+      const ns = gl.getQueryParameter(q, gl.QUERY_RESULT);
+      if (ns > 0) ms.push(ns / 1e6);
+    }
+    gl.deleteQuery(q);
+  }
+  if (!ms.length) return { available: false };
+  return { available: true, frames: ms.length, medianMs: +stats(ms).med.toFixed(3), p95Ms: +stats(ms).p95.toFixed(3), meanMs: +stats(ms).mean.toFixed(3) };
+}
+// real rAF fps over a window (vsync-capped in headless; secondary metric)
+function rafFps(renderFn, ms = 3000) {
+  return new Promise((res) => {
+    let n = 0; const t0 = performance.now();
+    const loop = () => { renderFn(); n++; if (performance.now() - t0 < ms) requestAnimationFrame(loop); else res({ frames: n, seconds: +((performance.now() - t0) / 1000).toFixed(2), fps: +(n / ((performance.now() - t0) / 1000)).toFixed(1) }); };
+    requestAnimationFrame(loop);
+  });
+}
+
 // ── scene builders ──────────────────────────────────────────────────────────
 function boxColor(i) { const c = new THREE.Color(); c.setHSL((i * 0.618) % 1, 0.55, 0.55); return c; }
 function bloodGridBoxes(N) {
@@ -260,6 +290,26 @@ async function testSoak() {
       log('lights 8'); OUT.tests.lights_8 = testLights(8);
       log('lights 64'); OUT.tests.lights_64 = testLights(64);
       log('lights 256'); OUT.tests.lights_256 = testLights(256);
+    }
+    // GPU timing + raf capacity probes (same scene shape both engines)
+    log('gpu timing…');
+    if (IS_BLOOD) {
+      const gid = eng.addGeometry(G.box(1, 1, 1), { color: [0.5, 0.6, 0.8], kind: 'standard', metalness: 0.1, roughness: 0.6 });
+      for (let i = 0; i < 2048; i++) eng.spawn(gid, ((i % 16) - 8) * 1.2, Math.floor(i / 256) * 1.2, (Math.floor(i / 16) % 16 - 8) * 1.2 - 3, 0.7);
+      OUT.tests.gpu_instanced_2048 = { ...(await gpuTimed(() => eng.render())), raf: await rafFps(() => eng.render()) };
+    } else {
+      const geo = new THREE.BoxGeometry(0.7, 0.7, 0.7);
+      const mat = new THREE.MeshStandardMaterial({ color: 0x8c9be6, metalness: 0.1, roughness: 0.6 });
+      const mesh = new THREE.InstancedMesh(geo, mat, 10000);
+      const dummy = new THREE.Object3D(); for (let i = 0; i < 10000; i++) { dummy.position.set(((i % 16) - 8) * 1.2, Math.floor(i / 256) * 1.2, ((Math.floor(i / 16) % 16) - 8) * 1.2); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); }
+      mesh.instanceMatrix.needsUpdate = true; scene.add(mesh);
+      OUT.tests.gpu_instanced_10000 = { ...(await gpuTimed(() => renderer.render(scene, camera))), raf: await rafFps(() => renderer.render(scene, camera)) };
+      // 1M static instanced capacity
+      const mesh1 = new THREE.InstancedMesh(geo, mat, 1000000);
+      for (let i = 0; i < 1000000; i++) { dummy.position.set(((i % 100) - 50) * 1.2, (Math.floor(i / 100) % 100) * 0.6, (Math.floor(i / 10000) - 50) * 1.2); dummy.updateMatrix(); mesh1.setMatrixAt(i, dummy.matrix); if (i % 50000 === 49999) await sleep(0); }
+      mesh1.instanceMatrix.needsUpdate = true; scene.add(mesh1); scene.remove(mesh);
+      OUT.tests.instanced_static_1000000 = measure(() => renderer.render(scene, camera));
+      OUT.tests.raf_instanced_1000000 = await rafFps(() => renderer.render(scene, camera), 3000);
     }
     log('soak…'); OUT.soak = await testSoak();
     OUT.tests.memoryEnd = memNow();

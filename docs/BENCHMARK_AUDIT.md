@@ -232,11 +232,11 @@ stress tests (perf canaries). Live: https://threejs.org/examples/ · https://git
 |---|---|
 | (a) JSON schema + archive | DONE — bench/results/2026-12-31-m1-campaign-{blood,three}.json, bench/campaign.{html,js} |
 | (b) webgl-memory vendored (bench/vendor/webgl-memory.js, MIT 1.1.3) + logged | DONE (proxy under-counts three buffers: buffers 0 — treat as approximate) |
-| (c) run hygiene | PARTIAL — 1280x720 DPR=1 fixed, fresh tab, 30 warmup/90 frames, GPU string recorded; R=1 this pass (R>=5 order-balanced next) |
-| (d) capacity curves | PARTIAL — CPU ms-vs-N for draw calls (500/2000), static instancing (512-4096 vs 10k-100k), dynamic instancing (1024/4096 vs 10k), lights (4 cap vs 8/64/256). Missing: max-N-at-60fps (needs GPU-bound loop), skinning crowd, sorted transparent. |
+| (c) run hygiene | DONE for R=3 order-balanced (bench/results/2026-12-31-r{1,2,3}-*), 1280x720 DPR=1, fresh tab, 30 warmup/90 frames, GPU string recorded; R=5+ still nice-to-have |
+| (d) capacity curves | PARTIAL (max-N-at-60fps blocked: headless throttles rAF to 8-10 fps; CPU/GPU medians + caps reported) — CPU ms-vs-N for draw calls (500/2000), static instancing (512-4096 vs 10k-100k), dynamic instancing (1024/4096 vs 10k), lights (4 cap vs 8/64/256). Missing: max-N-at-60fps (needs GPU-bound loop), skinning crowd, sorted transparent. |
 | (e) dynamic instancing bandwidth | DONE — weblood 0.047 MiB/frame (12 B/entity) vs three 0.61 MiB/frame (64 B/instance @10k) |
 | (f) startup + bundle | DONE — payload 3.3x smaller gzip, TTF 44.8 vs 65.7 ms; Sponza not loaded |
-| (g) GPU timing | OPEN — gl.finish did not block in headless ANGLE Metal; EXT_disjoint_timer_query_webgl2 not wired yet |
+| (g) GPU timing | DONE (R=3) — EXT_disjoint_timer_query_webgl2 wired: weblood 2048 entities 0.74 ms GPU median vs three 10k instanced 0.53 ms |
 | (h) soak/leak | DONE — engine dispose loop flat; arenas grow-only (documented); three churn +0.8 MB/40 |
 | T2 (official canaries, Sponza, points, BatchedMesh, pick-10k, transparent, skinning, upload) | OPEN |
 | T3 (external OSS suites: webgl-engine-bench, endel K1-K9, mvaligursky boxes) | OPEN |

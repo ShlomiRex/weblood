@@ -70,3 +70,10 @@ bench/results/). Results vs three r160 (Apple M1 headless ANGLE Metal, CPU-side 
 - limits: entity cap 4096 (three InstancedMesh 100k), point lights capped at 4, grow-only arenas,
   dynamic instance rewrite slower at high N (0.9 ms @4096 vs 0.3 ms @10k instantiated).
 - open: GPU timing, max-N-at-60fps, Sponza, external OSS suites, R>=5 repeats.
+
+
+## Campaign R=3 repeats + GPU timing (2026-12-31)
+R=3 order-balanced runs archived under bench/results/2026-12-31-r*.json; EXT_disjoint_timer_query_webgl2 GPU timing added.
+CPU: 500 meshes 0.1 vs 0.4 ms (4x), 2000 meshes 0.1 vs 1.0 ms (10x), calls 2-3 vs 416-1029. GPU: weblood 2048 entities 0.74 ms
+vs three 10k 0.53 ms. Startup: load 40.2 vs 23.1 ms (weblood 1.7x slower), TTF 50.7 vs 54.7 ms. Payload 79 vs 258 KB gzip.
+Heap med 12.7 vs 81.5 MB. Limits: entity cap 4096, 4 point lights, grow-only arenas. Max-N-at-60fps unmeasurable headless (rAF ~10 fps).
