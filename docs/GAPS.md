@@ -358,3 +358,15 @@ slerp ✅ TRS blend with shortest-arc nlerp (exact slerp waived), multiple skele
 retargeting/shared clips waived (clips bound to document skeleton at load), playback speed / reverse /
 ping-pong ✅. Morph target animation is assigned to G9. Demo examples/23-animation; GL golden
 0xd6939835f4fba2af held throughout.
+
+
+## G9 exit note (morph targets)
+
+Morph target animation ✅ GL: up to 4 POSITION/NORMAL targets per mesh parsed host-side from glTF
+`primitives[].targets` (per-target vec3 attributes at locations 8..15), VS blend under `u_morph`,
+weights track (path `weights`, clip A/B blended by `H_ANIM_W`) evaluated on the kernel clock
+`H_ANIM_T`; skinless morph documents get a host clock (`morphAnimDur`). `setMorphWeights(mesh,[w])`
+manual override. End-to-end Flamingo.glb verified (weights [1,0,0,0] -> [0,0,0,.5], wing bbox
+x[86,240] -> [46,278] at t=0.25) plus morph.gltf quad (t0 y[62,136] -> t1 y[84,168] -> t2 back).
+Morph colour targets (COLOR_0) explicitly waived (positions + normals only). Demo examples/24-morph.
+GL golden 0xd6939835f4fba2af held throughout.

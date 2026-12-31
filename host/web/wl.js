@@ -644,8 +644,8 @@ export class Weblood {
           for (let i = 0; i < a.count; i++) out[i] = dv.getFloat32(o0 + i * stride, true);
           return out;
         };
-        this.meshMorph = {};
-        this.morphAnims = [];
+        if (!this.meshMorph) this.meshMorph = {};
+        if (!this.morphAnims) this.morphAnims = [];
         const docMeshMk = [];
         let mk2 = before;
         for (const mesh of (doc.meshes || [])) {
@@ -684,6 +684,7 @@ export class Weblood {
           }
         });
         for (const a of this.morphAnims) { const mm = this.meshMorph[a.mk]; if (mm && a.n > mm.count) a.n = mm.count; }
+        this.morphAnimDur = 0; for (const a of this.morphAnims) { const lt = a.times.length ? a.times[a.times.length - 1] : 0; if (lt > this.morphAnimDur) this.morphAnimDur = lt; }
       }
       this.gltfBitmaps = bitmaps;   // released after the texture upload below
       this.initGL(this.canvas);     // rebuild VAOs + textures
@@ -2185,6 +2186,13 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     }
     this.input[ABI.I_KEYS] = keys;
     const r = this.e.wl_step(this.sp, ABI.STATE_FLOATS, this.ip, ABI.INPUT_FLOATS, dtSeconds, this.gp, this.geoCap);
+    if (!this.mixer && this.morphAnims && this.morphAnims.length && this.geo[ABI.G_SKIN_JOINTS] === 0) {
+      const d = dtSeconds < 0 ? 0 : (dtSeconds > 0.1 ? 0.1 : dtSeconds);
+      const dur = this.morphAnimDur || 0;
+      let t = (this.state[ABI.H_ANIM_T] || 0) + d;
+      if (dur > 0) t -= Math.floor(t / dur) * dur;
+      this.state[ABI.H_ANIM_T] = t;
+    }
     if (this._rec) this._rec.frames.push([keys, dtSeconds]);
     return r;
   }

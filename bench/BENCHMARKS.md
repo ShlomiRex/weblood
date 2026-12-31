@@ -152,3 +152,11 @@ holds; reverse -0.1/step; pingpong 0.9+0.2 -> 1.1 (dir flips); once clamps 2 + f
 blend 0.5 then 1 == state[H_ANIM_W]; bone palette max diff t0 vs t0.6 1.186, clip A vs B 0.853,
 crossfade back to A 0.010; tween 0->10 over 1 s mid 5 / end 10 done. Demo 23 HUD: t 1.60 s, blend 0.15,
 wA .85, wB .15, ABI 15, meshes 4. Golden 0xd6939835f4fba2af held throughout.
+
+
+## G9 morph targets showcase (examples/24-morph)
+
+Not a three.js suite scenario (suite stays 20/20) — Flamingo.glb morph wing flap + local morph quad.
+Probe evidence: morph.gltf quad t0 y[62,136] -> t1 (weight 1) y[84,168] -> t2 back; Flamingo.glb
+weights [1,0,0,0] -> [0,0,0,.5] -> 0, wing bbox x[86,240] -> [46,278] at t=0.25, n 3518 -> 4303;
+demo 24: morph meshes 2, calls 3, tris 550, HUD weights live. Golden 0xd6939835f4fba2af held.

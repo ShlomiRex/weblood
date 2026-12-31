@@ -164,6 +164,12 @@ model2.gltf; demo examples/23-animation. Explicit waivers: exact slerp (TRS nler
 blend trees/additive, multiple skeletons, retargeting/shared clips, colour/number tracks. Morph
 animation assigned to G9. GL golden 0xd6939835f4fba2af held throughout; §12 parity debt rows updated.
 
+**G9 (Morph targets) — COMPLETE.** Host-side morph targets: up to 4 POSITION/NORMAL targets per mesh
+as attributes 8..15, VS blend via u_morph, weights tracks (path weights, clip A/B blend) evaluated on
+H_ANIM_T with a host clock for skinless docs, setMorphWeights override; end-to-end Flamingo.glb and
+morph.gltf verified; demo examples/24-morph. Morph colour targets waived. GL golden 0xd6939835f4fba2af
+held throughout; §12 parity debt rows updated.
+
 Pins: `blood test` 55/55 · checksum `334276854849676808` · webgl2 golden
 `0xd6939835f4fba2af` · webgpu = metal golden `0x92cd3d0bb5ac71bd` (native
 `--golden-only` match=YES) · gate script `./scripts/check-pins.sh`.
