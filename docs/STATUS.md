@@ -157,3 +157,9 @@ GPU time 0.74 -> < 0.53; final R>=5 campaign tables + TL;DR + Telegram.
 ## Optimization pass 13 — lazy overlay (line/point) program (2027-01-01)
 Overlay program moved from initGL to _ensureLineProg() (compiled on first _drawOverlays call). initGL measured 25-71 ms across
 consecutive fresh tabs (headless GL compile timing is noisy); fetch ~5 ms, instantiate 0.6-2.8 ms. Overlay path unchanged.
+
+
+## Optimization pass 14 — setBatchEuler offset hoist (2027-01-01)
+ABI constants hoisted to locals + per-batch Int32 offset tables (entity/static bases, cached min/max slot). Probe be10: 1.5 -> 1.8 ms med
+(within headless noise, p95 7.1 this run) — no measurable gain; remaining cost is 6 trig/entity in JS + 22 state stores per entity.
+Next real lever for <0.3 ms @10k: kernel-side wl_batch_euler (wasm f32 trig writing state directly) or pack static store differently.
