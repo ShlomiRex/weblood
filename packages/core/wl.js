@@ -1237,8 +1237,37 @@ export class Weblood {
     this._lastMat = -1;
   }
 
+  _ensureLineProg() {
+    if (this.lineProg) return;
+    const gl = this.gl;
+
+      const lvs = `#version 300 es
+        layout(location=0) in vec3 a_pos;
+        layout(location=1) in vec3 a_col;
+        out vec3 v_oc;
+        uniform mat4 u_vp;
+        uniform float u_pt;
+        void main() { gl_Position = u_vp * vec4(a_pos, 1.0); gl_PointSize = u_pt; v_oc = a_col; }`;
+      const lfs = `#version 300 es
+        precision mediump float;
+        uniform vec3 u_col; uniform float u_alpha; uniform float u_vcol; in vec3 v_oc; out vec4 o;
+        void main() { o = vec4(mix(u_col, v_oc, u_vcol), u_alpha); }`;
+      const sh2 = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
+      this.lineProg = gl.createProgram();
+      gl.attachShader(this.lineProg, sh2(gl.VERTEX_SHADER, lvs));
+      gl.attachShader(this.lineProg, sh2(gl.FRAGMENT_SHADER, lfs));
+      gl.linkProgram(this.lineProg);
+      if (!gl.getProgramParameter(this.lineProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(this.lineProg));
+      this.uLineVp = gl.getUniformLocation(this.lineProg, 'u_vp');
+      this.uLineCol = gl.getUniformLocation(this.lineProg, 'u_col');
+      this.uLinePt = gl.getUniformLocation(this.lineProg, 'u_pt');
+      this.uLineAlpha = gl.getUniformLocation(this.lineProg, 'u_alpha');
+      this.uLineVcol = gl.getUniformLocation(this.lineProg, 'u_vcol');
+      }
   _drawOverlays() {
     if (!this.overlays || this.overlays.length === 0) return;
+    this._ensureLineProg();
     this._tu = null; this._curProg = null;
     const gl = this.gl;
     gl.useProgram(this.lineProg);
@@ -3688,32 +3717,6 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     if (!this.prof) { this.prof = { k: 0, g: 0 }; this.profOn = false; }
     const meshCount = this.geo[ABI.G_MESH_COUNT] | 0;
     for (let m = 0; m < meshCount; m++) this._pushMeshVao(m);
-    // M7b overlay program: unlit lines / points (addLines / addPoints)
-    {
-      const lvs = `#version 300 es
-        layout(location=0) in vec3 a_pos;
-        layout(location=1) in vec3 a_col;
-        out vec3 v_oc;
-        uniform mat4 u_vp;
-        uniform float u_pt;
-        void main() { gl_Position = u_vp * vec4(a_pos, 1.0); gl_PointSize = u_pt; v_oc = a_col; }`;
-      const lfs = `#version 300 es
-        precision mediump float;
-        uniform vec3 u_col; uniform float u_alpha; uniform float u_vcol; in vec3 v_oc; out vec4 o;
-        void main() { o = vec4(mix(u_col, v_oc, u_vcol), u_alpha); }`;
-      const sh2 = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh);
-        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
-      this.lineProg = gl.createProgram();
-      gl.attachShader(this.lineProg, sh2(gl.VERTEX_SHADER, lvs));
-      gl.attachShader(this.lineProg, sh2(gl.FRAGMENT_SHADER, lfs));
-      gl.linkProgram(this.lineProg);
-      if (!gl.getProgramParameter(this.lineProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(this.lineProg));
-      this.uLineVp = gl.getUniformLocation(this.lineProg, 'u_vp');
-      this.uLineCol = gl.getUniformLocation(this.lineProg, 'u_col');
-      this.uLinePt = gl.getUniformLocation(this.lineProg, 'u_pt');
-      this.uLineAlpha = gl.getUniformLocation(this.lineProg, 'u_alpha');
-      this.uLineVcol = gl.getUniformLocation(this.lineProg, 'u_vcol');
-    }
     this.overlays = this.overlays || [];
     this.sprites = this.sprites || [];
     gl.useProgram(this.prog);

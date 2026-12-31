@@ -152,3 +152,8 @@ Turbo Tour unmodified smoke after all host changes: 396 frames, 0 JS errors, 150
 Host/kernel state: ABI 24, kernel 63,500 B, checksum 16367279243278034440, pins 55/55, GL+Metal goldens match=YES.
 Open: legacy u_ld shader variants + WGSL still 4 point lights; initGL ~26 ms (load 40-42 vs three 23 ms); dynamic 10k < 0.3 ms target;
 GPU time 0.74 -> < 0.53; final R>=5 campaign tables + TL;DR + Telegram.
+
+
+## Optimization pass 13 — lazy overlay (line/point) program (2027-01-01)
+Overlay program moved from initGL to _ensureLineProg() (compiled on first _drawOverlays call). initGL measured 25-71 ms across
+consecutive fresh tabs (headless GL compile timing is noisy); fetch ~5 ms, instantiate 0.6-2.8 ms. Overlay path unchanged.
