@@ -231,6 +231,25 @@ function testLights(N) {
   return { ...r, requested: N, applied: N };
 }
 
+// bulk dynamic instancing via setBatchEuler (host composes YXZ quaternion in one pass)
+function testBatchEulerN(N) {
+  const gid = eng.addGeometry(G.box(1, 1, 1), { color: [0.4, 0.8, 0.5], kind: 'standard', metalness: 0.1, roughness: 0.6 });
+  const bi = eng.spawnBatch(gid, N);
+  const x = new Float32Array(N), y = new Float32Array(N), z = new Float32Array(N), rx = new Float32Array(N), ry = new Float32Array(N), rz = new Float32Array(N);
+  const cr = new Float32Array(N).fill(1), cg = new Float32Array(N).fill(1), cb = new Float32Array(N).fill(1);
+  const side = Math.ceil(Math.cbrt(N));
+  for (let k = 0; k < N; k++) { x[k] = ((k % side) - side / 2) * 1.2; y[k] = (Math.floor(k / side) % side) * 1.2; z[k] = (Math.floor(k / (side * side)) - side / 2) * 1.2 - 3; }
+  let simMs = 0;
+  const r = measure((i) => {
+    const t0 = performance.now(); const a = (i || 0) * 0.02;
+    for (let k = 0; k < N; k++) ry[k] = a + k * 0.001;
+    simMs = performance.now() - t0;
+    eng.setBatchEuler(bi, x, y, z, rx, ry, rz, 0.6, 0.6, 0.6, cr, cg, cb, N);
+    eng.render();
+  });
+  return { ...r, simMs: +simMs.toFixed(3), uploadMiBPerFrame: +(N * 48 / 1048576).toFixed(3) };
+}
+
 // bulk dynamic instancing via host batch API (spawnBatch + setBatchTransforms)
 function testBatchDynamic(N) {
   const gid = eng.addGeometry(G.box(1, 1, 1), { color: [0.4, 0.8, 0.5], kind: 'standard', metalness: 0.1, roughness: 0.6 });
@@ -341,6 +360,8 @@ async function testSoak() {
       if (ONLY.includes('batch4')) OUT.tests.batch_4096 = testBatchDynamic(4096);
       if (ONLY.includes('soak')) { OUT.soak = await testSoak(); }
       if (ONLY.includes('lights8')) OUT.tests.lights_8 = testLights(8);
+      if (ONLY.includes('be10')) OUT.tests.batch_euler_10000 = testBatchEulerN(10000);
+      if (ONLY.includes('be100')) OUT.tests.batch_euler_100000 = testBatchEulerN(100000);
       if (ONLY.includes('lights64')) OUT.tests.lights_64 = testLights(64);
       if (ONLY.includes('batch16')) OUT.tests.batch_16384 = testBatchDynamic(16384);
       OUT.done = true; log('done'); return;

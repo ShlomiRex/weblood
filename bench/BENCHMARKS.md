@@ -613,3 +613,12 @@ Raw JSON: bench/results/2027-01-01-postopt-{blood,three}.json
 | soak resident (4 samples) | — | 0.31 MB flat |
 | GPU timer query (instanced) | 0.464 ms @10k | 0.234 ms @2048 |
 *three end includes its 64 MB 1M-instance test buffer. TTF is now a tie (was 1.08x weblood faster before the 77.6 MB state / cap raises).
+
+
+### Dynamic instancing probes after optimization (`?only=be10|be100|batch4|batch16`)
+| probe | weblood | three r160 reference |
+|---|---|---|
+| 4096 rewrite, setBatchTransforms (precomputed quats) | 0.2 ms med / 0.4 p95, 0.203 MiB/f | 0.3 ms med @10k, 0.61 MiB/f |
+| 16384 rewrite, setBatchTransforms | 0.7 ms med / 1.1 p95, 0.813 MiB/f | — |
+| 10000 rewrite, setBatchEuler (YXZ trig in host) | 1.5 ms med / 2.4 p95, 0.458 MiB/f | 0.3 ms med @10k, 0.61 MiB/f |
+Verdict: bytes/frame beats three (48 B vs 64 B per instance); CPU at 10k: precomputed-quat path is in three's band at <=4096 (0.2 ms) but Euler path at 10k is 5x three's 0.3 ms -> per-entity YXZ trig in JS host loop is the remaining cost (next optimization: kernel-side quat composition or cheaper path).
