@@ -966,8 +966,8 @@ export class Weblood {
         kind: 0, r: base.r, g: base.g, b: base.b, specPow: base.specPow, specInt: base.specInt,
         metal: ex.metal || 0, rough: ex.rough !== undefined ? ex.rough : 1,
         emis: [1, 1, 1], emisInt: 0, aoInt: 0.8, alphaTest: 0, side: 2, wire: false, polyOff: [0, 0],
-        envInt: 1, matcapInt: 1,
-        maps: { ao: ex.aoSlot || 0, emis: ex.emisSlot || 0, nrm: ex.nrmSlot || 0, bump: 0, alpha: 0, matcap: 0 },
+        envInt: 1, matcapInt: 1, bumpScale: 1, dispScale: 0,
+        maps: { ao: ex.aoSlot || 0, emis: ex.emisSlot || 0, nrm: ex.nrmSlot || 0, bump: 0, alpha: 0, matcap: 0, disp: 0, env: 0 },
       };
     }
     return d;
@@ -992,6 +992,8 @@ export class Weblood {
     if (opts.polygonOffset !== undefined) d.polyOff = [opts.polygonOffset[0] || 0, opts.polygonOffset[1] || 0];
     if (opts.envIntensity !== undefined) d.envInt = opts.envIntensity;
     if (opts.matcapIntensity !== undefined) d.matcapInt = opts.matcapIntensity;
+    if (opts.bumpScale !== undefined) d.bumpScale = opts.bumpScale;
+    if (opts.dispScale !== undefined) d.dispScale = opts.dispScale;
     if (opts.maps) for (const k of Object.keys(opts.maps)) if (d.maps[k] !== undefined) d.maps[k] = opts.maps[k] | 0;
     this._invalidateDlist();
     return this;
@@ -1025,6 +1027,9 @@ export class Weblood {
     gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.bump] || white);
     gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.alpha] || white);
     gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.matcap] || white);
+    gl.uniform1f(this.uBumpScale, mat.bumpScale);
+    gl.uniform1f(this.uDispScale, mat.dispScale);
+    gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, this.textures[m.disp] || white);
     gl.activeTexture(gl.TEXTURE1);
     const side = mat.side | 0;
     if (side === 2) { if (this._cullOn) { gl.disable(gl.CULL_FACE); this._cullOn = false; } }
@@ -1110,6 +1115,7 @@ export class Weblood {
       uniform vec3 u_fogCol;   // fog/background colour
       uniform vec4 u_matA;     // albedo rgb, spec power
       uniform vec4 u_matB;     // spec intensity, -, -, -
+      uniform float u_dispScale; uniform sampler2D u_dispMap;   // G1 displacement (VS height sample, default off)
       out vec3 v_col;
       out float v_fog;
       out vec4 v_shadow;
@@ -1140,8 +1146,9 @@ export class Weblood {
           ln = normalize(sn);
         }
         vec3 wp = qrot(q, lp * sc) + a_ipos;
-        v_shadow = u_shadowVp * vec4(wp, 1.0);
         vec3 wn = normalize(qrot(q, ln));
+        if (u_dispScale != 0.0) wp += wn * (textureLod(u_dispMap, a_uv, 0.0).r * u_dispScale);
+        v_shadow = u_shadowVp * vec4(wp, 1.0);
         v_wp = wp; v_wn = wn; v_tint = tn;
         gl_Position = u_vp * vec4(wp, 1.0);
         vec2 envUV = vec2(atan(wn.z, wn.x) * 0.15915494 + 0.5, acos(clamp(wn.y, -1.0, 1.0)) * 0.31830989);
@@ -1223,6 +1230,17 @@ export class Weblood {
         }
         return lit;
       }
+      uniform float u_bumpScale;
+      vec3 bumpNormal(vec3 N, vec2 uv) {
+        float h = texture(u_bumpMap, uv).r;
+        vec3 dpdx = dFdx(v_wp), dpdy = dFdy(v_wp);
+        float dhx = dFdx(h), dhy = dFdy(h);
+        vec3 R1 = cross(dpdy, N);
+        vec3 R2 = cross(N, dpdx);
+        float det = dot(dpdx, R1);
+        vec3 grad = sign(det) * (dhx * R1 + dhy * R2);
+        return normalize(abs(det) * N - u_bumpScale * grad);
+      }
       uniform float u_tone; uniform float u_exposure;
       in vec2 v_uv;
       uniform sampler2D u_tex;      // material baseColor texture (unit 1); 1x1 white default
@@ -1231,14 +1249,17 @@ export class Weblood {
         vec3 c;
         if (u_kind == 0) {
           c = v_col;
-          if (u_nrmOn > 0.5) {
+          if (u_nrmOn > 0.5 || u_mapOn.x > 0.5) {
             vec3 N = normalize(v_wn);
-            vec3 dpdx = dFdx(v_wp), dpdy = dFdy(v_wp);
-            vec2 duvx = dFdx(v_uv), duvy = dFdy(v_uv);
-            vec3 T = normalize(dpdx * duvy.y - dpdy * duvx.y);
-            vec3 B = normalize(cross(N, T));
-            vec3 nm = texture(u_nrmMap, v_uv).xyz * 2.0 - 1.0;
-            N = normalize(T * nm.x + B * nm.y + N * nm.z);
+            if (u_nrmOn > 0.5) {
+              vec3 dpdx = dFdx(v_wp), dpdy = dFdy(v_wp);
+              vec2 duvx = dFdx(v_uv), duvy = dFdy(v_uv);
+              vec3 T = normalize(dpdx * duvy.y - dpdy * duvx.y);
+              vec3 B = normalize(cross(N, T));
+              vec3 nm = texture(u_nrmMap, v_uv).xyz * 2.0 - 1.0;
+              N = normalize(T * nm.x + B * nm.y + N * nm.z);
+            }
+            if (u_mapOn.x > 0.5) N = bumpNormal(N, v_uv);
             c = litFS(v_wp, N);
           }
           c *= texture(u_tex, v_uv).rgb;
@@ -1265,6 +1286,7 @@ export class Weblood {
             vec3 nm = texture(u_nrmMap, v_uv).xyz * 2.0 - 1.0;
             N = normalize(T * nm.x + B * nm.y + N * nm.z);
           }
+          if (u_mapOn.x > 0.5) N = bumpNormal(N, v_uv);
           vec3 emisC = vec3(0.0);
           if (u_mapB.w > 0.5) emisC = texture(u_emisMap, v_uv).rgb * (u_matD.x > 0.0 ? u_emis * u_matD.x : vec3(1.0));
           else if (u_matD.x > 0.0) emisC = u_emis * u_matD.x;
@@ -1380,6 +1402,10 @@ export class Weblood {
     this.uAlphaMap = gl.getUniformLocation(prog, 'u_alphaMap');
     this.uMatcapMap = gl.getUniformLocation(prog, 'u_matcapMap');
     gl.uniform1i(this.uBumpMap, 8); gl.uniform1i(this.uAlphaMap, 9); gl.uniform1i(this.uMatcapMap, 10);
+    this.uBumpScale = gl.getUniformLocation(prog, 'u_bumpScale');
+    this.uDispScale = gl.getUniformLocation(prog, 'u_dispScale');
+    this.uDispMap = gl.getUniformLocation(prog, 'u_dispMap');
+    gl.uniform1i(this.uDispMap, 11);
     this.uNrmMap = gl.getUniformLocation(prog, 'u_nrmMap');
     gl.uniform1i(this.uNrmMap, 6);
     this.uNrmOn = gl.getUniformLocation(prog, 'u_nrmOn');

@@ -352,3 +352,5 @@ three-adapter}.js, index.html (playable ?engine=), bench.html (comparison).
 - Pending in G1: bump map math, displacement, vertex colours (COLOR_0 loader), per-material
   env/PMREM IBL, main-pass custom shader hook, glTF alphaMode/occlusion/emissive texture
   parsing, demo + bench scenario. WGPU/Metal parity debt recorded in GAPS §12.
+
+- **G1 chunk 2 — bump + displacement**: FS `bumpNormal()` derivative bump (Mikkelsen: dFdx/dFdy height + screen-space normal, no tangents; `maps.bump` + `bumpScale`, applied in kind 0 via the FS lighting path and in all material kinds); VS displacement (`u_dispMap` unit 11, textureLod height × `dispScale` along world normal, default off — golden-safe). Probe: golden pin held; dispScale 6 deforms cube (pixels 81 -> 1123); bump forces FS lighting path as designed (617 -> 643). GAPS §2 bump/displacement rows ✅, §12 debt row updated.

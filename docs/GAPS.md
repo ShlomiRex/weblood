@@ -44,8 +44,8 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | onBeforeCompile / shader chunk overrides | ❌ | no shader hooking |
 | Normal map (tangent-space) | ✅ | 4.3b: per-pixel FS lighting + derivative TBN (GL only, §12) |
 | Emissive colour / emissive map | ✅ GL | `setMaterial(m, {emissive:[r,g,b], emissiveIntensity})` works for all kinds; `maps.emis` slot bound; needs `mapsEnabled`; not in WGPU/Metal |
-| Bump map | ❌ | u_bumpMap slot bound (`kinds != 0`) but no bump→normal math yet (G1 pending) |
-| Displacement / vertex shaders maps | ❌ | G1 pending |
+| Bump map | ✅ GL | derivative bump (Mikkelsen screen-space gradients, no tangents): `maps.bump` + `bumpScale`; works in kind 0 (switches to FS lighting) and all other kinds |
+| Displacement / vertex shaders maps | ✅ GL | `maps.disp` + `dispScale`: VS height sample offsets along world normal (textureLod); needs tessellated geometry for detail |
 | Light map (`lightMap`, `lightMapIntensity`, UV2) | ❌ | — |
 | AO map | ⚠ GL | `maps.ao` slot + aoIntensity work; loader still does not parse occlusionTexture |
 | Alpha map / alphaTest | ⚠ GL | `setMaterial(m,{alphaTest, maps:{alpha}})` works (discard); loader does not parse alphaMode/alphaCutoff yet |
@@ -198,7 +198,8 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | ambient + sun + point lights | ✅ | ✅ (P1) | ✅ (P1) |
 | tone mapping + exposure (ACES) | ✅ | ✅ (P2) | ✅ (P2) |
 | per-pixel FS lighting | ✅ | ✅ (P3 base) | ✅ (P3 base) |
-| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset | ✅ GL | ❌ debt | ❌ debt |
+| bump map (derivative) + displacement | ✅ GL | ❌ debt | ❌ debt |
+| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ❌ debt | ❌ debt |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ❌ | ❌ |
 | normal map (derivative TBN) | ✅ | ❌ | ❌ |
