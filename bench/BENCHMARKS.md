@@ -582,3 +582,12 @@ Capacity: weblood cannot exceed 4096 entities per scene (kernel ENT_CAP), so its
 - Load timeline (fresh tabs, headless ANGLE Metal M1): load 69.7 -> 40-42 ms; afterGL (reset) 22.6 -> 6.8-7.1 ms;
   initGL 25.5-27.9 ms (varies 25-62 across tabs); fetch 6.3-6.6 ms (cache:'no-store'); instantiate 0.6 ms; preGL 0.1-0.6 ms.
   Target load <= 23 ms (three 23.1) not yet: remaining is initGL (shader compile) + fetch.
+
+
+### Optimization pass 11 — lazy instance buffer + lazy static texture growth (VRAM)
+- Instance buffer starts at 4096 instances (64 KB) and grows on demand (was eager 8 MB for 524288 instances).
+- Static TEXTURE_2D_ARRAY starts at one layer (16384 slots, 0.8 MB) and grows on demand (delete+recreate texStorage3D,
+  full copy from the state static region); dirty-band upload still used for small updates.
+- WebGL proxy memory after init (webgl-memory, headless ANGLE Metal M1): weblood **42.55 -> 11.36 MB** (tex 0.75, buf 0.06)
+  vs three r160 baseline 10.55 MB (three tracker does not count its buffers; comparable now).
+- Growth correctness: 131072 entities render after growth (2 draw calls, 147762 tris).

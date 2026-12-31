@@ -213,8 +213,9 @@ export class Weblood {
 
     // dynamic instance buffer: 4 floats per instance (x, y, z, slot)
     this.ibo = gl.createBuffer();
+    this._instCap = 4096;   // lazy: grows on demand in the instance upload
     gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
-    gl.bufferData(gl.ARRAY_BUFFER, ABI.MAX_INST_FLOATS * 4, gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, this._instCap * 16, gl.DYNAMIC_DRAW);
 
     // static per-slot data as a 3 x ENT_CAP RGBA32F texture (quat | scale | tint)
   }
@@ -2717,9 +2718,28 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       // static texture: upload only the band that changed since the last frame
       const dmin = st[ABI.H_DIRTY_MIN] | 0, dmax = st[ABI.H_DIRTY_MAX] | 0;
       if (dmax > dmin) {
+        const needLayers = Math.min(ABI.ENT_CAP >> 14, ((dmax - 1) >> 14) + 1);
+        if (needLayers > this._statLayers) {
+          this._statLayers = Math.min(ABI.ENT_CAP >> 14, Math.max(needLayers, this._statLayers * 2));
+          gl.deleteTexture(this.tex);
+          this.tex = gl.createTexture();
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
+          gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA32F, 3, 16384, this._statLayers);
+          gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 3, 16384, this._statLayers, gl.RGBA, gl.FLOAT,
+            st.subarray(ABI.STATIC_BASE, ABI.STATIC_BASE + this._statLayers * 16384 * ABI.STATIC_STRIDE));
+          st[ABI.H_DIRTY_MIN] = ABI.ENT_CAP; st[ABI.H_DIRTY_MAX] = 0;
+        }
+        const _dirty = st[ABI.H_DIRTY_MAX] > st[ABI.H_DIRTY_MIN];
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
-        if (dmax - dmin > 8192) {
+        if (!_dirty) {
+          // already uploaded by the growth copy above
+        } else if (dmax - dmin > 8192) {
           gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA32F, 3, 16384, ABI.ENT_CAP >> 14, 0, gl.RGBA, gl.FLOAT,
             st.subarray(ABI.STATIC_BASE, ABI.STATIC_BASE + ABI.ENT_CAP * ABI.STATIC_STRIDE));
         } else {
@@ -2733,6 +2753,10 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         st[ABI.H_DIRTY_MAX] = 0;
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
+      if (n > this._instCap) {
+        this._instCap = Math.min(ABI.MAX_INST_FLOATS / 4, Math.max(n, this._instCap * 2));
+        gl.bufferData(gl.ARRAY_BUFFER, this._instCap * 16, gl.DYNAMIC_DRAW);
+      }
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, dl.subarray(ABI.D_INST, ABI.D_INST + n * ABI.INST_STRIDE));
       this._lastMat = -1;
       // Phase A: per-command VAOs (must exist before the shadow pass draws them)
@@ -3626,8 +3650,10 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     this.tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
-    // immutable storage, no eager 25 MB upload: live slots arrive through the dirty-band path before first draw
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA32F, 3, 16384, ABI.ENT_CAP >> 14);
+    // immutable storage, no eager 25 MB upload: live slots arrive through the dirty-band path before first draw.
+    // Starts at ONE layer (16384 slots, 0.8 MB) and grows on demand when slots beyond it are dirtied.
+    this._statLayers = 1;
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA32F, 3, 16384, this._statLayers);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
