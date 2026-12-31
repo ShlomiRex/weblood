@@ -35,7 +35,7 @@ const W = 1024, H = 640;
 
 const Q = new URLSearchParams(location.search);
 const SOLO = Q.get('solo');            // 'blood' | 'three' -> measure one side only (no interleaving)
-const ONLY = Q.get('only');            // scenario id filter (debugging)
+const ONLY = Q.get('only');            // scenario id filter (comma-separated allowed, debugging)
 const REPS = Math.max(1, parseInt(Q.get('reps') || '1', 10) || 1);   // solo mode: independent passes, median reported
 const PROTO = Q.get('proto') || 'twin';   // 'twin' (interleaved best-of-5) | 'paired' (per-frame alternation, median)
 let engine = null, results = [];
@@ -1254,7 +1254,7 @@ async function runScenarioInner(s) {
   render();
 }
 window.__EX = { get scenarios() { return scenarios; }, get engine() { return engine; }, get bench() { return bench; }, runScenario, runScenarioInner };
-async function runAll() { window.__exErr = null; for (const s of scenarios) { if (ONLY && s.id !== ONLY) continue; await runScenario(s); } if (!window.__exErr) status('done'); }
+async function runAll() { window.__exErr = null; const onlySet = ONLY ? ONLY.split(',') : null; for (const s of scenarios) { if (onlySet && !onlySet.includes(s.id)) continue; await runScenario(s); } if (!window.__exErr) status('done'); }
 
 // ── UI ──────────────────────────────────────────────────────────────────────
 function status(t) { document.getElementById('status').textContent = t; }

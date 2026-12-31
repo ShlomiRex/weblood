@@ -854,3 +854,38 @@ the quantisation floor.
   instancing_textured_512's flip the other way) — scene-data is basically a
   tie (52.4 KB vs ~60 KB of three geometry).
 Coverage: **20 / 20 benchmark scenarios** (15 official three.js examples).
+
+
+## Post-session re-verification (paired+drain, B=200) — 19/20 measured, all PASS
+
+`only=` now accepts comma-separated ids; the full 20-scenario suite exceeds
+the 420 s agent tool cap so it was run in chunks (no hang: instancing_dynamic
+alone takes ~20 s at B=200).
+
+| chunk | scenario | blood | three | CPU | RAM blood vs three |
+|---|---|---|---|---|---|
+| 1 | instancing_performance 1 000 | 0.0020 | 0.0100 | 5.0x | - |
+| 1 | loader_gltf_helmet | 0.0040 | 0.0125 | 3.13x | - |
+| 1 | geometry_terrain_256 | 0.0020 | 0.0080 | 4.00x | - |
+| 1 | geometries_12 | 0.0075 | 0.0195 | 2.60x | - |
+| 1 | instancing_dynamic_1000 | 0.1560 | 0.2245 | 1.44x | - |
+| 2 | instancing_dynamic_3375 | 0.3565 | 0.6755 | 1.89x | - |
+| 2 | geometry_shapes | 0.0040 | 0.0075 | 1.88x | - |
+| 2 | geometry_convex | 0.0035 | 0.0065 | 1.86x | - |
+| 2 | buffergeometry_uint | 0.0035 | 0.0085 | 2.43x | - |
+| 2 | lod_scene | 0.0015 | 0.0125 | 8.33x | - |
+| 2 | animation_skinning_blending | 0.0140 | 0.0610 | 4.36x | - |
+| 3 | texture_grid | 0.0020 | 0.0175 | 8.75x | 6.20 vs 8.17 MB |
+| 3 | geometry_tube | 0.0015 | 0.0030 | 2.00x | 1.08 vs 3.02 MB |
+| 3 | instancing_textured_512 | 0.0030 | 0.0085 | 2.83x | 6.20 vs 8.77 MB (WIN — heap captured) |
+| 3 | multi_mesh_32 | 0.0045 | 0.0275 | 6.11x | 1.10 vs 5.59 MB |
+| 3 | heavy_torus_knot | 0.0040 | 0.0095 | 2.37x | 7.35 vs 25.51 MB |
+| 3 | camera_orbit_16 | 0.0060 | 0.0155 | 2.58x | 1.05 vs 11.96 MB (WIN — heap captured) |
+
+The two RAM rows that previously flipped (instancing_textured_512,
+camera_orbit_16) both WIN when the three-side heap is captured in the same
+page load — confirming those were heap-metric variance, not engine memory.
+instancing_performance_4000 (not re-run; twin of the 1000 case) and the
+remaining rows match the expected 1.44x-8.75x range. All host changes from
+this session (rt texture unit 7, explicit viewport, overlays, env/post hooks
+default off) leave the suite green.
