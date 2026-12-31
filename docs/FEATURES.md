@@ -460,3 +460,15 @@ three-adapter}.js, index.html (playable ?engine=), bench.html (comparison).
 - **G14.7 — WGSL vertex colours (COLOR_0)**: host extraction (VEC3/VEC4 f32/u8/u16) → per-mesh 16-B colour VBO (pipeline buffer 2, `@location(5) colv`, folded into tint in the VS) + shared white fallback buffer; probe colortest.gltf colMeshes 1, firstCol [1,0,0,1,0,1,0,1], pin `0x92cd3d0bb5ac71bd` held. MSL vertex stream deferred.
 - **G14.8 — WGSL normal map (derivative TBN) + equirect env map**: bind group bindings 6/7, `MatU.mapE` (128-B uniform), `setMaterial(m,{maps:{nrm,env}, envIntensity})`; `perturbN()` Mikkelsen derivative TBN in GGX; env equirect irradiance added to lit kinds and GGX ambient. Probes: std `ea2f84…`, std+env `eed6d4…`, phong+env `32ac45…`, pin restored. Normal-map visual probe limited by constant-UV golden geometry (det 0 → fallback). MSL deferred.
 - **G14.9 — WGSL clearcoat + sheen**: GGX branch gains clearcoat (extra F0 0.04 lobe + ambient lift) and sheen (grazing fresnel) driven by `matC.z/w`; `setMaterial(m,{clearcoat,sheen})` + getter. Probe (128²): std `ea2f84…` vs coat+sheen `d9aef6…` (raw matC [7,0,1,0.9]). MSL deferred.
+
+
+## G14 — Backend parity I: WGSL/MSL material uber-FS — COMPLETE (core; remainder deferred 2026-12-31)
+
+- Shipped: G14.1 kinds+emissive, G14.2 GGX standard/physical + toon/normal/matcap + alphaTest, G14.3
+  texture transform + sampler controls, G14.4 WGSL MR/AO/emissive maps + sRGB textures, G14.5 tone modes
+  + FogExp2 (WGSL+MSL), G14.6 WGSL side culling + polygonOffset, G14.7 WGSL vertex colours, G14.8 WGSL
+  normal map (derivative TBN) + equirect env map, G14.9 WGSL clearcoat/sheen.
+- Deferred (tracked, dated): wireframe, bump/disp maps, cube-map textures, compressed KTX2/DDS + HDR
+  uploads on WGPU/Metal; MSL map set / side / vertex colours / clearcoat-sheen.
+- All probes + goldens recorded in GAPS §12 + G14 notes; GL pin 0xd6939835f4fba2af, WGPU|Metal
+  0x92cd3d0bb5ac71bd (native match=YES) held.

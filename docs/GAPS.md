@@ -202,7 +202,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | ambient + sun + point lights | ✅ | ✅ (P1) | ✅ (P1) |
 | tone mapping + exposure (ACES) | ✅ | ✅ (P2) | ✅ (P2) |
 | per-pixel FS lighting | ✅ | ✅ (P3 base) | ✅ (P3 base) |
-| bump map (derivative) + displacement | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| bump map (derivative) + displacement | ✅ GL | ⏳ deferred 2026-12-31 (G14-rem, WGPU+Metal): derivative bump needs height-map bindings + screen-space gradients in WGSL/MSL; displacement needs VS texture sampling (explicitly deferred, not done) | ⏳ deferred 2026-12-31 (G14-rem): same |
 | per-material env/IBL (prefilter-lite) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | main-pass custom shader hook (fragment + hook + user uniforms) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | vertex colours (COLOR_0, host-extracted stream) | ✅ GL | ✅ G14.7 WGSL: host extracts COLOR_0 (VEC3/VEC4 f32/u8/u16) into a 16-B colour vertex stream (pipeline buffer 2, `@location(5) colv`, folded into tint), shared white fallback buffer for uncoloured meshes; probe colortest.gltf → colMeshes 1, firstCol [1,0,0,1,0,1,0,1], whiteColBuf true, pin 0x92cd3d0bb5ac71bd held | ⏳ debt 2026-12-31 (G14.8 MSL vertex stream) |
@@ -217,7 +217,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | triangle-accurate Raycaster (meshes/instanced/lines/points/sprites, layers, near/far) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | sprites/billboards + Orbit/Trackball/PointerLock host controls | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | @weblood/core 0.8 package + full TS declarations + migration guide | ✅ GL | n/a (host/package) | n/a (host/package) |
-| HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| HDR (RGBE .hdr -> RGBA16F float) | ✅ GL | ⏳ deferred 2026-12-31 (G14-rem, WGPU/Metal): RGBA16F texture upload path not wired in wl_wgpu/native (not done) | ⏳ deferred 2026-12-31 (G14-rem): same |
 | tone mapping modes (aces/reinhard/cineon/agx/neutral/linear) + FogExp2 | ✅ GL | ✅ G14.5 WGSL: `setToneMapping(on, exposure, mode)` (aces/reinhard/cineon/agx/neutral-approx/linear) + `setFogExp2(density, color)`/`setFogColor`; globals grow to 352 B (fogC/fogE, tone.z = mode); probes: aces 995016fb02a3031e, reinhard 6fa9bb57b8318ba7, cineon f1469082ace44ee8, agx 08e2ce41fd31a54, neutral 0f636449032cb4dd, linear b0c05d63f7f82b52, fog 6128463231ec1d94, off → pin | ✅ G14.5 MSL: same tone functions + FogExp2 branch (globals 352 B; default off → golden unchanged) |
 | alpha blending + transparent sorted pass (normal/additive/multiply/subtract) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | RT readback/depth textures/MSAA/scissor/viewport | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
@@ -225,14 +225,14 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | LightProbe SH / DirectionalLight target / RectAreaLight approx / drawRange | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | point/spot lights + helpers + physical decay | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | shadow modes (basic/pcf/pcfsoft/vsm) + size/bias/normalBias/radius + autoUpdate | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
-| DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ⏳ deferred 2026-12-31 (G14-rem, WGPU/Metal): compressed GPU formats + Basis transcode in hosts not wired; host-side decode-to-RGBA8 upload is the planned route (not done) | ⏳ deferred 2026-12-31 (G14-rem): same |
 | colour space (sRGB decode / output encode, gated) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
-| cube maps (static env samplerCube; cube RTs waived) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
-| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ✅ G14.1–9 WGSL: phong/basic/lambert/toon/normal/matcap/depth/GGX standard+physical(+clearcoat/sheen via matC.z/w), emissive, alphaTest, uvTransform, sampler, MR/AO/emissive/normal/env maps, sRGB textures, vertex colours, side culling + polygonOffset, tone modes + FogExp2 · ⏳ bump/disp maps, wireframe, static cube maps, compressed KTX2/DDS, HDR (2026-12-31, G14.10+) | ✅ G14.1–5 MSL: kinds (phong/basic/lambert/depth/toon/normal/matcap/GGX/alphaTest), emissive, uvTransform, tone modes, FogExp2 (native sets kind 0) · ⏳ MSL maps/side/vertex colours/clearcoat-sheen (G14.10+) |
+| cube maps (static env samplerCube; cube RTs waived) | ✅ GL | ⏳ deferred 2026-12-31 (G14-rem, WGPU/Metal): equirect env ✅ G14.8 covers env lighting; samplerCube-style cube textures + `setEnvCube` not wired in WGPU/Metal (not done) | ⏳ deferred 2026-12-31 (G14-rem): same |
+| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ✅ G14.1–9 WGSL: kinds incl. GGX standard+physical (+clearcoat/sheen), emissive, alphaTest, transform, sampler, MR/AO/emissive/normal/env maps, sRGB, vertex colours, side/polygonOffset, tone modes+FogExp2 · ⏳ deferred 2026-12-31: wireframe (line topology / index expansion), bump+disp maps | ✅ G14.1–5 MSL: kinds/emissive/transform/tone/FogExp2 · ⏳ deferred 2026-12-31 (G14-rem): MSL maps, side culling, vertex colours, clearcoat/sheen (native host: single texture binding + static pipeline) |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ GL | ✅ G14.8 WGSL bindings 6/7 (`nrmTex`/`envTex`), `MatU.mapE` (128-B uniform), `setMaterial(m,{maps:{nrm,env}, envIntensity})`; env equirect irradiance in lit kinds + GGX ambient; probes std ea2f84.., std+env eed6d4.., phong+env 32ac45.., pin restored | ⏳ debt 2026-12-31 (G14.9 MSL) |
 | normal map (derivative TBN) | ✅ GL | ✅ G14.8 WGSL `perturbN()` derivative TBN inside GGX standard/physical (dpdx/dpdy world pos + uv; falls back to geometric normal when det<1e-12 — golden cube has constant UVs so the probe hash is unchanged; `nrm` flag + binding 6) | ⏳ debt 2026-12-31 (G14.9 MSL) |
-| emissive map | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) | ❌ |
+| emissive map | ✅ GL | ✅ G14.4 WGSL (emisTex binding 5, mapF.z; white emissive map probe 2d934131879a37d4) | ⏳ deferred 2026-12-31 (G14-rem MSL) |
 | shadows | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | post pass + setPostShader | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | lines/points overlays | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
@@ -537,3 +537,18 @@ F0-0.04 specular lobe, fixed coat roughness 0.1, plus 0.25·ambient; sheen = (1�
 0.5·ambient + 0.3·sun·ndl). Host `setMaterial(m,{clearcoat, sheen})` + getter. Probe 128×128: std
 ea2f842082247f02 vs coat 1 + sheen 0.9 d9aef6139f5f91c1 (raw matC [7,0,1,0.9]); individual terms fall
 below byte rounding in the 256² probe scene. MSL clearcoat/sheen deferred.
+
+
+## G14 exit note (backend parity I — WGSL/MSL material uber-FS)
+
+**DONE (✅):** WGSL: material kinds phong/basic/lambert/toon/matcap/normal/depth/GGX standard/physical
+(+clearcoat/sheen), emissive colour + emissive map, alphaTest, texture transform, sampler controls,
+MR/AO maps, sRGB texture upload, vertex colours (COLOR_0 stream), side culling + polygonOffset pipeline
+variants, normal map (derivative TBN in GGX), equirect env map, tone modes + FogExp2. MSL: kinds
+(phong/basic/lambert/depth/toon/normal/matcap/GGX/alphaTest), emissive, texture transform, tone modes,
+FogExp2 (native host sets kind 0 → golden unchanged).
+**DEFERRED (dated 2026-12-31, tracked G14-rem):** wireframe topology; bump + displacement maps; cube-map
+textures; compressed KTX2/DDS + HDR float uploads on WGPU/Metal; MSL map set, side culling, vertex
+colours, clearcoat/sheen. Reasons: native host has a single texture binding + static pipeline; compressed
+formats need host-side transcode; all are non-blocking for the default backend set.
+Goldens: GL 0xd6939835f4fba2af; WebGPU|Metal 0x92cd3d0bb5ac71bd (native match=YES) throughout.
