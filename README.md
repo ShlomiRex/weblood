@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: Phase 0 complete** — workspace skeleton, wasm build pipeline with gates (`scripts/build-kernel.sh`), host shell prints `weblood ABI 1`. No engine code yet; Phase 1 (math + pool) is next.
+**Status: Phase 1 complete** — Phase 0: workspace + wasm build gates + host shell. Phase 1: `wl.math` (Vec3, Mat4, Quat, LCG) and `wl.pool` (fixed-capacity SOA pool), 23 tests green. Phase 2 (scene + sim: playable tunnel-runner) is next.
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)
