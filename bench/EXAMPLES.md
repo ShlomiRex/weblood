@@ -346,3 +346,22 @@ delta instead of reapplying it whole:
 3. keep the state-size change separate from the geo-anim-block change so the
    culprit (STATE_FLOATS 149280 vs ANIM_FLOATS 13320 / estimate slack 32768)
    is isolated.
+
+
+## v15 bisect step 1 (committed): caps raised, shader stays u_bones[64]
+
+Kernel caps: MAX_BONES 96, ANIM_MAX_NODES 96, ANIM_MAX_TRACKS 96, ANIM_MAX_KEYS 2048
+(ANIM_FLOATS 13320, STATE_FLOATS 149280); host/native/bench mirrors; shader
+`u_bones[64]` and palette upload clamped to 64 bones (joints 64.. stay unskinned
+on GL for now). Checksum re-pinned 334276854849676808 (native == wasm), replay OK,
+native golden match=YES, 55/55.
+
+Suite: **10/10 scenarios run, no trap** — the earlier v15 trap was the
+`u_bones[96]` shader change (384 vec4 uniforms), NOT the kernel caps.
+Xbot: joints 67 (full skin now), **tracks STILL 0** -> the caps were not the cause
+of the missing channels. CPU for animation_skinning_blending 0.28x (weblood
+0.109 ms vs three 0.047 ms, with animation not even running). Next: find why the
+loader stores 0 channels for Xbot (scanner/channel parse — 201 channels, clip 0
+"agree", sampler 0 input accessor count 56, LINEAR, targets node 66 translation)
+— test the loader against the same doc with a minimal focused probe; then the
+skinned fresh-path perf (cache emit when only bones change; upload only used bones).

@@ -322,7 +322,7 @@ fn load_skin_anim(j: [u8], bin: [u8], mut geo: [f32], root: u64, nodes: u64,
     let nn: u64 = arr_len(j, nodes)
     if nn > wl.scene.ANIM_MAX_NODES { nn = wl.scene.ANIM_MAX_NODES }
 
-    let parent: [u64; 64] = [999u64; 64]
+    let parent: [u64; 96] = [999u64; 96]
     let ni: u64 = 0
     while ni < nn {
         let kids = obj_get(j, arr_at(j, nodes, ni), b"children")
@@ -493,7 +493,7 @@ pub fn load(json: [u8], bin: [u8], mut geo: [f32]) -> u32 {
     let failed = false
 
     // parent links from children arrays (glTF nodes are a forest)
-    let parent: [u64; 64] = [999u64; 64]
+    let parent: [u64; 96] = [999u64; 96]
     let ni: u64 = 0
     while ni < nn {
         let kids = obj_get(json, arr_at(json, nodes, ni), b"children")

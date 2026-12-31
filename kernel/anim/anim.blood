@@ -85,10 +85,10 @@ fn node_local(geo: [f32], ab: u64, node: u64, t: f32) -> wl.math.Mat4 {
 /// World matrix of `node`: parent chain multiplied root-down.
 @overflow(wrap)
 fn node_world(geo: [f32], ab: u64, node: u64, t: f32) -> wl.math.Mat4 {
-    let chain: [u64; 32] = [999u64; 32]
+    let chain: [u64; 96] = [999u64; 96]
     let depth: u64 = 0
     let cur: u64 = node
-    while cur != 999u64 && depth < 32u64 {
+    while cur != 999u64 && depth < 96u64 {
         chain[depth] = cur
         depth += 1u64
         cur = geo[ab + wl.scene.ANIM_NODES + cur * 12u64].to_u64()

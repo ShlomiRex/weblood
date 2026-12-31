@@ -15,7 +15,7 @@
 #include "build/weblood.h"
 
 // ── ABI v7 constants (mirror host/web/wl.js) ────────────────────────────────
-#define STATE_FLOATS 148768
+#define STATE_FLOATS 149280
 #define INPUT_FLOATS 16
 #define VIEW_FLOATS 96
 #define DRAWLIST_FLOATS 16912

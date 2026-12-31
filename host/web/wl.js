@@ -8,8 +8,8 @@
 // The numbers below mirror kernel/scene/caps.blood — keep all three in sync
 // (here, caps.blood, docs/ABI.md) and bump wl_version on any change.
 export const ABI = {
-  VERSION: 14,
-  STATE_FLOATS: 148768, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 16912,
+  VERSION: 15,
+  STATE_FLOATS: 149280, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 16912,
   GEO_FLOATS: 2097152, MAX_GEO_FLOATS: 2097152, DEFAULT_GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
@@ -173,7 +173,7 @@ export class Weblood {
         if ((p.attributes || {}).JOINTS_0 != null) floats += vc * 8;   // skin block
         if (p.indices != null && accs[p.indices]) floats += Math.ceil((accs[p.indices].count | 0) / 2);
       }
-      if (doc.animations || doc.skins) floats += 16384;   // anim node/IBM/track/key tables
+      if (doc.animations || doc.skins) floats += 32768;   // anim node/IBM/track/key tables
       const dataEnd = (this.geo[2] | 0) + 512 + floats;
       if (dataEnd > this.geoCap) {
         // exact-size growth (16 KiB float granularity): no power-of-two overshoot

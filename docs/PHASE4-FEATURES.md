@@ -97,3 +97,12 @@ Each sub-phase: implement, then re-run the official-example suite (CPU + RAM che
 
 ## 4.5 Misc
 - Lines / points / sprites, raycast picking.
+
+
+### 4.4b-5 (ABI v15) — anim caps 96/96/96/2048, shader stays u_bones[64]
+Caps raised for character docs (Xbot.glb: 70 nodes / 67 joints / 7 clips /
+201 channels / 56 keys). Kernel caps OK; `u_bones[96]` in the GLSL triggered a
+wasm-unreachable trap in later scenarios (reproduced then bisected out: with
+`u_bones[64]` + clamped 64-bone palette upload the suite is 10/10 no trap).
+Xbot skin loads fully (67 joints) but its animation channels still parse to 0
+tracks — open loader bug to investigate next.

@@ -35,7 +35,7 @@ pub const H_DLIST_VIEWH: u64 = 24
 pub const H_DLIST_FRESH: u64 = 25
 /// Per-frame bone palette: MAX_BONES 4x4 matrices (written by the animator).
 pub const PALETTE_BASE: u64 = EVENTS_BASE + EV_MAX * EV_STRIDE      // 295200
-pub const MAX_BONES: u64 = 64
+pub const MAX_BONES: u64 = 96
 pub const PALETTE_FLOATS: u64 = MAX_BONES * 16                      // 512
 pub const STATE_FLOATS: u64 = PALETTE_BASE + PALETTE_FLOATS        // 295712
 
@@ -131,15 +131,15 @@ pub const G_SKIN_JOINTS: u64 = 5
 pub const G_NODE_COUNT: u64 = 6
 pub const G_TRACK_COUNT: u64 = 7
 pub const ANIM_NODES: u64 = 0      // 32 nodes x 12: parent(999), t3, q4, s3, jointIdx(-1)
-pub const ANIM_IBM: u64 = 768      // 64 x 16 inverse bind matrices
-pub const ANIM_TRACKS: u64 = 1792  // 48 x 4: node, path(0 T / 1 R / 2 S), keyOff, keyCount
-pub const ANIM_TIMES: u64 = 1984   // 512 key times (s)
-pub const ANIM_VALS: u64 = 2496    // 512 x 4 key values
-pub const ANIM_HDR: u64 = 4544         // 8-float per-clip header: [tracks, dur] (B: [0] = -1 when absent)
-pub const ANIM_FLOATS: u64 = 4552
-pub const ANIM_MAX_NODES: u64 = 64
-pub const ANIM_MAX_TRACKS: u64 = 48
-pub const ANIM_MAX_KEYS: u64 = 512
+pub const ANIM_IBM: u64 = 1152     // 96 x 16 inverse bind matrices
+pub const ANIM_TRACKS: u64 = 2688  // 96 x 4: node, path(0 T / 1 R / 2 S), keyOff, keyCount
+pub const ANIM_TIMES: u64 = 3072   // 2048 key times (s)
+pub const ANIM_VALS: u64 = 5120    // 2048 x 4 key values
+pub const ANIM_HDR: u64 = 13312        // 8-float per-clip header: [tracks, dur] (B: [0] = -1 when absent)
+pub const ANIM_FLOATS: u64 = 13320
+pub const ANIM_MAX_NODES: u64 = 96
+pub const ANIM_MAX_TRACKS: u64 = 96
+pub const ANIM_MAX_KEYS: u64 = 2048
 pub const G_MESH_TBL: u64 = 8
 pub const MESH_HDR: u64 = 8
 pub const MAX_MESH: u64 = 16
