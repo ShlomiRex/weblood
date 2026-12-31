@@ -13,7 +13,7 @@ import { AnimationMixer, createTween } from './wl_anim.js';
 import { Raycaster } from './wl_pick.js?v=2';
 import { OrbitControls, TrackballControls, PointerLockControls } from './wl_controls.js?v=1';
 export const ABI = {
-  VERSION: 21,
+  VERSION: 22,
   STATE_FLOATS: 9701152, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 1081360,
   GEO_FLOATS: 8388608, MAX_GEO_FLOATS: 8388608, DEFAULT_GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)
@@ -798,11 +798,23 @@ export class Weblood {
     const ids = new Uint32Array(n);
     let got = 0;
     for (let i = 0; i < n; i++) { const id = this.e.wl_spawn(this.sp, ABI.STATE_FLOATS, mesh, 0, 0, 0, 1) >>> 0; if (id === 0) break; ids[i] = id; got++; }
-    if (!this._batches) { this._batches = []; this._batchN = []; }
-    this._batches.push(ids); this._batchN.push(got);
+    if (!this._batches) { this._batches = []; this._batchN = []; this._batchMesh = []; }
+    this._batches.push(ids); this._batchN.push(got); this._batchMesh.push(mesh);
     return this._batches.length - 1;
   }
   batchCount(bi) { return this._batchN ? this._batchN[bi] : 0; }
+  despawn(id) { return this.e.wl_despawn(this.sp, ABI.STATE_FLOATS, id) >>> 0; }
+  growBatch(bi, n) {
+    let ids = this._batches[bi]; let cur = this._batchN[bi];
+    if (n > ids.length) { const nid = new Uint32Array(Math.max(n, ids.length * 2)); nid.set(ids.subarray(0, cur)); ids = this._batches[bi] = nid; }
+    while (cur < n) { const id = this.e.wl_spawn(this.sp, ABI.STATE_FLOATS, this._batchMesh[bi], 0, 0, 0, 1) >>> 0; if (id === 0) break; ids[cur] = id; cur++; }
+    this._batchN[bi] = cur; this.state[ABI.H_SCENE_GEN] += 1; return cur;
+  }
+  shrinkBatch(bi, n) {
+    const ids = this._batches[bi]; const cur = this._batchN[bi];
+    for (let i = n; i < cur; i++) if (ids[i]) this.e.wl_despawn(this.sp, ABI.STATE_FLOATS, ids[i]);
+    this._batchN[bi] = n; this.state[ABI.H_SCENE_GEN] += 1;
+  }
   setBatchTransforms(bi, data, n) {
     const ids = this._batches[bi], s = this.state, st = ABI.STATIC_BASE;
     if (n > this._batchN[bi]) n = this._batchN[bi];

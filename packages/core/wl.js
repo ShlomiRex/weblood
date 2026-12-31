@@ -13,7 +13,7 @@ import { AnimationMixer, createTween } from './wl_anim.js';
 import { Raycaster } from './wl_pick.js?v=2';
 import { OrbitControls, TrackballControls, PointerLockControls } from './wl_controls.js?v=1';
 export const ABI = {
-  VERSION: 21,
+  VERSION: 22,
   STATE_FLOATS: 9701152, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 1081360,
   GEO_FLOATS: 8388608, MAX_GEO_FLOATS: 8388608, DEFAULT_GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)
@@ -798,11 +798,23 @@ export class Weblood {
     const ids = new Uint32Array(n);
     let got = 0;
     for (let i = 0; i < n; i++) { const id = this.e.wl_spawn(this.sp, ABI.STATE_FLOATS, mesh, 0, 0, 0, 1) >>> 0; if (id === 0) break; ids[i] = id; got++; }
-    if (!this._batches) { this._batches = []; this._batchN = []; }
-    this._batches.push(ids); this._batchN.push(got);
+    if (!this._batches) { this._batches = []; this._batchN = []; this._batchMesh = []; }
+    this._batches.push(ids); this._batchN.push(got); this._batchMesh.push(mesh);
     return this._batches.length - 1;
   }
   batchCount(bi) { return this._batchN ? this._batchN[bi] : 0; }
+  despawn(id) { return this.e.wl_despawn(this.sp, ABI.STATE_FLOATS, id) >>> 0; }
+  growBatch(bi, n) {
+    let ids = this._batches[bi]; let cur = this._batchN[bi];
+    if (n > ids.length) { const nid = new Uint32Array(Math.max(n, ids.length * 2)); nid.set(ids.subarray(0, cur)); ids = this._batches[bi] = nid; }
+    while (cur < n) { const id = this.e.wl_spawn(this.sp, ABI.STATE_FLOATS, this._batchMesh[bi], 0, 0, 0, 1) >>> 0; if (id === 0) break; ids[cur] = id; cur++; }
+    this._batchN[bi] = cur; this.state[ABI.H_SCENE_GEN] += 1; return cur;
+  }
+  shrinkBatch(bi, n) {
+    const ids = this._batches[bi]; const cur = this._batchN[bi];
+    for (let i = n; i < cur; i++) if (ids[i]) this.e.wl_despawn(this.sp, ABI.STATE_FLOATS, ids[i]);
+    this._batchN[bi] = n; this.state[ABI.H_SCENE_GEN] += 1;
+  }
   setBatchTransforms(bi, data, n) {
     const ids = this._batches[bi], s = this.state, st = ABI.STATIC_BASE;
     if (n > this._batchN[bi]) n = this._batchN[bi];
@@ -2172,13 +2184,13 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         layout(location=0) in vec3 a_pos;
         layout(location=2) in vec3 a_ipos;
         layout(location=3) in float a_slot;
-        uniform mat4 u_shadowVp; uniform sampler2D u_static;
+        uniform mat4 u_shadowVp; uniform highp sampler2DArray u_static;
         vec4 qrot(vec4 q, vec3 v) { return vec4(2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v), 0.0) + vec4(v, 0.0); }
         void main() {
           int slot = int(a_slot + 0.5);
-          int stCol = (slot & 15) * 3; int stRow = slot >> 4;
-          vec4 q = texelFetch(u_static, ivec2(stCol, stRow), 0);
-          vec3 sc = texelFetch(u_static, ivec2(stCol + 1, stRow), 0).xyz;
+          int stRow = slot & 16383; int stLay = slot >> 14;
+          vec4 q = texelFetch(u_static, ivec3(0, stRow, stLay), 0);
+          vec3 sc = texelFetch(u_static, ivec3(1, stRow, stLay), 0).xyz;
           vec3 wp = qrot(q, a_pos * sc).xyz + a_ipos;
           gl_Position = u_shadowVp * vec4(wp, 1.0);
         }`;
@@ -2629,14 +2641,14 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       const dmin = st[ABI.H_DIRTY_MIN] | 0, dmax = st[ABI.H_DIRTY_MAX] | 0;
       if (dmax > dmin) {
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.tex);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
         if (dmax - dmin > 8192) {
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 48, ABI.ENT_CAP >> 4, 0, gl.RGBA, gl.FLOAT,
+          gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA32F, 3, 16384, ABI.ENT_CAP >> 14, 0, gl.RGBA, gl.FLOAT,
             st.subarray(ABI.STATIC_BASE, ABI.STATIC_BASE + ABI.ENT_CAP * ABI.STATIC_STRIDE));
         } else {
-          for (let r = dmin >> 4; r <= (dmax - 1) >> 4; r++) {
-            const s0 = Math.max(dmin, r << 4), s1 = Math.min(dmax, (r + 1) << 4);
-            gl.texSubImage2D(gl.TEXTURE_2D, 0, (s0 & 15) * 3, r, (s1 - s0) * 3, 1, gl.RGBA, gl.FLOAT,
+          for (let ly = dmin >> 14; ly <= (dmax - 1) >> 14; ly++) {
+            const s0 = Math.max(dmin, ly << 14), s1 = Math.min(dmax, (ly + 1) << 14);
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, s0 & 16383, ly, 3, s1 - s0, 1, gl.RGBA, gl.FLOAT,
               st.subarray(ABI.STATIC_BASE + s0 * ABI.STATIC_STRIDE, ABI.STATIC_BASE + s1 * ABI.STATIC_STRIDE));
           }
         }
@@ -2669,7 +2681,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         gl.useProgram(this.depthProg);
         gl.uniformMatrix4fv(this.depthVp, false, this.view.subarray(76, 92));
         if (this.depthVsm) gl.uniform1f(this.depthVsm, vsm ? 1.0 : 0.0);
-        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
         if (!vsm) gl.colorMask(false, false, false, false);
         for (let c = 0; c < cmds; c++) {
           const cv = this._cmdVaos[c];
@@ -3097,7 +3109,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       layout(location=14) in vec3 a_mp3; layout(location=15) in vec3 a_mn3;  // target 3
       uniform highp vec4 u_morph;         // G9 morph weights (targets 0..3)
       uniform mat4 u_bones[64];      // bone palette (world * inverseBind)
-      uniform sampler2D u_static;   // 3 RGBA32F texels per slot: quat | scale+pad | tint+pad
+      uniform highp sampler2DArray u_static;   // 3 RGBA32F texels per slot: quat | scale+pad | tint+pad
       uniform mat4 u_vp;
       uniform vec4 u_ld[11];   // 0 sun dir | 1 sun color | 2.x light count | 3+2i point pos/radius | 4+2i color/intensity
       uniform float u_fog;     // fog distance (world z where fog reaches full colour) / far when u_fogLin>0
@@ -3126,10 +3138,10 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
       void main() {
         int slot = int(a_slot + 0.5);
-        int stCol = (slot & 15) * 3; int stRow = slot >> 4;
-        vec4 q = texelFetch(u_static, ivec2(stCol, stRow), 0);
-        vec3 sc = texelFetch(u_static, ivec2(stCol + 1, stRow), 0).xyz;
-        vec3 tn = texelFetch(u_static, ivec2(stCol + 2, stRow), 0).xyz;
+        int stRow = slot & 16383; int stLay = slot >> 14;
+        vec4 q = texelFetch(u_static, ivec3(0, stRow, stLay), 0);
+        vec3 sc = texelFetch(u_static, ivec3(1, stRow, stLay), 0).xyz;
+        vec3 tn = texelFetch(u_static, ivec3(2, stRow, stLay), 0).xyz;
         v_uv = a_uv;
         vec3 lp = a_pos;
         vec3 ln = a_nrm;
@@ -3536,13 +3548,13 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
 
     this.tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 48, ABI.ENT_CAP >> 4, 0, gl.RGBA, gl.FLOAT,
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA32F, 3, 16384, ABI.ENT_CAP >> 14, 0, gl.RGBA, gl.FLOAT,
       this.state.subarray(ABI.STATIC_BASE, ABI.STATIC_BASE + ABI.ENT_CAP * ABI.STATIC_STRIDE));
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
     // materials
     this.materials = [];

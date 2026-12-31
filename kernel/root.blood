@@ -14,7 +14,7 @@ namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 21u32 }
+pub fn version() -> u32 { 22u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).
@@ -46,6 +46,12 @@ pub fn wl_geo_build(mut geo: [f32]) -> u32 {
 @export("wl_gltf_load")
 pub fn wl_gltf_load(json: [u8], bin: [u8], mut geo: [f32]) -> u32 {
     wl.gltf.load(json, bin, mut geo)
+}
+
+/// Despawns entity `id` (swap-removes it from the active list). Returns 1 on success.
+@export("wl_despawn")
+pub fn wl_despawn(mut state: [f32], id: f32) -> u32 {
+    if wl.scene.despawn(mut state, id.to_u64()) { 1u32 } else { 0u32 }
 }
 
 /// Spawns a static prop entity (kind PROP — the sim never moves it): mesh,

@@ -522,3 +522,9 @@ Capacity: weblood cannot exceed 4096 entities per scene (kernel ENT_CAP), so its
   | littlejs | 72,000 | 20% | 1.20 |
   | three-mesh | 14,000 | 4% | 9.20 |
   Before this pass: weblood was 4,096 (cap) — 58x capacity increase. Remaining gap: per-frame CPU at 5k cubes 5.15 vs 1.8 ms (JS quaternion math in the scene + batch fill loop) and 240k cap vs 288-352k.
+
+
+### Optimization pass 4 — wl_despawn export + lazy batch resize (ABI 22)
+- Kernel export `wl_despawn(state, id)` (swap-remove via tables.despawn); host despawn/growBatch/shrinkBatch (grows ids array safely); checksum unchanged (no layout change). Kernel 62933 B.
+- External webgl-engine-bench cubes ramp (quick, headed Chromium 153, M1): **weblood 256,000 max N @60fps** (playcanvas 352,000 — 73%; littlejs-instanced 320,000 — 80%; three-instanced 288,000 — 89%; three-mesh 14,000 — 1829%).
+  weblood error at the next ramp step (512,000 > ENT_CAP 262144). Fixed-N 65536: frame 16.7 ms, CPU 6.1 ms, sim 1.7 ms.

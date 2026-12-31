@@ -14,10 +14,15 @@ export default {
     eng.setCamera([0, 0, 40], [0, 0, -1], [0, 1, 0], 60 * Math.PI / 180, 0.1, 1000);
     eng.setEnv([0.3, 0.3, 0.3], [0.3, 0.3, 0.3]); eng.setSun(-0.3, 1, 0.5, 1.9, 1.9, 1.9);
     meshId = eng.addGeometry(G.box(1, 1, 1), { color: [1, 1, 1], kind: 'standard', metalness: 0, roughness: 1 });
-    bi = eng.spawnBatch(meshId, CAP); cap = eng.batchCount(bi);
+    bi = eng.spawnBatch(meshId, 1024); cap = CAP;
     data = new Float32Array(cap * 13);
   },
-  setCount(k) { if (k > cap) throw new Error('weblood cap ' + cap + ' (requested ' + k + ')'); n = k; },
+  setCount(k) {
+    if (k > cap) throw new Error('weblood cap ' + cap + ' (requested ' + k + ')');
+    const have = eng.batchCount(bi);
+    if (k > have) eng.growBatch(bi, k); else if (k < have) eng.shrinkBatch(bi, k);
+    n = k;
+  },
   frame() {
     const { x, y, z, rx, ry, rz, r, g, b } = this.sim;
     for (let i = 0; i < n; i++) {
