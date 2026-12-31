@@ -283,6 +283,15 @@ function quatMul(a, b) {
   return { x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
     z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z };
 }
+export class LOD extends Object3D {
+  constructor() { super(); this.type = 'LOD'; this.isLOD = true; this.levels = []; }
+  addLevel(object, distance = 0, opts) { this.levels.push({ object, distance, hybrid: false }); if (this.levels.length === 1) this.add(object); return this; }
+  removeLevel(i) { const l = this.levels.splice(i, 1)[0]; if (l) this.remove(l.object); return this; }
+  getObjectForDistance() { return this.levels[0] ? this.levels[0].object : null; }
+  getCurrentLevel() { return 0; }
+  update() {}
+  raycast() {}
+}
 export class Group extends Object3D { constructor() { super(); this.type = 'Group'; this.isGroup = true; } }
 export class Scene extends Object3D {
   constructor() { super(); this.type = 'Scene'; this.isScene = true; this.background = null; this.fog = null; this.environment = null; }
