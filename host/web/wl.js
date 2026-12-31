@@ -182,6 +182,7 @@ export class Weblood {
     this.uClipPlanes = ul('u_clipPlanes');
     this.uClipCount = gl.getUniformLocation(prog, 'u_clipCount');
     this.uLogDepthFC = gl.getUniformLocation(prog, 'u_logDepthFC');
+    this.uMorph = gl.getUniformLocation(prog, 'u_morph');
     this.uProbeSH = ul('u_probeSH');
     this.uProbeOn = gl.getUniformLocation(prog, 'u_probeOn');
     if (this.mapsEnabled === undefined) this.mapsEnabled = false;
@@ -269,6 +270,17 @@ export class Weblood {
   }
   /** Force the next render to re-emit + re-establish GL state. */
   _invalidateDlist() { if (this.state) this.state[ABI.H_DLIST_GEN] = -1; this._lastMat = -1; }
+
+  /** G9: set morph weights directly for a mesh (targets 0..3; overrides animation while set). */
+  setMorphWeights(meshIx, weights) {
+    const mm = this.meshMorph && this.meshMorph[meshIx];
+    if (!mm) return this;
+    for (let i = 0; i < 4; i++) { const v = weights && weights[i] !== undefined ? +weights[i] : 0; mm.w[i] = v; mm.w0[i] = v; }
+    this._morphManual = this._morphManual || new Set();
+    this._morphManual.add(meshIx);
+    this._invalidateDlist();
+    return this;
+  }
 
   /** G8: AnimationMixer controlling the kernel's 2-clip animator (clock phase, weights, fades, loop modes).
    *  Auto-hooked into step(): the mixer writes state[H_ANIM_T]/[H_ANIM_W] before wl_step. */
@@ -607,6 +619,72 @@ export class Weblood {
           mk++;
         }
       }
+      // G9 morph targets (host-side): up to 4 targets per mesh -> vec4 pos-delta + vec4 nrm-delta attrs (8/9);
+      // morph weight animation channels (path "weights") evaluated against the kernel anim clock.
+      {
+        const readV3 = (ai) => {
+          const a = accsC[ai];
+          if (!a || a.type !== 'VEC3' || a.componentType !== 5126) return null;
+          const bv = bvsC[a.bufferView];
+          if (!bv || !binBytes) return null;
+          const stride = bv.byteStride || 12, o0 = (bv.byteOffset || 0) + (a.byteOffset || 0);
+          const dv = new DataView(binBytes.buffer, binBytes.byteOffset, binBytes.byteLength);
+          const out = new Float32Array(a.count * 3);
+          for (let i = 0; i < a.count; i++) { const o = o0 + i * stride; out[i * 3] = dv.getFloat32(o, true); out[i * 3 + 1] = dv.getFloat32(o + 4, true); out[i * 3 + 2] = dv.getFloat32(o + 8, true); }
+          return out;
+        };
+        const readS = (ai) => {
+          const a = accsC[ai];
+          if (!a || a.type !== 'SCALAR' || a.componentType !== 5126) return null;
+          const bv = bvsC[a.bufferView];
+          if (!bv || !binBytes) return null;
+          const stride = bv.byteStride || 4, o0 = (bv.byteOffset || 0) + (a.byteOffset || 0);
+          const dv = new DataView(binBytes.buffer, binBytes.byteOffset, binBytes.byteLength);
+          const out = new Float32Array(a.count);
+          for (let i = 0; i < a.count; i++) out[i] = dv.getFloat32(o0 + i * stride, true);
+          return out;
+        };
+        this.meshMorph = {};
+        this.morphAnims = [];
+        const docMeshMk = [];
+        let mk2 = before;
+        for (const mesh of (doc.meshes || [])) {
+          docMeshMk.push(mk2);
+          for (const prim of (mesh.primitives || [])) {
+            const tg = prim.targets || [];
+            const pa = (doc.accessors || [])[(prim.attributes || {}).POSITION];
+            const vc = pa ? (pa.count | 0) : 0;
+            const nt = Math.min(4, tg.length);
+            if (nt > 0 && vc > 0) {
+              const pos = [], nrm = [];
+              for (let t = 0; t < nt; t++) {
+                const pd = tg[t].POSITION != null ? readV3(tg[t].POSITION) : null;
+                const nd = tg[t].NORMAL != null ? readV3(tg[t].NORMAL) : null;
+                pos.push(pd && pd.length === vc * 3 ? pd : new Float32Array(vc * 3));
+                nrm.push(nd && nd.length === vc * 3 ? nd : new Float32Array(vc * 3));
+              }
+              const w0 = (mesh.weights || []).slice(0, 4);
+              while (w0.length < 4) w0.push(0);
+              this.meshMorph[mk2] = { count: nt, vc, pos, nrm, w: new Float32Array(w0), w0: new Float32Array(w0) };
+            }
+            mk2++;
+          }
+        }
+        (doc.animations || []).forEach((an, ci) => {
+          if (ci > 1) return;
+          for (const ch of (an.channels || [])) {
+            const tg = ch.target || {};
+            if (tg.path !== 'weights' || tg.node == null) continue;
+            const sm = (an.samplers || [])[ch.sampler];
+            if (!sm) continue;
+            const ta = readS(sm.input), va = readS(sm.output);
+            const nd = (doc.nodes || [])[tg.node | 0];
+            if (!ta || !va || !nd || nd.mesh == null) continue;
+            this.morphAnims.push({ clip: ci, mk: docMeshMk[nd.mesh | 0], times: ta, values: va, n: Math.max(1, Math.round(va.length / Math.max(1, ta.length))) });
+          }
+        });
+        for (const a of this.morphAnims) { const mm = this.meshMorph[a.mk]; if (mm && a.n > mm.count) a.n = mm.count; }
+      }
       this.gltfBitmaps = bitmaps;   // released after the texture upload below
       this.initGL(this.canvas);     // rebuild VAOs + textures
       const gl = this.gl;
@@ -736,6 +814,38 @@ export class Weblood {
     o.mode = this.gl.POINTS;
     return o;
   }
+  _evalScalarAnim(times, values, n, t) {
+    const nt = times.length;
+    if (!nt) return null;
+    let i = 0;
+    if (t >= times[nt - 1]) { const out = new Float32Array(n); for (let k = 0; k < n; k++) out[k] = values[(nt - 1) * n + k] || 0; return out; }
+    if (t <= times[0]) { const out = new Float32Array(n); for (let k = 0; k < n; k++) out[k] = values[k] || 0; return out; }
+    while (i < nt - 2 && t > times[i + 1]) i++;
+    const t0 = times[i], t1 = times[i + 1];
+    const f = t1 > t0 ? (t - t0) / (t1 - t0) : 0;
+    const out = new Float32Array(n);
+    for (let k = 0; k < n; k++) { const a = values[i * n + k] || 0; out[k] = a + ((values[(i + 1) * n + k] || 0) - a) * f; }
+    return out;
+  }
+  /** G9: evaluate morph-weight animation tracks against the kernel anim clock (clip A/B blended by H_ANIM_W). */
+  _updateMorphWeights() {
+    const ma = this.morphAnims;
+    if (!ma || !ma.length || !this.meshMorph) return;
+    const t = this.state[ABI.H_ANIM_T] || 0;
+    const wb = Math.max(0, Math.min(1, this.state[ABI.H_ANIM_W] || 0));
+    for (const k in this.meshMorph) {
+      const mm = this.meshMorph[k], mk = k | 0;
+      if (this._morphManual && this._morphManual.has(mk)) continue;
+      let A = null, B = null;
+      for (const a of ma) { if (a.mk !== mk) continue; if (a.clip === 0) A = this._evalScalarAnim(a.times, a.values, a.n, t); else if (a.clip === 1 && wb > 0.001) B = this._evalScalarAnim(a.times, a.values, a.n, t); }
+      if (!A && !B) continue;
+      for (let i = 0; i < 4; i++) {
+        const va = A && i < A.length ? A[i] : mm.w0[i];
+        const vb = B && i < B.length ? B[i] : mm.w0[i];
+        mm.w[i] = A ? (B ? va + (vb - va) * wb : va) : (B ? vb * wb + mm.w0[i] * (1 - wb) : mm.w0[i]);
+      }
+    }
+  }
   _countDraw(mode, count, inst = 1) {
     if (!this._info) return;
     this._info.calls++;
@@ -776,6 +886,15 @@ export class Weblood {
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.colVbo);
       gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 4, gl.FLOAT, false, 16, 0);
     }
+    if (mesh.morphVbos) {
+      for (let t = 0; t < mesh.morphCount; t++) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.morphVbos[t * 2]);
+        gl.enableVertexAttribArray(8 + t * 2); gl.vertexAttribPointer(8 + t * 2, 3, gl.FLOAT, false, 12, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.morphVbos[t * 2 + 1]);
+        gl.enableVertexAttribArray(9 + t * 2); gl.vertexAttribPointer(9 + t * 2, 3, gl.FLOAT, false, 12, 0);
+      }
+    }
+    for (let a8 = 8; a8 < 16; a8++) gl.vertexAttrib4f(a8, 0, 0, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ebo);
     const base = first * 16;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
@@ -2177,6 +2296,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     if (this.contextLost) return 0;
     this._info = { calls: 0, triangles: 0, lines: 0 };
     this._frame = (this._frame || 0) + 1;
+    this._updateMorphWeights();
     const gl = this.gl, st = this.state, dl = this.dl;
     // explicit viewport for the active target (renderPost sets this._rtTarget)
     if (this._viewport) { const v = this._viewport; gl.viewport(v.x, v.y, v.w, v.h); }
@@ -2376,6 +2496,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
             const dr = this._mat(cv.matIx).drawRange;
             const ic = dr ? Math.max(0, Math.min(cv.idxCount - dr.start, dr.count)) : cv.idxCount;
             const io = dr ? dr.start * 2 : 0;
+            if (this.uMorph) { const mm = this.meshMorph && this.meshMorph[cv.meshIx]; gl.uniform4fv(this.uMorph, mm ? mm.w : (this._zero4 || (this._zero4 = new Float32Array(4)))); }
             this._countDraw(gl.TRIANGLES, ic, cv.count); gl.drawElementsInstanced(gl.TRIANGLES, ic, gl.UNSIGNED_SHORT, io, cv.count);
           }
         }
@@ -2395,6 +2516,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
           const dr = this._mat(cv.matIx).drawRange;
           const ic = dr ? Math.max(0, Math.min(cv.idxCount - dr.start, dr.count)) : cv.idxCount;
           const io = dr ? dr.start * 2 : 0;
+          if (this.uMorph) { const mm = this.meshMorph && this.meshMorph[cv.meshIx]; gl.uniform4fv(this.uMorph, mm ? mm.w : (this._zero4 || (this._zero4 = new Float32Array(4)))); }
           this._countDraw(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, ic, cv.count); gl.drawElementsInstanced(this._mat(cv.matIx).wire ? gl.LINES : gl.TRIANGLES, ic, gl.UNSIGNED_SHORT, io, cv.count);
         }
       }
@@ -2434,7 +2556,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, frag));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc','u_toneMode','u_fogExp2','u_opacity','u_shadowMode','u_shadowBias','u_shadowRadius','u_shadowNormalBias','u_pointPos','u_pointCol','u_spotPos','u_spotDir','u_spotCol','u_spotAtt','u_lightCounts','u_clipPlanes','u_clipCount','u_logDepthFC','u_probeSH','u_probeOn'];
+    const names = ['u_matA','u_matB','u_matC','u_matD','u_emis','u_mapB','u_mapOn','u_kind','u_ambient','u_envTop','u_envBot','u_envOn','u_envMapOn','u_fog','u_fogCol','u_tone','u_exposure','u_camPos','u_vp','u_ld','u_shadowVp','u_shadowOn','u_shadowTexel','u_bumpScale','u_dispScale','u_uvA','u_uvB','u_outEnc','u_toneMode','u_fogExp2','u_opacity','u_shadowMode','u_shadowBias','u_shadowRadius','u_shadowNormalBias','u_pointPos','u_pointCol','u_spotPos','u_spotDir','u_spotCol','u_spotAtt','u_lightCounts','u_clipPlanes','u_clipCount','u_logDepthFC','u_probeSH','u_probeOn','u_morph'];
     const L = {};
     for (const n of names) L[n] = gl.getUniformLocation(prog, n);
     const samplers = { u_static: 0, u_tex: 1, u_shadowMap: 3, u_aoMap: 4, u_emisMap: 5, u_nrmMap: 6, u_bumpMap: 8, u_alphaMap: 9, u_matcapMap: 10, u_dispMap: 11, u_matEnvMap: 12 };
@@ -2661,6 +2783,11 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       layout(location=5) in vec4 a_j;
       layout(location=6) in vec4 a_w;
       layout(location=7) in vec4 a_col;   // G1 vertex colours (COLOR_0; constant 1,1,1,1 when absent)
+      layout(location=8) in vec3 a_mp0; layout(location=9) in vec3 a_mn0;   // G9 morph target 0 pos/normal deltas
+      layout(location=10) in vec3 a_mp1; layout(location=11) in vec3 a_mn1;  // target 1
+      layout(location=12) in vec3 a_mp2; layout(location=13) in vec3 a_mn2;  // target 2
+      layout(location=14) in vec3 a_mp3; layout(location=15) in vec3 a_mn3;  // target 3
+      uniform highp vec4 u_morph;         // G9 morph weights (targets 0..3)
       uniform mat4 u_bones[64];      // bone palette (world * inverseBind)
       uniform sampler2D u_static;   // 3 RGBA32F texels per slot: quat | scale+pad | tint+pad
       uniform mat4 u_vp;
@@ -2694,6 +2821,10 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         v_uv = a_uv;
         vec3 lp = a_pos;
         vec3 ln = a_nrm;
+        if (u_morph != vec4(0.0)) {
+          lp += a_mp0 * u_morph.x + a_mp1 * u_morph.y + a_mp2 * u_morph.z + a_mp3 * u_morph.w;
+          ln = normalize(ln + a_mn0 * u_morph.x + a_mn1 * u_morph.y + a_mn2 * u_morph.z + a_mn3 * u_morph.w);
+        }
         float wsum = a_w.x + a_w.y + a_w.z + a_w.w;
         if (wsum > 0.0001) {
           vec3 sp = a_w.x * (u_bones[int(a_j.x + 0.5)] * vec4(a_pos, 1.0)).xyz;
@@ -3161,6 +3292,19 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 4, gl.FLOAT, false, 16, 0);
       }
       gl.vertexAttrib4f(7, 1, 1, 1, 1);
+      let morphVbos = null;
+      const mmA = (this.meshMorph && this.meshMorph[m]) || null;
+      if (mmA && mmA.vc === vcount) {
+        morphVbos = [];
+        for (let t = 0; t < mmA.count && t < 4; t++) {
+          const bp = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bp); gl.bufferData(gl.ARRAY_BUFFER, mmA.pos[t], gl.STATIC_DRAW);
+          gl.enableVertexAttribArray(8 + t * 2); gl.vertexAttribPointer(8 + t * 2, 3, gl.FLOAT, false, 12, 0);
+          const bn = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bn); gl.bufferData(gl.ARRAY_BUFFER, mmA.nrm[t], gl.STATIC_DRAW);
+          gl.enableVertexAttribArray(9 + t * 2); gl.vertexAttribPointer(9 + t * 2, 3, gl.FLOAT, false, 12, 0);
+          morphVbos.push(bp, bn);
+        }
+      }
+      for (let a8 = 8; a8 < 16; a8++) gl.vertexAttrib4f(a8, 0, 0, 0, 0);
       const idx = new Uint16Array(icount);
       const words = new Uint32Array(this.e.memory.buffer, this.gp + ioff * 4, Math.ceil(icount / 2));
       for (let k = 0; k < icount; k++) idx[k] = (k & 1) ? (words[k >> 1] >>> 16) : (words[k >> 1] & 0xffff);
@@ -3168,8 +3312,8 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
       gl.bindVertexArray(null);
-      this.glMem.mesh += vcount * 32 + icount * 2 + (skinVbo ? vcount * 32 : 0) + (colVbo ? vcount * 16 : 0);
-      this.meshes.push({ vao, vbo, ebo, skinVbo, colVbo, idxCount: icount, matId: this.geo[ho + ABI.MESH_MAT] | 0 });
+      this.glMem.mesh += vcount * 32 + icount * 2 + (skinVbo ? vcount * 32 : 0) + (colVbo ? vcount * 16 : 0) + (morphVbos ? vcount * 24 * morphVbos.length / 2 : 0);
+      this.meshes.push({ vao, vbo, ebo, skinVbo, colVbo, morphVbos, morphCount: morphVbos ? morphVbos.length / 2 : 0, idxCount: icount, matId: this.geo[ho + ABI.MESH_MAT] | 0 });
     }
     // M7b overlay program: unlit lines / points (addLines / addPoints)
     {
