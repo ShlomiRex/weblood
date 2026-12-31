@@ -358,6 +358,7 @@ export class TextureLoader {
   loadAsync(src) { return new Promise((res, rej) => this.load(src, res, undefined, rej)); }
 }
 export class ColorManagement { static enabled = false; }
+export const ShaderChunk = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '' : undefined) });
 export const SRGBColorSpace = 'srgb', LinearSRGBColorSpace = 'srgb-linear';
 export const RepeatWrapping = 1000, ClampToEdgeWrapping = 1001, MirroredRepeatWrapping = 1002;
 export const NearestFilter = 1003, LinearFilter = 1006, LinearMipmapLinearFilter = 1008;
