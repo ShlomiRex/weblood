@@ -133,3 +133,15 @@ zero-inits, pack TRS into one array, early-out clip B when wb == 0 (already),
 reduce per-node bounds-checked indexing by processing slices in order.
 Kernel 62.8 KB (gate 64 KB). 55/55, checksum 334276854849676808, native golden
 match=YES, skinned example verified.
+
+
+### 4.5b (M7b) — line + point primitives (host overlay path)
+`addLines(positions, color)` / `addPoints(positions, color)` create a VAO+VBO with
+world-space xyz triplets; `_drawOverlays()` (called at the end of `render()`,
+both fresh and replay paths) draws them with a small unlit program (u_vp +
+u_col, gl_PointSize 5) using gl.LINES / gl.POINTS, depth-tested against the
+scene; restores the main program and forces material rebind (`_lastMat = -1`).
+Demo: `examples/15-lines-points/` (20x20 grid lines, RGB axes, 600-point spiral,
+rotating cube). GL golden unchanged. Limitation (documented): overlays are a
+host-side list — not part of the kernel drawlist (no culling/instancing of line
+meshes); kernel line-mesh support stays on the M7 backlog.

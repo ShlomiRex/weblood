@@ -332,6 +332,43 @@ export class Weblood {
     this._dirtySlot(id - 1);
   }
   setMesh(id, mesh) { this.state[this._entBase(id) + ABI.E_MESH] = mesh; this._dirtySlot(id - 1); }
+  /** M7b: world-space line list (pairs of xyz) drawn unlit, depth-tested. */
+  addLines(positions, color = [1, 0.85, 0.2]) {
+    const gl = this.gl;
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, positions instanceof Float32Array ? positions : new Float32Array(positions), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+    gl.bindVertexArray(null);
+    const o = { vao, count: positions.length / 3, mode: gl.LINES, color };
+    this.overlays.push(o);
+    this._invalidateDlist();
+    return o;
+  }
+  /** M7b: world-space point list (xyz triplets), 5 px points. */
+  addPoints(positions, color = [1, 1, 1]) {
+    const o = this.addLines(positions, color);
+    o.mode = this.gl.POINTS;
+    return o;
+  }
+  _drawOverlays() {
+    if (!this.overlays || this.overlays.length === 0) return;
+    const gl = this.gl;
+    gl.useProgram(this.lineProg);
+    gl.uniformMatrix4fv(this.uLineVp, false, this.view.subarray(ABI.V_VP, ABI.V_VP + 16));
+    for (const o of this.overlays) {
+      gl.uniform3f(this.uLineCol, o.color[0], o.color[1], o.color[2]);
+      gl.bindVertexArray(o.vao);
+      gl.drawArrays(o.mode, 0, o.count);
+    }
+    gl.bindVertexArray(null);
+    gl.useProgram(this.prog);
+    this._lastMat = -1;
+  }
+
   /** M7 raycast picking: screen point (canvas px, origin top-left) -> nearest
    *  alive entity whose bounding sphere the view ray hits (null when none).
    *  Uses the entity record pos/scale, mesh header radius and ENT_FLAGS liveness. */
@@ -835,6 +872,7 @@ export class Weblood {
       }
       gl.bindVertexArray(null);
     }
+    this._drawOverlays();
     if (_p) this.prof.g += performance.now() - _t1;
     return n;
   }
@@ -1186,6 +1224,28 @@ export class Weblood {
       this.glMem.mesh += vcount * 32 + icount * 2 + (skinVbo ? vcount * 32 : 0);
       this.meshes.push({ vao, vbo, ebo, skinVbo, idxCount: icount, matId: this.geo[ho + ABI.MESH_MAT] | 0 });
     }
+    // M7b overlay program: unlit lines / points (addLines / addPoints)
+    {
+      const lvs = `#version 300 es
+        layout(location=0) in vec3 a_pos;
+        uniform mat4 u_vp;
+        void main() { gl_Position = u_vp * vec4(a_pos, 1.0); gl_PointSize = 5.0; }`;
+      const lfs = `#version 300 es
+        precision mediump float;
+        uniform vec3 u_col; out vec4 o;
+        void main() { o = vec4(u_col, 1.0); }`;
+      const sh2 = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
+      this.lineProg = gl.createProgram();
+      gl.attachShader(this.lineProg, sh2(gl.VERTEX_SHADER, lvs));
+      gl.attachShader(this.lineProg, sh2(gl.FRAGMENT_SHADER, lfs));
+      gl.linkProgram(this.lineProg);
+      if (!gl.getProgramParameter(this.lineProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(this.lineProg));
+      this.uLineVp = gl.getUniformLocation(this.lineProg, 'u_vp');
+      this.uLineCol = gl.getUniformLocation(this.lineProg, 'u_col');
+    }
+    this.overlays = this.overlays || [];
+    gl.useProgram(this.prog);
     // disabled skin attributes read the generic value: zero weights -> unskinned
     gl.vertexAttrib4f(5, 0, 0, 0, 0);
     gl.vertexAttrib4f(6, 0, 0, 0, 0);
