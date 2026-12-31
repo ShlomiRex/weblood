@@ -813,3 +813,22 @@ addTexture/setMaterialTex; static camera; per-frame = render only.
 Probes: threeCalls 12, threeTris 24, visible 13. Paired+drain: blood 0.0020 ms
 vs three 0.0140 -> **7.00×**; scene-data 5.58 MB vs 5.58 MB (same 2048^2
 texture, tie); total 6.50 MB vs three 8.32 MB. Coverage 15/20.
+
+
+## M10 coverage — scenarios 16-18
+
+| scenario | blood ms | three ms | CPU | total RAM | three total | scene-data |
+|---|---|---|---|---|---|---|
+| geometry_tube (static CatmullRom TubeGeometry 200x8) | 0.0020 | 0.0020 | **1.00× FAIL** | 1.08 MB | 3.02 MB | 76.8 KB |
+| instancing_textured_512 (512 textured unit boxes) | 0.0040 | 0.0060 | 1.50× | **6.20 MB LOSE** | 5.35 MB | 5.45 MB |
+| multi_mesh_32 (32 separate meshes) | 0.0040 | 0.0280 | 7.00× | 1.10 MB | 3.51 MB | 43.5 KB |
+
+Findings:
+- geometry_tube: both sides read 0.0020 ms = the block quantisation floor
+  (0.1 ms / 50 frames) — the block size must grow (B=200) for sub-50 us scenes
+  before a ratio is meaningful; 1.00x here is resolution, not parity.
+- instancing_textured_512: total RAM lose (6.20 vs 5.35 MB): texture-dominated
+  scene where our fixed 0.9 MB wasm baseline is the difference; three's heap
+  capture was small this run (reveals the heap metric's variance too).
+Probes match (tube 1 call / 3 200 tris; textured 1 call / 6 144 tris / 513
+visible; multi 32 calls / 3 628 tris / 33 visible). Coverage 18/20.

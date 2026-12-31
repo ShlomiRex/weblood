@@ -697,6 +697,121 @@ async function setupShapes() {
   };
 }
 
+// ═══ 5h. webgl_geometry_tube (official: webgl_geometry_spline_editor family) ═
+// Static CatmullRom tube (TubeGeometry 200 x 8) rendered by both sides.
+let tubeData = null;
+async function setupTube() {
+  if (!tubeData) {
+    const cam = new THREE.PerspectiveCamera(45, W / H, 1, 2000);
+    cam.position.set(0, 0, 500);
+    const t = makeThree(cam);
+    t.scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const pl = new THREE.PointLight(0xffffff, 3, 0, 0); pl.position.set(200, 200, 400); t.scene.add(pl);
+    const material = new THREE.MeshPhongMaterial({ color: 0xf00000, shininess: 80 });
+    const rng = mulberry32(555);
+    const pts = [];
+    for (let i = 0; i < 16; i++) pts.push(new THREE.Vector3((rng() - 0.5) * 400, (rng() - 0.5) * 300, (rng() - 0.5) * 300));
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const geo = new THREE.TubeGeometry(curve, 200, 6, 8, false);
+    t.scene.add(new THREE.Mesh(geo, material));
+    tubeData = { t, geo };
+  }
+  await newEngine();
+  const d = tubeData;
+  const g = encodeGltfMany([{ position: d.geo.attributes.position.array, normal: d.geo.attributes.normal ? d.geo.attributes.normal.array : null, uv: d.geo.attributes.uv ? d.geo.attributes.uv.array : null, index: d.geo.index ? d.geo.index.array : null }]);
+  const firstId = await bloodLoadGeometry(g);
+  engine.spawn(firstId, 0, 0, 0, 1);
+  engine.setCamera([0, 0, 500], [0, 0, 0], [0, 1, 0], 45 * Math.PI / 180, 1, 2000);
+  const t3 = d.t;
+  return {
+    threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
+    bloodFrame: () => { engine.render(); },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+  };
+}
+
+// ═══ 5i. webgl_instancing_textured (instancing + texture combined) ══════════
+// 512 instances of a unit BoxGeometry sharing the uv_grid texture.
+let instTexData = null;
+async function setupInstTex() {
+  if (!instTexData) {
+    const cam = new THREE.PerspectiveCamera(45, W / H, 1, 2000);
+    cam.position.set(0, 0, 320);
+    const t = makeThree(cam);
+    t.scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const pl = new THREE.PointLight(0xffffff, 2.5, 0, 0); cam.add(pl); t.scene.add(cam);
+    const map = await new THREE.TextureLoader().loadAsync(GT + 'uv_grid_opengl.jpg');
+    map.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.MeshPhongMaterial({ map });
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const mesh = new THREE.InstancedMesh(geo, material, 512);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    const rng = mulberry32(321);
+    const snap = [];
+    for (let i = 0; i < 512; i++) {
+      const x = (i % 16 - 7.5) * 20, y = (Math.floor(i / 16) % 8 - 3.5) * 20, z = (Math.floor(i / 128) - 1.5) * 60;
+      const s = 10;
+      snap.push([x, y, z, s]);
+      v.set(x, y, z); q.identity(); sc.setScalar(s);
+      m4.compose(v, q, sc); mesh.setMatrixAt(i, m4);
+    }
+    t.scene.add(mesh);
+    instTexData = { t, geo, snap };
+  }
+  await newEngine();
+  const d = instTexData;
+  const g = encodeGltfMany([{ position: d.geo.attributes.position.array, normal: d.geo.attributes.normal ? d.geo.attributes.normal.array : null, uv: d.geo.attributes.uv ? d.geo.attributes.uv.array : null, index: d.geo.index ? d.geo.index.array : null }]);
+  const firstId = await bloodLoadGeometry(g);
+  const matId = engine.geo[ABI.G_MESH_TBL + firstId * ABI.MESH_HDR + ABI.MESH_MAT] | 0;
+  const slot = await engine.addTexture(GT + 'uv_grid_opengl.jpg');
+  engine.setMaterialTex(matId, slot);
+  for (const s of d.snap) engine.spawn(firstId, s[0], s[1], s[2], s[3]);
+  engine.setCamera([0, 0, 320], [0, 0, 0], [0, 1, 0], 45 * Math.PI / 180, 1, 2000);
+  const t3 = d.t;
+  return {
+    threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
+    bloodFrame: () => { engine.render(); },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+  };
+}
+
+// ═══ 5j. 32-mesh multi-draw scene ═══════════════════════════════════════════
+// 32 separate small meshes (distinct geometries) — exercises many draw commands.
+let manyData = null;
+async function setupMany() {
+  if (!manyData) {
+    const cam = new THREE.PerspectiveCamera(45, W / H, 1, 2000);
+    cam.position.set(0, 0, 600);
+    const t = makeThree(cam);
+    t.scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const pl = new THREE.PointLight(0xffffff, 3, 0, 0); cam.add(pl); t.scene.add(cam);
+    const material = new THREE.MeshPhongMaterial({ color: 0x44aa88 });
+    const geoms = [];
+    for (let i = 0; i < 32; i++) {
+      const g = new THREE.SphereGeometry(18 + (i % 5) * 3, 8 + (i % 4), 6 + (i % 3));
+      g.translate((i % 8 - 3.5) * 70, (Math.floor(i / 8) - 1.5) * 70, 0);
+      geoms.push(g);
+      t.scene.add(new THREE.Mesh(g, material));
+    }
+    manyData = { t, geoms };
+  }
+  await newEngine();
+  const d = manyData;
+  const g = encodeGltfMany(d.geoms.map(geo => ({ position: geo.attributes.position.array, normal: geo.attributes.normal ? geo.attributes.normal.array : null, uv: geo.attributes.uv ? geo.attributes.uv.array : null, index: geo.index ? geo.index.array : null })));
+  const firstId = await bloodLoadGeometry(g);
+  for (let i = 0; i < d.geoms.length; i++) engine.spawn(firstId + i, 0, 0, 0, 1);
+  engine.setCamera([0, 0, 600], [0, 0, 0], [0, 1, 0], 45 * Math.PI / 180, 1, 2000);
+  const t3 = d.t;
+  return {
+    threeFrame: () => t3.renderer.render(t3.scene, t3.camera),
+    bloodFrame: () => { engine.render(); },
+    info: () => ({ threeCalls: t3.renderer.info.render.calls, threeTris: t3.renderer.info.render.triangles, visible: engine.state[ABI.H_VISIBLE] }),
+    mem: () => ({ scene: engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0, blood: engine.e.memory.buffer.byteLength + (engine.glMem ? engine.glMem.mesh + engine.glMem.tex : 0), three: threeBytes(t3.scene), heap: threeHeap() }),
+  };
+}
+
 // ═══ 5g. webgl_texture_grid ═════════════════════════════════════════════════
 // Official-style textured quads (webgl_texture_filter family): 12 textured
 // planes sharing one uv_grid texture; weblood side uploads the same texture
@@ -1009,6 +1124,9 @@ const scenarios = [
   { id: 'buffergeometry_uint',         group: 'geoms',    label: 'webgl_buffergeometry_uint — 2 000 random triangles (indexed, static)', setup: () => setupUint() },
   { id: 'lod_scene',                   group: 'geoms',    label: 'webgl_lod — 8 THREE.LOD objects, 3 sphere detail levels by distance', setup: () => setupLod() },
   { id: 'texture_grid',                group: 'geoms',    label: 'webgl_texture_grid — 12 textured planes sharing one uv_grid texture', setup: () => setupTexGrid() },
+  { id: 'geometry_tube',               group: 'geoms',    label: 'webgl_geometry_tube — static CatmullRom TubeGeometry (200 x 8)', setup: () => setupTube() },
+  { id: 'instancing_textured_512',     group: 'instperf', label: 'instancing + texture — 512 textured unit boxes (static)', setup: () => setupInstTex() },
+  { id: 'multi_mesh_32',               group: 'geoms',    label: 'multi-draw — 32 separate meshes (distinct geometries, static)', setup: () => setupMany() },
   { id: 'animation_skinning_blending', group: 'anim',     label: 'webgl_animation_skinning_blending — Xbot.glb, 2-clip crossfade (H_ANIM_W 0.5)', setup: () => setupXbot() },
   { id: 'geometry_extrude_shapes',     group: 'extrude',  label: 'webgl_geometry_extrude_shapes — 3 extruded shapes (render only)', setup: () => setupExtrude() },
 ];
