@@ -152,7 +152,7 @@ export class Object3D {
     this.scale = new Vector3(1, 1, 1); this.up = new Vector3(0, 1, 0);
     this.children = []; this.parent = null; this.visible = true; this.userData = {};
     this.castShadow = false; this.receiveShadow = false; this.frustumCulled = true; this.renderOrder = 0;
-    this.matrix = new Matrix4(); this.matrixWorld = new Matrix4(); this.quaternion = { x: 0, y: 0, z: 0, w: 1 };
+    this.matrix = new Matrix4(); this.matrixWorld = new Matrix4(); this.quaternion = { x: 0, y: 0, z: 0, w: 1 }; this.layers = new Layers(); this.frustumCulled = true;
     this._target = null; this._wp = new Vector3(); this._wq = [0, 0, 0, 1]; this._ws = new Vector3(1, 1, 1);
   }
   add(...objs) { for (const o of objs.flat()) { if (!o) continue; if (o.parent) o.parent.remove(o); o.parent = this; this.children.push(o); } return this; }
@@ -275,6 +275,15 @@ export class Box3 {
   union(b) { this.min.min(b.min); this.max.max(b.max); return this; }
   applyMatrix4(m) { return this; }
   setFromPoints(pts) { this.makeEmpty(); for (const p of pts) this.expandByPoint(p); return this; }
+}
+export class Layers {
+  constructor() { this.mask = 1; }
+  set(c) { this.mask = (1 << c) >>> 0; return this; }
+  enable(c) { this.mask |= (1 << c); return this; }
+  enableAll() { this.mask = 0xffffffff; return this; }
+  disable(c) { this.mask &= ~(1 << c); return this; }
+  test(l) { return (this.mask & l.mask) !== 0; }
+  toggle(c) { this.mask ^= (1 << c); return this; }
 }
 export class Matrix3 extends Float32Array {
   constructor() { super(9); this[0]=this[4]=this[8]=1; }
@@ -645,6 +654,7 @@ export class WebGLRenderer {
     this._gaps = new Set();
     this.debug = { checkShaderErrors: true };
     this.extensions = { has: () => false, get: () => null, init: () => {} };
+    this.properties = { get: () => ({ programs: null }) };
     window.__threeCompat.renderer = this;
     this.info = { render: { calls: 0, triangles: 0, frame: 0 }, memory: { geometries: 0, textures: 0 }, programs: [] };
     this._init();
