@@ -3,7 +3,15 @@ Package {
     name: "kernel"
     src: "."
     entry: "wl.root.root"
+    deps: [
+        Dep { name: "wl.math" }
+        Dep { name: "wl.pool" }
+        Dep { name: "wl.scene" }
+        Dep { name: "wl.sim" }
+        Dep { name: "wl.cull" }
+        Dep { name: "wl.drawlist" }
+    ]
     caps: []
     test_caps: []
-    ffi: Ffi { symbols: ["wl_version", "wl_root"] }
+    ffi: Ffi { symbols: ["wl_version", "wl_reset", "wl_step", "wl_render", "wl_root"] }
 }

@@ -1,19 +1,53 @@
-/// Root export anchor for the weblood kernel.
+/// Root export anchor for the weblood kernel — the whole ABI v1 surface.
 ///
-/// Every ABI export lives in a kernel package and is re-exported here (Phase 2+).
-/// The anchor keeps the export set alive in the cdylib (same pattern as
-/// bench/wasm/blood's `bench.wasm.root` in the Blood repo).
+/// The host allocates four f32 regions with `blood_alloc` and calls:
+///   wl_reset(state, seed)                fresh world
+///   wl_step(state, input, dt) -> u32     fixed-step simulation
+///   wl_render(state, view, drawlist) -> u32   cull + emit instances, writes VP into view
+///   wl_version() -> u32                  ABI version
 namespace wl.root
 
-/// ABI version: bump on any layout change in docs/ARCHITECTURE.md.
+/// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 1 }
+pub fn version() -> u32 { 1u32 }
+
+/// Initialises the state region for a fresh run (seed is stored, unused by the
+/// current deterministic spawn sequence).
+@export("wl_reset")
+pub fn wl_reset(mut state: [f32], seed: f32) {
+    wl.sim.reset(mut state, seed)
+}
+
+/// One host frame: input edges + fixed 60 Hz sub-steps. Returns the sub-step count.
+@export("wl_step")
+pub fn wl_step(mut state: [f32], input: [f32], dt: f32) -> u32 {
+    wl.sim.step(mut state, input, dt)
+}
+
+/// Builds the view-projection matrix from the view region (eye/target/up/fov/
+/// aspect/near/far), writes it back to view[V_VP..V_VP+16] for the host's
+/// uniform, then culls and emits the draw list. Returns the instance count.
+@export("wl_render")
+pub fn wl_render(mut state: [f32], mut view: [f32], mut dl: [f32]) -> u32 {
+    let eye = wl.math.Vec3.new(view[0], view[1], view[2])
+    let target = wl.math.Vec3.new(view[3], view[4], view[5])
+    let up = wl.math.Vec3.new(view[6], view[7], view[8])
+    let view_m = wl.math.Mat4.look_at(eye, target, up)
+    let proj = wl.math.Mat4.perspective(view[9], view[10], view[11], view[12])
+    let vp = proj.mul(view_m)
+    let k: u64 = 0
+    while k < 16u64 {
+        view[16 + k] = vp.m[k]
+        k += 1
+    }
+    wl.drawlist.emit(mut state, vp, mut dl)
+}
 
 /// Keep-alive anchor for the export set.
 @export("wl_root")
 pub fn root(flag: u32) -> u32 {
-    if flag == 0x574c_3131 {
+    if flag == 0x574c_3131u32 {
         let _ = version()
     }
-    0x574c_3131
+    0x574c_3131u32
 }

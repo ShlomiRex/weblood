@@ -1,5 +1,6 @@
-/// wl.sim — see docs/PLAN.md Phase 1-4. Sugar-free: no capabilities, no FFI.
+/// wl.sim — fixed-step simulation (tunnel-runner rules, input edges, spawning, collision).
 Package {
     name: "wl.sim"
+    deps: [Dep { name: "wl.math" }, Dep { name: "wl.scene" }, Dep { name: "wl.pool" }]
     caps: []
 }

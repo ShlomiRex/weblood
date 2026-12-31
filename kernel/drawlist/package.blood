@@ -1,5 +1,6 @@
-/// wl.drawlist — see docs/PLAN.md Phase 1-4. Sugar-free: no capabilities, no FFI.
+/// wl.drawlist — backend-neutral draw commands + per-instance records.
 Package {
     name: "wl.drawlist"
+    deps: [Dep { name: "wl.math" }, Dep { name: "wl.scene" }, Dep { name: "wl.cull" }]
     caps: []
 }

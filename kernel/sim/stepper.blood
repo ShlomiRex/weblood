@@ -1,0 +1,305 @@
+/// Tunnel-runner simulation on the entity tables — fixed 60 Hz sub-steps,
+/// deterministic spawn sequence, edge-triggered input, lane-space collision.
+///
+/// Ownership: scene state lives entirely in the `state` region slice; this
+/// package owns the header fields H_* and the entity AUX slots for obstacles
+/// ([lane, half, spawn_seq, -]) and the player ([target_lane, half, -, -]).
+namespace wl.sim
+
+pub const LANE_X: [f32; 3] = [-1.4, 0.0, 1.4]
+pub const SPAWN_Z: f32 = 46.0
+pub const CULL_Z: f32 = -3.0
+pub const STEP: f32 = 0.016666668
+pub const DEFAULT_CAP: f32 = 500.0
+pub const MAX_SUBSTEPS: u64 = 8u64
+pub const MAX_SPAWNS_PER_STEP: u64 = 256u64
+
+/// Fresh world. Deterministic: same seed ⇒ same run (the spawn sequence is
+/// index-driven, not RNG-driven; the seed is stored for future variants).
+@budget(max_heap_allocs: 0)
+pub fn reset(mut state: [f32], seed: f32) {
+    let i: u64 = 0
+    while i < wl.scene.STATE_FLOATS {
+        state[i] = 0.0
+        i += 1
+    }
+    state[wl.scene.H_ALIVE] = 1.0
+    state[wl.scene.H_SPEED] = 7.0
+    state[wl.scene.H_TARGET_LANE] = 1.0
+    state[wl.scene.H_CAP] = DEFAULT_CAP
+    state[wl.scene.H_SEED] = seed
+    // The player ship: a small cyan box at the lane-1 position, z = 0.
+    let h = wl.scene.spawn(mut state, wl.scene.KIND_PLAYER, 0.0)
+    state[wl.scene.H_PLAYER_H] = h.to_f32()
+    wl.scene.set_pos(mut state, h, wl.math.Vec3.new(0.0, -0.35, 0.0))
+    wl.scene.set_scale(mut state, h, wl.math.Vec3.new(0.35, 0.25, 0.35))
+    wl.scene.set_tint(mut state, h, wl.math.Vec3.new(0.31, 0.86, 1.0))
+    wl.scene.set_aux(mut state, h, 0, 1.0)
+    wl.scene.set_aux(mut state, h, 1, 0.35)
+}
+
+/// Edge-triggered input: only a key that was up last call acts (one lane
+/// change per press, one restart per press).
+@budget(max_heap_allocs: 0)
+fn handle_input(mut state: [f32], input: [f32]) {
+    if input.len == 0u64 { return }
+    let keys: u64 = input[wl.scene.I_KEYS].to_u64()
+    let prev: u64 = state[wl.scene.H_PREV_KEYS].to_u64()
+    let pressed: u64 = keys - (keys & prev)
+    if (pressed & wl.scene.KEY_LEFT) != 0u64 {
+        if state[wl.scene.H_TARGET_LANE] > 0.5 { state[wl.scene.H_TARGET_LANE] -= 1.0 }
+    }
+    if (pressed & wl.scene.KEY_RIGHT) != 0u64 {
+        if state[wl.scene.H_TARGET_LANE] < 1.5 { state[wl.scene.H_TARGET_LANE] += 1.0 }
+    }
+    if (pressed & wl.scene.KEY_RESTART) != 0u64 {
+        let sd: f32 = state[wl.scene.H_SEED]
+        reset(mut state, sd)
+        state[wl.scene.H_PREV_KEYS] = 0.0
+        return
+    }
+    state[wl.scene.H_PREV_KEYS] = keys.to_f32()
+    state[wl.scene.H_TARGET_LANE] = state[wl.scene.H_TARGET_LANE]
+}
+
+/// One deterministic spawn: lane + width from the spawn index.
+@budget(max_heap_allocs: 0)
+fn spawn_obstacle(mut state: [f32]) -> bool {
+    let h = wl.scene.spawn(mut state, wl.scene.KIND_OBSTACLE, 0.0)
+    if h == 0u64 { return false }
+    let idx: u64 = state[wl.scene.H_SPAWN_INDEX].to_u64()
+    let lane: u64 = (idx * 7u64 + idx / 2u64) % 3u64
+    let half: f32 = if (idx * 5u64 + idx / 7u64) % 4u64 == 0u64 { 0.55 } else { 0.38 }
+    wl.scene.set_pos(mut state, h, wl.math.Vec3.new(LANE_X[lane], 0.1, SPAWN_Z))
+    wl.scene.set_scale(mut state, h, wl.math.Vec3.new(half, half, half))
+    wl.scene.set_tint(mut state, h, wl.math.Vec3.new(0.9215686, 0.3529412, 0.3921569))
+    wl.scene.set_aux(mut state, h, 0, lane.to_f32())
+    wl.scene.set_aux(mut state, h, 1, half)
+    wl.scene.set_aux(mut state, h, 2, idx.to_f32())
+    state[wl.scene.H_SPAWN_INDEX] += 1.0
+    true
+}
+
+/// One simulation tick (1/60 s): advance the world, collide, spawn to budget.
+@budget(max_heap_allocs: 0)
+fn do_step(mut state: [f32]) {
+    if state[wl.scene.H_ALIVE] < 0.5 { return }
+    let dz: f32 = state[wl.scene.H_SPEED] * STEP
+    state[wl.scene.H_DIST] += dz
+    state[wl.scene.H_SPEED] += 0.02
+    // Smooth lane change.
+    let target: f32 = LANE_X[state[wl.scene.H_TARGET_LANE].to_u64()]
+    state[wl.scene.H_PLAYER_X] += (target - state[wl.scene.H_PLAYER_X]) * 0.25
+    let ph: u64 = state[wl.scene.H_PLAYER_H].to_u64()
+    if wl.scene.alive(state, ph) {
+        let pp = wl.scene.pos(state, ph)
+        wl.scene.set_pos(mut state, ph, wl.math.Vec3.new(state[wl.scene.H_PLAYER_X], pp.y, pp.z))
+    }
+    // Obstacles: move toward the camera, cull passed ones, test lane collision.
+    let active: u64 = 0
+    let i: u64 = 0
+    while i < wl.scene.ENT_CAP {
+        if state[wl.scene.ENT_FLAGS + i] > 0.5 {
+            let h = i + 1u64
+            let b = wl.scene.ENT_DATA + i * wl.scene.ENT_STRIDE
+            if state[b + wl.scene.E_KIND] == wl.scene.KIND_OBSTACLE {
+                let z: f32 = state[b + wl.scene.E_POS_X + 2] - dz
+                state[b + wl.scene.E_POS_X + 2] = z
+                let half: f32 = state[b + wl.scene.E_AUX + 1]
+                let lane_x: f32 = state[b + wl.scene.E_POS_X]
+                if z < CULL_Z {
+                    let _ = wl.scene.despawn(mut state, h)
+                } else {
+                    if z > 0.0 && z < 1.0 {
+                        if (lane_x - state[wl.scene.H_PLAYER_X]).abs() < half + 0.3 {
+                            state[wl.scene.H_ALIVE] = 0.0
+                        }
+                    }
+                    active += 1
+                }
+            }
+        }
+        i += 1
+    }
+    // Spawn to the budget (fast catch-up, capped per step).
+    let cap: u64 = state[wl.scene.H_CAP].to_u64()
+    let spawns: u64 = 0
+    while active + spawns < cap && spawns < MAX_SPAWNS_PER_STEP {
+        if !spawn_obstacle(mut state) { break }
+        spawns += 1
+    }
+    state[wl.scene.H_ACTIVE] = (active + spawns).to_f32()
+    state[wl.scene.H_FRAME] += 1.0
+}
+
+/// Host entry: handles input once, then runs as many fixed 1/60 sub-steps as
+/// `dt` buys (clamped to [0, 0.1] s and 8 sub-steps; excess backlog is dropped).
+@budget(max_heap_allocs: 0)
+pub fn step(mut state: [f32], input: [f32], dt: f32) -> u32 {
+    handle_input(mut state, input)
+    let d: f32 = if dt < 0.0 { 0.0 } else { if dt > 0.1 { 0.1 } else { dt } }
+    state[wl.scene.H_ACC] += d
+    let s: u64 = 0
+    while s < MAX_SUBSTEPS && state[wl.scene.H_ACC] >= STEP {
+        do_step(mut state)
+        state[wl.scene.H_ACC] -= STEP
+        s += 1
+    }
+    if state[wl.scene.H_ACC] > STEP { state[wl.scene.H_ACC] = STEP }
+    s.to_u32()
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "reset spawns the player and starts alive at lane 1" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        reset(mut st, 1.0)
+        assert st[wl.scene.H_ALIVE] == 1.0
+        assert st[wl.scene.H_TARGET_LANE] == 1.0
+        assert st[wl.scene.H_SPEED] == 7.0
+        assert st[wl.scene.H_PLAYER_H] == 1.0
+        assert wl.scene.alive(st, 1)
+        assert wl.scene.kind(st, 1) == wl.scene.KIND_PLAYER
+        assert wl.scene.count(st) == 1
+    }
+}
+
+test "one tick advances distance, speed and the player position" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let inp: [f32; 16] = [0.0; 16]
+        reset(mut st, 1.0)
+        let n = step(mut st, inp, STEP)
+        assert n == 1
+        assert st[wl.scene.H_DIST] > 0.0
+        assert (st[wl.scene.H_SPEED] - 7.02).abs() < 0.0001
+        assert st[wl.scene.H_FRAME] == 1.0
+        // the player moved toward lane 1's x (it starts centered already)
+        assert wl.scene.pos(st, 1).x == 0.0
+    }
+}
+
+test "a big dt runs at most 8 sub-steps and drops backlog" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let inp: [f32; 16] = [0.0; 16]
+        reset(mut st, 1.0)
+        // dt clamps to 0.1 s -> 6 sub-steps at 1/60
+        let n = step(mut st, inp, 0.5)
+        assert n == 6
+        assert st[wl.scene.H_FRAME] == 6.0
+        assert st[wl.scene.H_ACC] <= STEP
+    }
+}
+
+test "restart key resets the world and keeps the seed" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let inp: [f32; 16] = [0.0; 16]
+        reset(mut st, 42.0)
+        let _ = step(mut st, inp, STEP)
+        assert st[wl.scene.H_FRAME] == 1.0
+        inp[wl.scene.I_KEYS] = wl.scene.KEY_RESTART.to_f32()
+        let _ = step(mut st, inp, 0.0)
+        assert st[wl.scene.H_FRAME] == 0.0
+        assert st[wl.scene.H_SEED] == 42.0
+        assert st[wl.scene.H_DIST] == 0.0
+    }
+}
+
+test "left and right edges clamp the lane and only fire on the rising edge" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let inp: [f32; 16] = [0.0; 16]
+        reset(mut st, 1.0)
+        inp[wl.scene.I_KEYS] = wl.scene.KEY_LEFT.to_f32()
+        let _ = step(mut st, inp, 0.0)
+        assert st[wl.scene.H_TARGET_LANE] == 0.0
+        // held: no second change, and clamped at 0
+        let _ = step(mut st, inp, 0.0)
+        assert st[wl.scene.H_TARGET_LANE] == 0.0
+        // release then press right three times: 0 -> 1 -> 2 -> clamped 2
+        inp[wl.scene.I_KEYS] = 0.0
+        let _ = step(mut st, inp, 0.0)
+        inp[wl.scene.I_KEYS] = wl.scene.KEY_RIGHT.to_f32()
+        let _ = step(mut st, inp, 0.0)
+        inp[wl.scene.I_KEYS] = 0.0
+        let _ = step(mut st, inp, 0.0)
+        inp[wl.scene.I_KEYS] = wl.scene.KEY_RIGHT.to_f32()
+        let _ = step(mut st, inp, 0.0)
+        assert st[wl.scene.H_TARGET_LANE] == 2.0
+        inp[wl.scene.I_KEYS] = 0.0
+        let _ = step(mut st, inp, 0.0)
+        inp[wl.scene.I_KEYS] = wl.scene.KEY_RIGHT.to_f32()
+        let _ = step(mut st, inp, 0.0)
+        assert st[wl.scene.H_TARGET_LANE] == 2.0
+    }
+}
+
+test "an obstacle hitting the player in its lane kills the run" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let inp: [f32; 16] = [0.0; 16]
+        reset(mut st, 1.0)
+        // spawn one obstacle directly in the player's lane, in the collision band
+        let h = wl.scene.spawn(mut st, wl.scene.KIND_OBSTACLE, 0.0)
+        wl.scene.set_pos(mut st, h, wl.math.Vec3.new(0.0, 0.1, 0.5))
+        wl.scene.set_scale(mut st, h, wl.math.Vec3.new(0.38, 0.38, 0.38))
+        wl.scene.set_aux(mut st, h, 1, 0.38)
+        let _ = step(mut st, inp, STEP)
+        assert st[wl.scene.H_ALIVE] == 0.0
+    }
+}
+
+test "an obstacle in another lane does not kill the player" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let inp: [f32; 16] = [0.0; 16]
+        reset(mut st, 1.0)
+        let h = wl.scene.spawn(mut st, wl.scene.KIND_OBSTACLE, 0.0)
+        wl.scene.set_pos(mut st, h, wl.math.Vec3.new(1.4, 0.1, 0.5))
+        wl.scene.set_scale(mut st, h, wl.math.Vec3.new(0.38, 0.38, 0.38))
+        wl.scene.set_aux(mut st, h, 1, 0.38)
+        let _ = step(mut st, inp, STEP)
+        assert st[wl.scene.H_ALIVE] == 1.0
+    }
+}
+
+test "the simulation fills to cap deterministically" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let inp: [f32; 16] = [0.0; 16]
+        reset(mut st, 1.0)
+        let i: u64 = 0
+        while i < 5u64 {
+            let _ = step(mut st, inp, STEP)
+            i += 1
+        }
+        // 500-cap plus the player entity
+        assert wl.scene.count(st) == 501
+        assert st[wl.scene.H_ACTIVE] == 500.0
+        assert st[wl.scene.H_ALIVE] == 1.0
+    }
+}
+
+test "600-step state checksum is pinned (must equal the wasm value)" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let inp: [f32; 16] = [0.0; 16]
+        reset(mut st, 1.0)
+        let i: u64 = 0
+        while i < 600u64 {
+            let _ = step(mut st, inp, STEP)
+            i += 1
+        }
+        let h: u64 = 0xcbf29ce484222325
+        let j: u64 = 0
+        while j < wl.scene.STATE_FLOATS {
+            h = wl.math.rng_fold(h, st[j].to_bits().to_u64())
+            j += 1
+        }
+        // Pinned: equals bench/sums.tsv and the wasm hash (verified bit-exact).
+        assert h == 4968370717843453237
+    }
+}

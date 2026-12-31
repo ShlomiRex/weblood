@@ -1,0 +1,118 @@
+/// Draw-list emission — culls scene entities and writes the backend-neutral
+/// command + instance stream the host uploads to the GPU.
+///
+/// Instance record (wl.scene.INST_STRIDE = 16): x y z, qx qy qz qw, sx sy sz,
+/// r g b a, mesh_id, pad.
+namespace wl.drawlist
+
+/// Emits the visible set of `state` under `vp` into `dl`.
+/// Returns the instance count (0 means nothing to draw).
+@budget(max_heap_allocs: 0)
+pub fn emit(mut state: [f32], vp: wl.math.Mat4, mut dl: [f32]) -> u32 {
+    let planes: [f32; 24] = [0.0; 24]
+    wl.cull.extract(vp, mut planes)
+    let count: u64 = 0
+    let i: u64 = 0
+    while i < wl.scene.ENT_CAP {
+        if state[wl.scene.ENT_FLAGS + i] > 0.5 {
+            let b = wl.scene.ENT_DATA + i * wl.scene.ENT_STRIDE
+            let px = state[b + wl.scene.E_POS_X]
+            let py = state[b + wl.scene.E_POS_X + 1]
+            let pz = state[b + wl.scene.E_POS_X + 2]
+            let sx = state[b + wl.scene.E_SCALE_X]
+            let sy = state[b + wl.scene.E_SCALE_X + 1]
+            let sz = state[b + wl.scene.E_SCALE_X + 2]
+            let m: f32 = sx
+            if sy > m { m = sy }
+            if sz > m { m = sz }
+            // bounding sphere of a cube of half-extent m
+            let r: f32 = m * 0.8660254
+            if wl.cull.sphere_visible(planes, px, py, pz, r) {
+                let w = wl.scene.D_INST + count * wl.scene.INST_STRIDE
+                dl[w] = px
+                dl[w + 1] = py
+                dl[w + 2] = pz
+                dl[w + 3] = state[b + wl.scene.E_QUAT_X]
+                dl[w + 4] = state[b + wl.scene.E_QUAT_X + 1]
+                dl[w + 5] = state[b + wl.scene.E_QUAT_X + 2]
+                dl[w + 6] = state[b + wl.scene.E_QUAT_X + 3]
+                dl[w + 7] = sx
+                dl[w + 8] = sy
+                dl[w + 9] = sz
+                dl[w + 10] = state[b + wl.scene.E_TINT_R]
+                dl[w + 11] = state[b + wl.scene.E_TINT_R + 1]
+                dl[w + 12] = state[b + wl.scene.E_TINT_R + 2]
+                dl[w + 13] = state[b + wl.scene.E_TINT_R + 3]
+                dl[w + 14] = state[b + wl.scene.E_MESH]
+                dl[w + 15] = 0.0
+                count += 1
+            }
+        }
+        i += 1
+    }
+    dl[wl.scene.D_INST_COUNT] = count.to_f32()
+    dl[wl.scene.D_CMD_COUNT] = if count > 0u64 { 1.0 } else { 0.0 }
+    // One command: draw_instanced(op 0), mesh 0, material 0, first 0, count.
+    dl[wl.scene.D_CMDS] = 0.0
+    dl[wl.scene.D_CMDS + 1] = 0.0
+    dl[wl.scene.D_CMDS + 2] = 0.0
+    dl[wl.scene.D_CMDS + 3] = 0.0
+    dl[wl.scene.D_CMDS + 4] = count.to_f32()
+    state[wl.scene.H_VISIBLE] = count.to_f32()
+    count.to_u32()
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+fn test_vp() -> wl.math.Mat4 {
+    let view = wl.math.Mat4.look_at(wl.math.Vec3.new(0.0, 1.0, -4.0), wl.math.Vec3.new(0.0, 0.3, 10.0), wl.math.Vec3.new(0.0, 1.0, 0.0))
+    let proj = wl.math.Mat4.perspective(1.0472, 1.5, 0.3, 60.0)
+    proj.mul(view)
+}
+
+test "a visible entity becomes one instance record" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let dl = std.slice.new<f32>(wl.scene.DRAWLIST_FLOATS, 0.0)
+        let h = wl.scene.spawn(mut st, wl.scene.KIND_OBSTACLE, 0.0)
+        wl.scene.set_pos(mut st, h, wl.math.Vec3.new(-1.4, 0.1, 20.0))
+        wl.scene.set_scale(mut st, h, wl.math.Vec3.new(0.55, 0.55, 0.55))
+        wl.scene.set_tint(mut st, h, wl.math.Vec3.new(0.9, 0.3, 0.4))
+        let n = emit(mut st, test_vp(), mut dl)
+        assert n == 1
+        assert dl[wl.scene.D_INST_COUNT] == 1.0
+        assert dl[wl.scene.D_CMD_COUNT] == 1.0
+        let w = wl.scene.D_INST
+        assert dl[w] == -1.4 && dl[w + 1] == 0.1 && dl[w + 2] == 20.0
+        assert dl[w + 6] == 1.0
+        assert dl[w + 7] == 0.55 && dl[w + 9] == 0.55
+        assert dl[w + 10] == 0.9 && dl[w + 13] == 1.0
+        assert dl[w + 14] == 0.0
+        assert st[wl.scene.H_VISIBLE] == 1.0
+        assert dl[wl.scene.D_CMDS + 4] == 1.0
+    }
+}
+
+test "entities behind the camera are culled from the draw list" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let dl = std.slice.new<f32>(wl.scene.DRAWLIST_FLOATS, 0.0)
+        let a = wl.scene.spawn(mut st, wl.scene.KIND_OBSTACLE, 0.0)
+        wl.scene.set_pos(mut st, a, wl.math.Vec3.new(0.0, 0.1, -30.0))
+        let b = wl.scene.spawn(mut st, wl.scene.KIND_OBSTACLE, 0.0)
+        wl.scene.set_pos(mut st, b, wl.math.Vec3.new(0.0, 0.1, 20.0))
+        let n = emit(mut st, test_vp(), mut dl)
+        assert n == 1
+        assert st[wl.scene.H_VISIBLE] == 1.0
+    }
+}
+
+test "empty scene emits no command" {
+    provide { std.mem.Arena } {
+        let st = std.slice.new<f32>(wl.scene.STATE_FLOATS, 0.0)
+        let dl = std.slice.new<f32>(wl.scene.DRAWLIST_FLOATS, 0.0)
+        let n = emit(mut st, test_vp(), mut dl)
+        assert n == 0
+        assert dl[wl.scene.D_CMD_COUNT] == 0.0
+    }
+}
