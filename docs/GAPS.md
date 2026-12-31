@@ -19,7 +19,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Native Metal renderer | ⚠ | host exists; same feature level as WGPU (§12) |
 | XR / WebXR (VR, AR) | ❌ | no stereo/camera rig support |
 | Antialias / MSAA | ⚠ | GL context `antialias` only; no MSAA render targets |
-| Output color space (sRGB / Linear) management | ❌ | no linear workflow; textures uploaded RGBA8, gamma done only via tone mapping |
+| Output color space (sRGB / Linear) management | ✅ GL | G2: `{srgb:true}` -> SRGB8_ALPHA8 decode, glTF baseColor/emissive auto-tag, `setColorManagement(true)` linear->sRGB output encode (gated; default off keeps golden) |
 | Tone mapping (Linear/Reinhard/Cineon/ACES/AgX/Neutral) + exposure | ✅ GL | `setToneMapping(on, exposure, mode)`: aces (default, unchanged formula) / reinhard / cineon / agx (approximate) / neutral (Khronos PBR neutral) / linear, + exposure; probe: 6 modes distinct avgs; off restores exact no-tone pixels |
 | Logarithmic depth buffer | ❌ | plain depth |
 | Transparent sorting / blending modes | ❌ | opaque only, no alpha blending/sorting |
@@ -29,7 +29,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Read back render targets / pixels API | ⚠ | golden() only (fixed 256×256 path) |
 | Cube / array / depth render targets | ❌ | 2D RGBA only |
 | Depth textures, shadow map formats | ⚠ | single shadow map (16-bit depth renderbuffer) |
-| Texture anisotropy (EXT_texture_filter_anisotropic) | ❌ | trilinear only |
+| Texture anisotropy (EXT_texture_filter_anisotropic) | ✅ GL | G2: `{aniso:N}` on addTexture/setTextureParams, clamped to device max |
 | Pixel ratio / resize | ✅ | resize(w,h,dpr) |
 | WebGLRenderer.info | ⚠ | host exposes glMem + state counters, not full info |
 
