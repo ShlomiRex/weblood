@@ -1,28 +1,30 @@
-## Results — 2026-12-31, ABI v10.1 (baseColor-only texture decode), Chrome/Metal, 1024×640
+## Results — 2026-12-31, ABI v10.2 (exact-size geo growth), Chrome/Metal, 1024×640
 
 | official example scenario | weblood ms | three.js ms | speedup | weblood RAM | three data |
 |---|---|---|---|---|---|
-| instancing_performance — 1 000 static | 0.0010 | 0.0018 | **1.83×** | 1.94 MB | 0.08 MB |
-| instancing_performance — 4 000 static | 0.0005 | 0.0018 | **3.67×** | 1.94 MB | 0.26 MB |
-| instancing_dynamic — 1 000 (JS update/frame) | 0.0718 | 0.1483 | **2.06×** | 1.94 MB | 0.08 MB |
-| instancing_dynamic — 3 375 (JS update/frame) | 0.2420 | 0.5340 | **2.21×** | 1.94 MB | 0.22 MB |
-| loader_gltf — DamagedHelmet | 0.0012 | 0.0030 | **2.57×** | **25.25 MB** | 106.93 MB |
-| geometry_terrain — 256×256 | 0.0005 | 0.0020 | **4.00×** | 13.26 MB | 8.81 MB |
-| geometries — 12 primitives, orbit cam + rotation | 0.0050 | 0.0145 | **2.90×** | 7.38 MB | 5.48 MB |
-| geometry_extrude_shapes — 3 extruded shapes | 0.0007 | 0.0047 | **7.00×** | 2.88 MB | 0.43 MB |
+| instancing_performance — 1 000 static | 0.0010 | 0.0018 | **1.83×** | 1.75 MB | 0.08 MB |
+| instancing_performance — 4 000 static | 0.0003 | 0.0028 | **8.50×** | 1.75 MB | 0.26 MB |
+| instancing_dynamic — 1 000 (JS update/frame) | 0.0718 | 0.1490 | **2.07×** | 1.75 MB | 0.08 MB |
+| instancing_dynamic — 3 375 (JS update/frame) | 0.2417 | 0.5202 | **2.15×** | 1.75 MB | 0.22 MB |
+| loader_gltf — DamagedHelmet | 0.0008 | 0.0033 | **4.00×** | **24.69 MB** | 106.93 MB |
+| geometry_terrain — 256×256 | 0.0003 | 0.0030 | **9.00×** | 12.57 MB | 8.81 MB |
+| geometries — 12 primitives, orbit cam + rotation | 0.0055 | 0.0288 | **5.24×** | 7.45 MB | 5.48 MB |
+| geometry_extrude_shapes — 3 extruded shapes | 0.0005 | 0.0053 | **10.67×** | 2.69 MB | 0.43 MB |
 
-**CPU gate: PASS (1.83×–7×). RAM: we now beat three.js on the helmet (25 vs 107 MB — we
-decode only baseColorTexture; three decodes all 5 maps). Still larger on the others.**
+ABI v10.2: default geo region 65 536 → 16 384 f32 (64 KiB), exact-size growth
+(4 096-f32 granularity instead of power-of-two doubling). Measured floor: a
+wasm instance with **zero allocations is 1.06 MB** (Blood runtime/heap init);
+allocations show no padding (separate == packed == 1.94 MB at v10.1), so the
+remaining fixed cost is the Blood runtime itself, not our regions
+(state 0.59 + drawlist 0.07 + geo 0.06 + views ≈ 0.72 MB on top of 1.06).
 
-ABI v10.1 change: `loadGltf` decodes only the images referenced by a
-material's `baseColorTexture` (our shader doesn't sample normal/metalRough/AO/
-emissive yet). Helmet RAM 110.4 → 25.25 MB. CPU unchanged within noise.
-
-Rounds so far (weblood RAM): baseline 3.69→1.94 MB (ENT_CAP 8192→4096),
-terrain 25.0→17.3→13.3 MB (adaptive geo + one-shot sizing + 32-byte vertices),
-geometries 9.1→7.4, extrude 4.1→2.9, helmet 113.6→110.4→25.25.
-Remaining gap: kernel geo copy (terrain ~4 MB, helmet ~0.9 MB), ~1 MB wasm
-runtime floor vs three's per-scene-only footprint.
+weblood RAM trajectory: baseline 3.69 → 1.94 → 1.75 MB; terrain 25.0 → 17.3 →
+13.3 → 12.57; helmet 113.6 → 110.4 → 24.69; geometries 9.1 → 7.45; extrude
+4.1 → 2.69. RAM wins: helmet (24.69 vs 106.93, ~4.3× less — baseColor-only
+decode). Still larger: baseline (1.75 vs 0.08), terrain (12.57 vs 8.81),
+geometries (7.45 vs 5.48), extrude (2.69 vs 0.43) — remaining causes: 1.06 MB
+Blood runtime floor, kernel geo copy transient (terrain ~3.7 MB), 2× index
+width in geo (f32 vs u16).
 
 ## Results — 2026-12-31, ABI v9.2, Chrome/Metal, 1024×640
 

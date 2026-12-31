@@ -10,7 +10,7 @@
 export const ABI = {
   VERSION: 10,
   STATE_FLOATS: 148256, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 16912,
-  GEO_FLOATS: 2097152, MAX_GEO_FLOATS: 2097152, DEFAULT_GEO_FLOATS: 65536,
+  GEO_FLOATS: 2097152, MAX_GEO_FLOATS: 2097152, DEFAULT_GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)
   H_DIST: 0, H_SPEED: 1, H_PLAYER_X: 2, H_TARGET_LANE: 3, H_SPAWN_INDEX: 4,
   H_ALIVE: 5, H_FRAME: 6, H_ACC: 7, H_CAP: 8, H_SEED: 9, H_PREV_KEYS: 10,
@@ -151,10 +151,10 @@ export class Weblood {
         if ((p.attributes || {}).JOINTS_0 != null) floats += vc * 8;   // skin block
         if (p.indices != null && accs[p.indices]) floats += accs[p.indices].count | 0;
       }
-      const dataEnd = (this.geo[2] | 0) + 4096 + floats;
+      const dataEnd = (this.geo[2] | 0) + 512 + floats;
       if (dataEnd > this.geoCap) {
-        let cap = this.geoCap;
-        while (cap < dataEnd) cap *= 2;
+        // exact-size growth (16 KiB float granularity): no power-of-two overshoot
+        const cap = Math.ceil(dataEnd / 4096) * 4096;
         this._growGeo(Math.min(cap, ABI.MAX_GEO_FLOATS));
         this._invalidateDlist();
       }

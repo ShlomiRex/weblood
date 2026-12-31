@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: ABI v10.1 — RAM pass 3: glTF loads decode only baseColorTexture (helmet RAM 110→25 MB vs three 107 MB — first RAM win). CPU 1.83×–7× on all 8 official examples. Baseline 1.94 MB; terrain 13.3 vs 8.8; geometries 7.4 vs 5.5; extrude 2.9 vs 0.4 (bench/EXAMPLES.md).
+**Status: ABI v10.2 — RAM pass 4: exact-size geo growth + 64 KiB default geo region; baseline 1.94→1.75 MB, terrain 13.3→12.57, helmet 24.69 vs three 106.93 (4.3× less). Measured: 1.06 MB wasm floor is Blood runtime, allocator shows no padding. CPU gate PASS 1.83×–10.67× (bench/EXAMPLES.md).
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)
