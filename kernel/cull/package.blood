@@ -1,5 +1,6 @@
-/// wl.cull — see docs/PLAN.md Phase 1-4. Sugar-free: no capabilities, no FFI.
+/// wl.cull — frustum plane extraction and sphere tests.
 Package {
     name: "wl.cull"
+    deps: [Dep { name: "wl.math" }]
     caps: []
 }

@@ -1,0 +1,89 @@
+/// Frustum culling — six planes from the view-projection matrix (Gribb-Hartmann),
+/// sphere test against normalized planes. Planes are (a, b, c, d), inside is > 0.
+namespace wl.cull
+
+/// Extracts and normalizes the six frustum planes into `planes` (24 floats:
+/// left, right, bottom, top, near, far).
+@budget(max_heap_allocs: 0)
+pub fn extract(vp: wl.math.Mat4, mut planes: [f32]) {
+    let m = vp.m
+    // rows of the matrix, column-major storage: row r = (m[r], m[4+r], m[8+r], m[12+r])
+    let rr: [[f32; 4]; 6] = [
+        [m[3] - m[0], m[7] - m[4], m[11] - m[8], m[15] - m[12]],  // right
+        [m[3] + m[0], m[7] + m[4], m[11] + m[8], m[15] + m[12]],  // left
+        [m[3] - m[1], m[7] - m[5], m[11] - m[9], m[15] - m[13]],  // top
+        [m[3] + m[1], m[7] + m[5], m[11] + m[9], m[15] + m[13]],  // bottom
+        [m[3] + m[2], m[7] + m[6], m[11] + m[10], m[15] + m[14]], // near
+        [m[3] - m[2], m[7] - m[6], m[11] - m[10], m[15] - m[14]], // far
+    ]
+    let i: u64 = 0
+    while i < 6u64 {
+        let a = rr[i][0]
+        let b = rr[i][1]
+        let c = rr[i][2]
+        let d = rr[i][3]
+        let n: f32 = (a * a + b * b + c * c).sqrt()
+        let inv: f32 = if n > 0.0 { 1.0 / n } else { 0.0 }
+        planes[i * 4] = a * inv
+        planes[i * 4 + 1] = b * inv
+        planes[i * 4 + 2] = c * inv
+        planes[i * 4 + 3] = d * inv
+        i += 1
+    }
+}
+
+/// True when the sphere at (cx, cy, cz) with radius r is not fully outside any plane.
+@budget(max_heap_allocs: 0)
+pub fn sphere_visible(planes: [f32], cx: f32, cy: f32, cz: f32, r: f32) -> bool {
+    let i: u64 = 0
+    while i < 6u64 {
+        let a = planes[i * 4]
+        let b = planes[i * 4 + 1]
+        let c = planes[i * 4 + 2]
+        let d = planes[i * 4 + 3]
+        if a * cx + b * cy + c * cz + d < -r { return false }
+        i += 1
+    }
+    true
+}
+
+fn test_vp() -> wl.math.Mat4 {
+    let view = wl.math.Mat4.look_at(wl.math.Vec3.new(0.0, 1.0, -4.0), wl.math.Vec3.new(0.0, 0.3, 10.0), wl.math.Vec3.new(0.0, 1.0, 0.0))
+    let proj = wl.math.Mat4.perspective(1.0472, 1.5, 0.3, 60.0)
+    proj.mul(view)
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "point in front of the camera is visible" {
+    let vp = test_vp()
+    let planes: [f32; 24] = [0.0; 24]
+    extract(vp, mut planes)
+    assert sphere_visible(planes, 0.0, 0.1, 20.0, 0.5)
+    assert sphere_visible(planes, 0.0, 0.1, 1.0, 0.5)
+}
+
+test "point behind the camera is culled" {
+    let vp = test_vp()
+    let planes: [f32; 24] = [0.0; 24]
+    extract(vp, mut planes)
+    assert !sphere_visible(planes, 0.0, 0.0, -20.0, 0.5)
+    assert !sphere_visible(planes, 0.0, 0.0, -10.0, 0.5)
+}
+
+test "point far to the side is culled, edge sphere still visible" {
+    let vp = test_vp()
+    let planes: [f32; 24] = [0.0; 24]
+    extract(vp, mut planes)
+    assert !sphere_visible(planes, 100.0, 0.0, 10.0, 0.5)
+    // just outside the right edge at z=10: a big enough sphere overlaps the frustum
+    assert sphere_visible(planes, 100.0, 0.0, 10.0, 200.0)
+}
+
+test "everything beyond the far plane is culled" {
+    let vp = test_vp()
+    let planes: [f32; 24] = [0.0; 24]
+    extract(vp, mut planes)
+    assert sphere_visible(planes, 0.0, 0.0, 40.0, 0.5)
+    assert !sphere_visible(planes, 0.0, 0.0, 200.0, 0.5)
+}

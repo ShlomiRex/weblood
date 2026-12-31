@@ -1,0 +1,191 @@
+/// Scene tables — entity SOA inside the state region, built on wl.pool.
+///
+/// Entity records live at state[ENT_DATA + slot*ENT_STRIDE]; liveness flags at
+/// state[ENT_FLAGS + slot]. Handles are 1-based (0 = none). The alloc cursor
+/// persists in state[H_ENT_CURSOR].
+namespace wl.scene
+
+@budget(max_heap_allocs: 0)
+pub fn ent_base(h: u64) -> u64 { ENT_DATA + (h - 1) * ENT_STRIDE }
+
+/// Allocates an entity slot with neutral defaults (identity pose, white tint,
+/// unit scale). Returns a handle >= 1, or 0 when the pool is full.
+@budget(max_heap_allocs: 0)
+pub fn spawn(mut state: [f32], kind: f32, mesh: f32) -> u64 {
+    let p = wl.pool.Pool.new(ENT_CAP, ENT_STRIDE)
+    p.cursor = state[H_ENT_CURSOR].to_u64()
+    let h = p.alloc(mut state[ENT_DATA..VIS_BASE])
+    state[H_ENT_CURSOR] = p.cursor.to_f32()
+    if h == 0u64 { return 0u64 }
+    let b = ent_base(h)
+    state[b + E_POS_X] = 0.0
+    state[b + E_POS_X + 1] = 0.0
+    state[b + E_POS_X + 2] = 0.0
+    state[b + E_QUAT_X] = 0.0
+    state[b + E_QUAT_X + 1] = 0.0
+    state[b + E_QUAT_X + 2] = 0.0
+    state[b + E_QUAT_X + 3] = 1.0
+    state[b + E_SCALE_X] = 1.0
+    state[b + E_SCALE_X + 1] = 1.0
+    state[b + E_SCALE_X + 2] = 1.0
+    state[b + E_MESH] = mesh
+    state[b + E_KIND] = kind
+    state[b + E_TINT_R] = 1.0
+    state[b + E_TINT_R + 1] = 1.0
+    state[b + E_TINT_R + 2] = 1.0
+    state[b + E_TINT_R + 3] = 1.0
+    h
+}
+
+@budget(max_heap_allocs: 0)
+pub fn despawn(mut state: [f32], h: u64) -> bool {
+    let p = wl.pool.Pool.new(ENT_CAP, ENT_STRIDE)
+    p.free(mut state[ENT_DATA..VIS_BASE], h)
+}
+
+@budget(max_heap_allocs: 0)
+pub fn alive(state: [f32], h: u64) -> bool {
+    if h == 0u64 || h > ENT_CAP { return false }
+    state[ENT_FLAGS + h - 1] > 0.5
+}
+
+@budget(max_heap_allocs: 0)
+pub fn count(state: [f32]) -> u64 {
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < ENT_CAP {
+        if state[ENT_FLAGS + i] > 0.5 { n += 1 }
+        i += 1
+    }
+    n
+}
+
+// ── component accessors ─────────────────────────────────────────────────────
+
+@budget(max_heap_allocs: 0)
+pub fn pos(state: [f32], h: u64) -> wl.math.Vec3 {
+    let b = ent_base(h)
+    wl.math.Vec3.new(state[b + E_POS_X], state[b + E_POS_X + 1], state[b + E_POS_X + 2])
+}
+
+@budget(max_heap_allocs: 0)
+pub fn set_pos(mut state: [f32], h: u64, v: wl.math.Vec3) {
+    let b = ent_base(h)
+    state[b + E_POS_X] = v.x
+    state[b + E_POS_X + 1] = v.y
+    state[b + E_POS_X + 2] = v.z
+}
+
+@budget(max_heap_allocs: 0)
+pub fn quat(state: [f32], h: u64) -> wl.math.Quat {
+    let b = ent_base(h)
+    wl.math.Quat {
+        x: state[b + E_QUAT_X]
+        y: state[b + E_QUAT_X + 1]
+        z: state[b + E_QUAT_X + 2]
+        w: state[b + E_QUAT_X + 3]
+    }
+}
+
+@budget(max_heap_allocs: 0)
+pub fn set_quat(mut state: [f32], h: u64, q: wl.math.Quat) {
+    let b = ent_base(h)
+    state[b + E_QUAT_X] = q.x
+    state[b + E_QUAT_X + 1] = q.y
+    state[b + E_QUAT_X + 2] = q.z
+    state[b + E_QUAT_X + 3] = q.w
+}
+
+@budget(max_heap_allocs: 0)
+pub fn scale(state: [f32], h: u64) -> wl.math.Vec3 {
+    let b = ent_base(h)
+    wl.math.Vec3.new(state[b + E_SCALE_X], state[b + E_SCALE_X + 1], state[b + E_SCALE_X + 2])
+}
+
+@budget(max_heap_allocs: 0)
+pub fn set_scale(mut state: [f32], h: u64, v: wl.math.Vec3) {
+    let b = ent_base(h)
+    state[b + E_SCALE_X] = v.x
+    state[b + E_SCALE_X + 1] = v.y
+    state[b + E_SCALE_X + 2] = v.z
+}
+
+@budget(max_heap_allocs: 0)
+pub fn tint(state: [f32], h: u64) -> wl.math.Vec3 {
+    let b = ent_base(h)
+    wl.math.Vec3.new(state[b + E_TINT_R], state[b + E_TINT_R + 1], state[b + E_TINT_R + 2])
+}
+
+@budget(max_heap_allocs: 0)
+pub fn set_tint(mut state: [f32], h: u64, c: wl.math.Vec3) {
+    let b = ent_base(h)
+    state[b + E_TINT_R] = c.x
+    state[b + E_TINT_R + 1] = c.y
+    state[b + E_TINT_R + 2] = c.z
+}
+
+@budget(max_heap_allocs: 0)
+pub fn mesh(state: [f32], h: u64) -> f32 { state[ent_base(h) + E_MESH] }
+
+@budget(max_heap_allocs: 0)
+pub fn kind(state: [f32], h: u64) -> f32 { state[ent_base(h) + E_KIND] }
+
+@budget(max_heap_allocs: 0)
+pub fn aux(state: [f32], h: u64, i: u64) -> f32 { state[ent_base(h) + E_AUX + i] }
+
+@budget(max_heap_allocs: 0)
+pub fn set_aux(mut state: [f32], h: u64, i: u64, v: f32) { state[ent_base(h) + E_AUX + i] = v }
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "spawn sets neutral defaults and a fresh handle" {
+    provide { std.mem.Arena } {
+    let st = std.slice.new<f32>(STATE_FLOATS, 0.0)
+    let h = spawn(mut st, KIND_OBSTACLE, 0.0)
+    assert h == 1
+    assert alive(st, 1)
+    assert !alive(st, 2) && !alive(st, 0)
+    let p = pos(st, 1)
+    assert p.x == 0.0 && p.y == 0.0 && p.z == 0.0
+    let q = quat(st, 1)
+    assert q.w == 1.0 && q.x == 0.0
+    assert scale(st, 1).x == 1.0
+    assert kind(st, 1) == KIND_OBSTACLE
+    assert tint(st, 1).x == 1.0
+    assert count(st) == 1
+    }
+}
+
+test "despawn frees and respawn reuses the slot" {
+    provide { std.mem.Arena } {
+    let st = std.slice.new<f32>(STATE_FLOATS, 0.0)
+    assert spawn(mut st, KIND_OBSTACLE, 0.0) == 1
+    assert spawn(mut st, KIND_OBSTACLE, 0.0) == 2
+    assert spawn(mut st, KIND_OBSTACLE, 0.0) == 3
+    assert despawn(mut st, 2)
+    assert !alive(st, 2) && count(st) == 2
+    // rewind the cyclic cursor: the scan now finds the freed slot first
+    st[H_ENT_CURSOR] = 0.0
+    assert spawn(mut st, KIND_PLAYER, 0.0) == 2
+    assert kind(st, 2) == KIND_PLAYER
+    }
+}
+
+test "component setters round-trip" {
+    provide { std.mem.Arena } {
+    let st = std.slice.new<f32>(STATE_FLOATS, 0.0)
+    let h = spawn(mut st, KIND_PLAYER, 0.0)
+    set_pos(mut st, h, wl.math.Vec3.new(1.0, 2.0, 3.0))
+    set_quat(mut st, h, wl.math.Quat.from_axis_angle(wl.math.Vec3.new(0.0, 1.0, 0.0), 3.1415927))
+    set_scale(mut st, h, wl.math.Vec3.new(0.5, 0.5, 0.5))
+    set_tint(mut st, h, wl.math.Vec3.new(0.2, 0.4, 0.6))
+    set_aux(mut st, h, 1, 42.0)
+    let p = pos(st, h)
+    assert p.x == 1.0 && p.y == 2.0 && p.z == 3.0
+    assert (quat(st, h).y - 1.0).abs() < 0.0001
+    assert scale(st, h).z == 0.5
+    assert tint(st, h).y == 0.4
+    assert aux(st, h, 1) == 42.0
+    assert mesh(st, h) == 0.0
+    }
+}

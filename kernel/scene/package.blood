@@ -1,5 +1,6 @@
-/// wl.scene — see docs/PLAN.md Phase 1-4. Sugar-free: no capabilities, no FFI.
+/// wl.scene — entity SOA tables + memory layout constants (state/drawlist/view/input regions).
 Package {
     name: "wl.scene"
+    deps: [Dep { name: "wl.math" }, Dep { name: "wl.pool" }]
     caps: []
 }
