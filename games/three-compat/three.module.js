@@ -468,7 +468,7 @@ export class WebGLRenderer {
       this._gap('addGeometry failed: ' + (e && e.message));
       return -1;
     }
-    if (id >= 0) mat.__wlId = id;
+    if (id >= 0) { mat.__wlId = id; try { const mid = w.meshes[id] ? w.meshes[id].matId : (w.geo[ABI.G_MESH_TBL + id * ABI.MESH_HDR + ABI.MESH_MAT] | 0); this._matByMat = this._matByMat || new Map(); this._matByMat.set(mat, mid); } catch (e) {} }
     if (id >= 0 && rgba) {
       w.meshColors = w.meshColors || {};
       w.meshColors[id] = rgba;
@@ -480,11 +480,11 @@ export class WebGLRenderer {
     return id;
   }
   _bindTextureToMats(tex) {
-    const w = this._engine; if (!w) return;
+    const w = this._engine; if (!w || !this._matByMat) return;
     for (const mat of ((this._pendingTex && this._pendingTex.get(tex)) || [])) {
-      const id = mat.__wlId;
-      const matId = (id !== undefined && w.meshes[id]) ? w.meshes[id].matId : w.geo[ABI.G_MESH_TBL + (id | 0) * ABI.MESH_HDR + ABI.MESH_MAT] | 0;
-      try { if (w.setMaterialTex) w.setMaterialTex(matId, tex.__slot); w.setMaterial(matId, {}); } catch (e) {}
+      const matId = this._matByMat.get(mat);
+      if (matId === undefined) continue;
+      try { if (w.setMaterialTex) w.setMaterialTex(matId, tex.__slot); if (this._matCache) this._matCache[matId] = null; } catch (e) {}
     }
   }
   _applyShaderMat(id, mat) {

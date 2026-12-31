@@ -499,3 +499,13 @@ columns (memBytes vs heap), and exact same-run screenshot comparison.
 Summary for Catapult & Blade on weblood: works end-to-end (splash/menu/wave 1), visually matches three.js
 (fog fix), CPU frame cost lower (median 4.05 vs 4.50 ms, mean -39%, p90 -47%), RAM heap -65%, raw rAF fps
 tie (~22 both, vsync/load-bound in headless).
+
+
+### Texture binding progress (2026-12-31)
+Fixed late texture->material binding: shim now records material->matId in _matByMat when a mesh is
+registered and _bindTextureToMats uses it (was using a wrong fallback id). After the fix: 10 textures in
+engine, 718 materials, but only 2 of the first 40 meshes have non-zero MAT_TEX slots (1, 2) -> most game
+materials are still untextured. Side-by-side vs three.js: three shows stone floor + grass + wood crates
+textures; weblood shows flat colours. Next: inspect why makeMaterial(kind) map is dropped for most
+materials (check mat.map/__slot at creation, and whether setMaterial(kind) after addGeometry resets
+MAT_TEX or mapsEnabled handling), then re-shoot.
