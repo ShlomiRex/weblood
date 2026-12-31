@@ -248,6 +248,20 @@ export class BufferGeometry {
   computeBoundingBox() { return this; }
   translate(x, y, z) { this._wl = null; const p = this.attributes.position; if (p) for (let i = 0; i < p.count; i++) { p.array[i * 3] += x; p.array[i * 3 + 1] += y; p.array[i * 3 + 2] += z; } return this; }
   rotateX(a) { this._needNormals = true; this._wl = null; const p = this.attributes.position; if (p) { const c = Math.cos(a), s = Math.sin(a); for (let i = 0; i < p.count; i++) { const o = i * 3, y = p.array[o + 1], z = p.array[o + 2]; p.array[o + 1] = y * c - z * s; p.array[o + 2] = y * s + z * c; } } return this; }
+  rotateY(a) { this._needNormals = true; this._wl = null; const c = Math.cos(a), s = Math.sin(a), p = this.attributes.position; if (p) for (let i = 0; i < p.count; i++) { const x = p.array[i*3], z = p.array[i*3+2]; p.array[i*3] = x*c + z*s; p.array[i*3+2] = -x*s + z*c; } return this; }
+  rotateZ(a) { this._needNormals = true; this._wl = null; const c = Math.cos(a), s = Math.sin(a), p = this.attributes.position; if (p) for (let i = 0; i < p.count; i++) { const x = p.array[i*3], y = p.array[i*3+1]; p.array[i*3] = x*c - y*s; p.array[i*3+1] = x*s + y*c; } return this; }
+  scale(x, y, z) { this._needNormals = true; this._wl = null; const p = this.attributes.position; if (p) for (let i = 0; i < p.count; i++) { p.array[i*3] *= x; p.array[i*3+1] *= y; p.array[i*3+2] *= z; } return this; }
+  applyMatrix4(m) {
+    this._needNormals = true; this._wl = null;
+    const e = m.elements || m, p = this.attributes.position;
+    if (p) for (let i = 0; i < p.count; i++) {
+      const x = p.array[i*3], y = p.array[i*3+1], z = p.array[i*3+2];
+      p.array[i*3] = e[0]*x + e[4]*y + e[8]*z + e[12];
+      p.array[i*3+1] = e[1]*x + e[5]*y + e[9]*z + e[13];
+      p.array[i*3+2] = e[2]*x + e[6]*y + e[10]*z + e[14];
+    }
+    return this;
+  }
   dispose() { return this; }
 }
 function geoOf(g) {
