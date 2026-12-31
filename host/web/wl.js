@@ -486,9 +486,28 @@ export class Weblood {
   setTint(id, r, g, b) { const o = this._entBase(id) + 12; this.state[o] = r; this.state[o + 1] = g; this.state[o + 2] = b; this.state[o + 3] = 1; this._dirtySlot(id - 1); }
 
   /** Upload an image (PNG/JPEG) as a texture slot; returns the slot index (1+n). */
-  /** M8 KTX2 support (uncompressed vkFormat 37 RGBA8_UNORM / 43 sRGB_ALPHA8).
-   *  Returns a texture slot like addTexture(). */
-  async addTextureKTX2(url) {
+  /** G2: Basis Universal transcoder (vendor/basis/basis_transcoder.js + .wasm, three r160 build). */
+  async _basis() {
+    if (!this._basisMod) {
+      if (!window.BASIS) {
+        await new Promise((res, rej) => {
+          const s = document.createElement('script');
+          s.src = new URL('../../vendor/basis/basis_transcoder.js', import.meta.url).href;
+          s.onload = res; s.onerror = () => rej(new Error('basis_transcoder.js load failed'));
+          document.head.appendChild(s);
+        });
+      }
+      const base = new URL('../../vendor/basis/', import.meta.url).href;
+      this._basisMod = await window.BASIS({ locateFile: (f) => base + f });
+      if (this._basisMod.initializeBasis) this._basisMod.initializeBasis();
+    }
+    return this._basisMod;
+  }
+
+  /** M8/G2 KTX2 support: uncompressed vkFormat 37 RGBA8_UNORM / 43 sRGB_ALPHA8, and Basis Universal
+   *  supercompressed (vkFormat 0: ETC1S / UASTC) transcoded via the Basis transcoder (BC1/BC3 when
+   *  S3TC is present, else RGBA8; full mip chain). Returns a texture slot. */
+  async addTextureKTX2(url, opts = {}) {
     const buf = new Uint8Array(await (await fetch(url, { cache: 'no-store' })).arrayBuffer());
     const dv = new DataView(buf.buffer);
     const magic = [0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A];
@@ -498,7 +517,47 @@ export class Weblood {
     const levels = dv.getUint32(40, true) || 1;      // levelCount at byte 40
     const ioff = Number(dv.getBigUint64(80, true));  // level 0 index: byteOffset u64 at 80
     const isSRGB = vkFormat === 43;
-    if (vkFormat !== 37 && vkFormat !== 43) throw new Error('unsupported KTX2 vkFormat ' + vkFormat + ' (only uncompressed RGBA8)');
+    if (vkFormat === 0) {
+      // Basis Universal supercompressed (ETC1S / UASTC)
+      const B = await this._basis();
+      const file = new (B.KTX2File || B.BasisFile)(buf);
+      if (file.isValid && !file.isValid()) throw new Error('KTX2: file invalid (unsupported supercompression?)');
+      if (!file.startTranscoding()) throw new Error('KTX2 Basis: startTranscoding failed (corrupt file?)');
+      const levels = file.getLevels(), w0 = file.getWidth(), h0 = file.getHeight();
+      const hasAlpha = file.getHasAlpha();
+      const gl = this.gl;
+      const s3tc = gl.getExtension('EXT_texture_compression_s3tc') || gl.getExtension('WEBGL_compressed_texture_s3tc');
+      let target, glFmt = 0, compressed = false, name = 'rgba8';
+      if (s3tc) {
+        if (hasAlpha) { target = 3; glFmt = s3tc.COMPRESSED_RGBA_S3TC_DXT5_EXT; compressed = true; name = 'bc3'; }
+        else { target = 2; glFmt = s3tc.COMPRESSED_RGB_S3TC_DXT1_EXT; compressed = true; name = 'bc1'; }
+      } else target = 13;   // RGBA32 (uncompressed)
+      if (file.getHasAlpha && hasAlpha && target === 2) target = 3;
+      const t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      let okAll = true;
+      for (let lvl = 0; lvl < levels; lvl++) {
+        const lw = Math.max(1, w0 >> lvl), lh = Math.max(1, h0 >> lvl);
+        const sz = file.getImageTranscodedSizeInBytes(lvl, 0, 0, target);
+        const d = new Uint8Array(sz);
+        const ok = file.transcodeImage(d, lvl, 0, 0, target, 0, -1, -1);
+        if (!ok) { okAll = false; break; }
+        if (compressed) gl.compressedTexImage2D(gl.TEXTURE_2D, lvl, glFmt, lw, lh, 0, d);
+        else gl.texImage2D(gl.TEXTURE_2D, lvl, gl.RGBA8, lw, lh, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+      }
+      file.close();
+      if (!okAll) throw new Error('KTX2 Basis: transcode failed (target ' + target + ')');
+      this._texParams(t, opts);
+      const slot = this.textures.length;
+      this.textures[slot] = t;
+      this.texInfo = this.texInfo || [];
+      this.texInfo[slot] = Object.assign(this._normTexInfo(opts), { src: { kind: 'ktx2', basis: name, width: w0, height: h0, levels } });
+      this.glMem.tex += Math.round(w0 * h0 * (compressed ? (name === 'bc3' ? 1 : 0.5) : 4) * 1.33);
+      this._lastMat = -1; this._invalidateDlist();
+      return slot;
+    }
+    if (vkFormat !== 37 && vkFormat !== 43) throw new Error('unsupported KTX2 vkFormat ' + vkFormat + ' (uncompressed RGBA8 or Basis Universal)');
     const gl = this.gl;
     const t = gl.createTexture();
     gl.activeTexture(gl.TEXTURE1);
