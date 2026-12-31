@@ -11,7 +11,7 @@ G13 known issues K1–K7 (closed/documented). See GOAL.md snapshots + GAPS exit 
 ## Next milestones (Phase 2)
 | milestone | status |
 |---|---|
-| G14 WGSL/MSL material uber-FS & maps | IN PROGRESS — G14.1–4 DONE (WGSL: kinds incl. GGX standard/physical/toon/normal/matcap, emissive, alphaTest, texture transform, sampler controls, MR/AO/emissive maps, sRGB textures; MSL: kinds incl. GGX/toon/normal/matcap/alphaTest + texture transform, kind 0 default in native); G14.5 DONE: tone modes + FogExp2 on WGSL+MSL; G14.6 DONE: side culling + polygonOffset pipeline variants (WGSL); remaining: MSL map set + side, normal/env/bump/disp maps, vertex colours, wireframe, cube/equirect, compressed/HDR textures, clearcoat/sheen |
+| G14 WGSL/MSL material uber-FS & maps | IN PROGRESS — G14.1–4 DONE (WGSL: kinds incl. GGX standard/physical/toon/normal/matcap, emissive, alphaTest, texture transform, sampler controls, MR/AO/emissive maps, sRGB textures; MSL: kinds incl. GGX/toon/normal/matcap/alphaTest + texture transform, kind 0 default in native); G14.5 DONE: tone modes + FogExp2 on WGSL+MSL; G14.6 DONE: side culling + polygonOffset pipeline variants (WGSL); G14.7 DONE: WGSL vertex colours (COLOR_0 stream); remaining: MSL map set/side/vertex colours, normal/env/bump/disp maps, wireframe, cube/equirect, compressed/HDR textures, clearcoat/sheen |
 | G15 WGSL/MSL lighting/shadows/RT/post/morph | NOT DONE |
 | G16 examples corpus 24 → 60 | NOT DONE |
 | G17 benchmark suite expansion + deterministic RAM metric (K2) | NOT DONE |

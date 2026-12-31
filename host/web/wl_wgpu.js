@@ -50,6 +50,7 @@ fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
   @location(2) uv: vec2<f32>,
   @location(3) ipos: vec3<f32>,
   @location(4) slotf: f32,
+  @location(5) colv: vec4<f32>,     // G14.7: vertex colours (COLOR_0; white when absent)
 ) -> VOut {
   let slot = i32(slotf + 0.5);
   let q = S[slot * 3];
@@ -62,7 +63,7 @@ fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
   o.wpos = wp;
   o.wn = wn;
   o.uv = uv;
-  o.tint = tn;
+  o.tint = tn * colv.rgb;
   o.fog = clamp(1.0 - wp.z / 46.0, 0.12, 1.0);
   return o;
 }
@@ -436,6 +437,7 @@ export class WeBloodWgpu {
     if (!jp || !bp) throw new Error('blood_alloc failed (gltf buffers)');
     new Uint8Array(this.e.memory.buffer, jp, jb.length).set(jb);
     new Uint8Array(this.e.memory.buffer, bp, bb.length).set(bb);
+    this._colsBase = this.meshCount | 0;
     const total = this.e.wl_gltf_load(jp, jb.length, bp, bb.length, this.gp, ABI.GEO_FLOATS) >>> 0;
     this.e.blood_free(jp, jn);
     this.e.blood_free(bp, bn);
@@ -450,6 +452,36 @@ export class WeBloodWgpu {
         const r = await fetch(new URL(im.uri, base).href);
         return await createImageBitmap(await r.blob());
       }));
+      // G14.7: host-side COLOR_0 extraction (per mesh, Float32Array vec4; meshes without colours use white)
+      {
+        const accs = doc.accessors || [], bvs = doc.bufferViews || [];
+        const dv = new DataView(bb.buffer, bb.byteOffset, bb.byteLength);
+        const readCol = (ai) => {
+          const a = accs[ai];
+          if (!a || (a.type !== 'VEC4' && a.type !== 'VEC3')) return null;
+          const comps = a.type === 'VEC4' ? 4 : 3, ct = a.componentType, bv = bvs[a.bufferView];
+          if (!bv || (ct !== 5126 && ct !== 5121 && ct !== 5123)) return null;
+          const sz = ct === 5126 ? 4 : ct === 5123 ? 2 : 1;
+          const stride = bv.byteStride || comps * sz, o0 = (bv.byteOffset || 0) + (a.byteOffset || 0);
+          const out = new Float32Array(a.count * 4); out.fill(1);
+          for (let i = 0; i < a.count; i++) for (let c = 0; c < comps; c++) {
+            const o = o0 + i * stride + c * sz;
+            out[i * 4 + c] = ct === 5126 ? dv.getFloat32(o, true) : ct === 5121 ? dv.getUint8(o) / 255 : dv.getUint16(o, true) / 65535;
+          }
+          return out;
+        };
+        this.meshCols = this.meshCols || {};
+        let mk = this._colsBase | 0;
+        for (const mesh of (doc.meshes || [])) for (const prim of (mesh.primitives || [])) {
+          const attrs = prim.attributes || {};
+          if (attrs.COLOR_0 != null) {
+            const arr = readCol(attrs.COLOR_0);
+            const pa = accs[attrs.POSITION];
+            if (arr && pa && arr.length === (pa.count | 0) * 4) this.meshCols[mk] = arr;
+          }
+          mk++;
+        }
+      }
       this.initGpu(this.canvas);
       for (let i = 0; i < bitmaps.length; i++) {
         if (bitmaps[i]) this.textures[i + 1] = this._uploadBitmap(bitmaps[i]);
@@ -494,6 +526,9 @@ export class WeBloodWgpu {
           { arrayStride: 16, stepMode: 'instance', attributes: [
             { shaderLocation: 3, offset: 0, format: 'float32x3' },   // instance pos
             { shaderLocation: 4, offset: 12, format: 'float32' },    // slot
+          ]},
+          { arrayStride: 16, stepMode: 'vertex', attributes: [
+            { shaderLocation: 5, offset: 0, format: 'float32x4' },   // G14.7: vertex colour
           ]},
         ],
       },
@@ -549,7 +584,22 @@ export class WeBloodWgpu {
       for (let k = 0; k < icount; k++) idx[k] = (k & 1) ? (words[k >> 1] >>> 16) : (words[k >> 1] & 0xffff);
       const ibo = device.createBuffer({ size: Math.max(4, idx.byteLength), usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(ibo, 0, idx);
-      this.meshes.push({ vbo, ibo, idxCount: icount });
+      let colVbo = null;
+      const cc = (this.meshCols && this.meshCols[m]) || null;
+      if (cc && cc.length === vcount * 4) {
+        colVbo = device.createBuffer({ size: Math.max(16, cc.byteLength), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+        device.queue.writeBuffer(colVbo, 0, cc);
+      }
+      this.meshes.push({ vbo, ibo, idxCount: icount, vcount, colVbo });
+      if (vcount > (this._maxV || 0)) this._maxV = vcount;
+    }
+    {
+      const n = this._maxV || 0;
+      if (n > 0) {
+        const ones = new Float32Array(n * 4); ones.fill(1);
+        this.whiteColBuf = device.createBuffer({ size: n * 16, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+        device.queue.writeBuffer(this.whiteColBuf, 0, ones);
+      }
     }
     this._makeDepth(canvas.width || 1, canvas.height || 1);
     this.createMaterialGroups();
@@ -734,6 +784,7 @@ export class WeBloodWgpu {
         pass.setBindGroup(1, this.matGroups[matIx] || this.matGroups[0]);
         pass.setVertexBuffer(0, mesh.vbo);
         pass.setVertexBuffer(1, this.instanceBuf, first * 16);
+        pass.setVertexBuffer(2, mesh.colVbo || this.whiteColBuf, 0, mesh.vcount * 16);
         pass.setIndexBuffer(mesh.ibo, 'uint16');
         pass.drawIndexed(mesh.idxCount, count);
       }

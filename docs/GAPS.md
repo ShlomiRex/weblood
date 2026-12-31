@@ -205,7 +205,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | bump map (derivative) + displacement | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | per-material env/IBL (prefilter-lite) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | main-pass custom shader hook (fragment + hook + user uniforms) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
-| vertex colours (COLOR_0, host-extracted stream) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
+| vertex colours (COLOR_0, host-extracted stream) | ✅ GL | ✅ G14.7 WGSL: host extracts COLOR_0 (VEC3/VEC4 f32/u8/u16) into a 16-B colour vertex stream (pipeline buffer 2, `@location(5) colv`, folded into tint), shared white fallback buffer for uncoloured meshes; probe colortest.gltf → colMeshes 1, firstCol [1,0,0,1,0,1,0,1], whiteColBuf true, pin 0x92cd3d0bb5ac71bd held | ⏳ debt 2026-12-31 (G14.8 MSL vertex stream) |
 | sampler controls (wrap/filter/anisotropy) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | data/canvas/video textures + updateTexture | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | texture transform (offset/repeat/rotation; KHR_texture_transform any map) | ✅ GL | ✅ G14.3 offset/repeat/rotation uniform path (`MatU.matD/matE`, FS uv branch; raw [0.25,0.5,2,3,0.955,0.296] + getter round-trip; visual probe pending a textured asset — default WGPU texture is solid white) | ✅ G14.3 MSL uv branch (`matD/matE`, identity defaults keep golden unchanged) |
@@ -228,7 +228,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | DDS (S3TC) + KTX2 Basis transcode (BC1/BC3; vendored transcoder) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | colour space (sRGB decode / output encode, gated) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | cube maps (static env samplerCube; cube RTs waived) | ✅ GL | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
-| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ✅ G14.1+2 phong/basic/lambert/depth/emissive/toon/normal/matcap/standard(GGX metal-rough)/physical(GGX) + alphaTest (WGSL `setMaterial(m,{kind,emissive,emissiveIntensity,metalness,roughness,alphaTest,color})`; probes basic a367f4.., lambert f99d10.., depth 13443e.., emis f0e639.., std-dielectric ea2f84.., std-metal 491219.., physical bb1870.., toon e13a1c.., normal 2ff75d.., pin restored; alphaTest discards when texture alpha < cutoff — default texture opaque so hash unchanged) · ✅ G14.4 maps MR (G,B)*metal/rough) / AO (R)*lit / emissive (+); sRGB textures (`addTexture(url,{srgb:true})` → rgab8unorm-srgb); G14.6 side culling (back/front/double pipeline variants; probe back → hash 491219871829d998, double/front → pin) + polygonOffset (depthBias/slopeScale pipeline variants; probe no z-fight → hash unchanged) · ⏳ normal/env/bump/disp maps, vertex colours, wireframe, cube/equirect, compressed KTX2/DDS/HDR, clearcoat/sheen (2026-12-31, G14.7+) | ✅ G14.1+2 MSL: kind/emissive/toon/normal/matcap/GGX/alphaTest branches + camera globals (native sets kind 0 → golden unchanged) · ⏳ same remainder (G14.3+) |
+| material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ✅ G14.1+2 phong/basic/lambert/depth/emissive/toon/normal/matcap/standard(GGX metal-rough)/physical(GGX) + alphaTest (WGSL `setMaterial(m,{kind,emissive,emissiveIntensity,metalness,roughness,alphaTest,color})`; probes basic a367f4.., lambert f99d10.., depth 13443e.., emis f0e639.., std-dielectric ea2f84.., std-metal 491219.., physical bb1870.., toon e13a1c.., normal 2ff75d.., pin restored; alphaTest discards when texture alpha < cutoff — default texture opaque so hash unchanged) · ✅ G14.4 maps MR (G,B)*metal/rough) / AO (R)*lit / emissive (+); sRGB textures (`addTexture(url,{srgb:true})` → rgab8unorm-srgb); G14.6 side culling (back/front/double pipeline variants; probe back → hash 491219871829d998, double/front → pin) + polygonOffset (depthBias/slopeScale pipeline variants; probe no z-fight → hash unchanged) · ⏳ normal/env/bump/disp maps, wireframe, cube/equirect, compressed KTX2/DDS/HDR, clearcoat/sheen, MSL map set/vertex colours/side (2026-12-31, G14.8+) | ✅ G14.1+2 MSL: kind/emissive/toon/normal/matcap/GGX/alphaTest branches + camera globals (native sets kind 0 → golden unchanged) · ⏳ same remainder (G14.3+) |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
 | normal map (derivative TBN) | ✅ | ⏳ debt 2026-12-31 (G11-port) | ⏳ debt 2026-12-31 (G11-port) |
@@ -514,3 +514,10 @@ selects a per-command pipeline (cullMode none/back/front + depthBias/depthBiasSl
 side back → 491219871829d998 (backfaces culled → visible change); side double/front → pin; polygonOffset
 variant builds, hash unchanged (no z-fighting in the probe scene). MSL side/polygonOffset deferred (native
 pipeline state is static single variant).
+
+
+### G14.7 DONE (WGSL) 2026-12-31
+Vertex colours on WebGPU: `loadGltfData` extracts COLOR_0 (mirrors GL readCol) into `meshCols[mk]`;
+`initGpu` builds per-mesh colour VBOs (16-B stride, pipeline buffer 2, shader location 5) + a shared white
+fallback buffer; VS folds `tint * colv.rgb` (white = exact identity → golden unchanged). Probe:
+colortest.gltf → 1 colour mesh, first verts [1,0,0,1, 0,1,0,1], whiteColBuf allocated, pin held.
