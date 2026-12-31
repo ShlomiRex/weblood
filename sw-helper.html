@@ -1,0 +1,13 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>weblood three-compat harness</title></head>
+<body><pre id="s">registering service worker…</pre>
+<script>
+(async () => {
+  try {
+    const reg = await navigator.serviceWorker.register('/sw-three.js', { scope: '/' });
+    await navigator.serviceWorker.ready;
+    const s = document.getElementById('s');
+    s.textContent = 'sw ready: ' + (reg.active ? 'active' : 'installing');
+    window.__swReady = true;
+  } catch (e) { document.getElementById('s').textContent = 'sw error: ' + (e.stack || e); window.__swErr = String(e); }
+})();
+</script></body></html>

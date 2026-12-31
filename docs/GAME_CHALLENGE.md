@@ -76,3 +76,29 @@ Engine-side gaps this game will exercise (to verify at runtime):
    host `setShadows(size, mode, bias)` covers size/bias, ortho extent is fixed.
 8. **Materials** — `MeshStandardMaterial` flags: flatShading (needs flat normals), vertexColors,
    transparent/opacity, emissive/emissiveIntensity, roughness/metalness, side BackSide/DoubleSide.
+
+
+### Runtime findings — first unmodified boot (2026-12-31)
+
+Harness: `sw-helper.html` registers `sw-three.js` (scope /) which fulfills
+`https://unpkg.com/three@*/build/three.module.js` with `games/three-compat/three.module.js`
+(weblood GL host). Game file unmodified (`scripts/check-game-unmodified.sh` passes).
+
+Result: **boots and runs — ~90 frames rendered, 0 JS errors** on first shim iteration.
+Title screen renders (CSS overlay); scene renders behind it. Gaps recorded automatically
+(`window.__threeCompat.gaps`):
+
+1. `addGeometry: material table full (MAX_MAT 8)` — engine gap: material table cap.
+2. `addGeometry: geo arena full (max 2097152 f32)` — engine gap: geo arena capacity for
+   a 320x320 terrain (201x201 verts) + 30+ meshes.
+3. `Material.vertexColors` — kernel vertex format has no colour stream in addGeometry path.
+4. `MeshStandardMaterial.flatShading` — kernel normals smooth only.
+5. `THREE.Fog (linear)` — approximated to host linear-far fog.
+6. `HemisphereLight` — approximated to average ambient colour.
+7. shadow ortho extent 240 — kernel light frustum fixed.
+8. `PointsMaterial.size` / `AdditiveBlending` / `opacity` / `vertexColors` — host overlay points
+   are 5 px single-colour opaque.
+9. `ShaderMaterial` (sky dome) — shim GLSL adapter had a uniform-redefinition bug (fixed in shim).
+
+Shim-only fixes already applied: BufferAttribute.setX/Y/Z, computeVertexNormals → host recompute,
+vertex-colour average fallback, uniform declaration stripping in ShaderMaterial adapter.
