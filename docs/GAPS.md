@@ -97,14 +97,14 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | three.js capability | weblood | notes |
 |---|---|---|
 | Built-in geometry classes (Box/Sphere/Plane/Circle/Ring/Cylinder/Cone/Capsule/Torus/TorusKnot/Tube/Lathe/Extrude/Shape/Edges/Convex/Polyhedron/Parametric/Text/…) | ⚠ | kernel has a couple of built-in meshes (cube + primitive set); official examples are baked to glTF instead of runtime builders |
-| Runtime geometry creation API (BufferGeometry, setAttribute, computeVertexNormals) | ✅ GL (partial set: box/plane/sphere/cylinder/cone/torus so far) | `host/web/wl_geo.js` builders + `WeBlood.addGeometry(geo, opts)` into the geo arena (MAX_MESH 16, MAX_MAT 8 per process; rebuilds GL tables → create textures after geometry); more builders landing in following G3 chunks |
+| Runtime geometry creation API (BufferGeometry, setAttribute, computeVertexNormals) | ✅ GL | `host/web/wl_geo.js` builders (box, plane, sphere, cylinder, cone, torus, capsule, circle, ring, torusKnot, tube, lathe, polyhedron) + `WeBlood.addGeometry(geo, opts)` into the geo arena (MAX_MESH 16, MAX_MAT 8 per process; rebuilds GL tables → create textures after geometry; pass `{material: id}` to reuse a material slot) |
 | Indexed + non-indexed geometry, u16/u32 indices | ✅ | indices packed as u16 pairs; u32 not emitted by our encoder |
 | Instancing / InstancedMesh | ✅ | kernel instancing (MAX_INST 4096) + per-frame transforms |
 | InstancedMesh count changes / per-instance colours | ⚠ | count fixed at spawn; tint works (pale issue) |
 | LOD | ⚠ | JS-side distance pick by host (no kernel LOD) |
 | SkinnedMesh / Skeleton / Bone | ✅ | GL only (64 bones, 2-clip blend) |
 | BufferGeometry utils (merge, toNonIndexed, computeTangents) | ❌ | — |
-| EdgesGeometry / WireframeGeometry | ❌ | lines only via overlays |
+| EdgesGeometry / WireframeGeometry | ✅ GL (edges) | `wl_geo.edges(geo, thresholdDeg)` -> line-segment positions for `addLines` overlays; WireframeGeometry = all edges (threshold 0) |
 | Curves / Shape path 2D / Extrude | ❌ | host-side only in demos; not engine API |
 | Morph targets (geometry) | ❌ | — |
 

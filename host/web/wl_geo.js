@@ -193,3 +193,269 @@ export function torus(R = 1, r = 0.4, radial = 16, tubular = 48) {
   }
   return { positions: new Float32Array(p), normals: new Float32Array(n), uvs: new Float32Array(uv), indices: new Uint32Array(idx) };
 }
+
+/** Circle disc in XY facing +Z. */
+export function circle(radius = 1, seg = 32) {
+  const p = [0, 0, 0], n = [0, 0, 1], uv = [0.5, 0.5], idx = [];
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg * Math.PI * 2, x = Math.cos(t), y = Math.sin(t);
+    p.push(radius * x, radius * y, 0); n.push(0, 0, 1); uv.push(0.5 + 0.5 * x, 0.5 + 0.5 * y);
+  }
+  for (let i = 1; i <= seg; i++) idx.push(0, i + 1, i);
+  return { positions: new Float32Array(p), normals: new Float32Array(n), uvs: new Float32Array(uv), indices: new Uint32Array(idx) };
+}
+
+/** Flat ring in XY (inner..outer). */
+export function ring(inner = 0.5, outer = 1, tSeg = 32) {
+  const p = [], n = [], uv = [], idx = [];
+  for (let j = 0; j < 2; j++) {
+    const r = j === 0 ? inner : outer;
+    for (let i = 0; i <= tSeg; i++) {
+      const t = i / tSeg * Math.PI * 2, x = Math.cos(t), y = Math.sin(t);
+      p.push(r * x, r * y, 0); n.push(0, 0, 1); uv.push(0.5 + 0.5 * x * r, 0.5 + 0.5 * y * r);
+    }
+  }
+  for (let i = 0; i < tSeg; i++) {
+    const a = i, b = i + 1, c = i + tSeg + 1, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  return { positions: new Float32Array(p), normals: new Float32Array(n), uvs: new Float32Array(uv), indices: new Uint32Array(idx) };
+}
+
+/** Capsule along Y (radius r, middle length len, hemispheres). */
+export function capsule(r = 0.5, len = 1, capSeg = 8, radial = 16) {
+  const p = [], n = [], uv = [], idx = [];
+  // top hemisphere (from +Y pole down to equator), bottom (equator to -Y pole)
+  const rows = [];
+  for (let i = 0; i <= capSeg; i++) rows.push({ phi: (i / capSeg) * Math.PI / 2, y: len / 2 + Math.cos((i / capSeg) * Math.PI / 2) * 0 });
+  for (let i = 0; i <= capSeg; i++) { const th = (i / capSeg) * Math.PI / 2; rows.push({ x: Math.sin(th), y: Math.cos(th), yoff: len / 2 }); }
+  // simpler: build explicit rings from top pole to bottom pole
+  const rings = [];
+  for (let i = 0; i <= capSeg; i++) { const th = (i / capSeg) * Math.PI / 2; rings.push({ rad: Math.sin(th) * r, y: Math.cos(th) * r + len / 2, ny: Math.cos(th), nr: Math.sin(th) }); }
+  for (let i = 0; i <= capSeg; i++) { const th = Math.PI / 2 + (i / capSeg) * Math.PI / 2; rings.push({ rad: Math.sin(th) * r, y: Math.cos(th) * r - len / 2, ny: Math.cos(th), nr: Math.sin(th) }); }
+  for (let iy = 0; iy < rings.length; iy++) {
+    const rr = rings[iy];
+    for (let ix = 0; ix <= radial; ix++) {
+      const u = ix / radial, t = u * Math.PI * 2;
+      const cx = Math.cos(t), sz = Math.sin(t);
+      p.push(rr.rad * cx, rr.y, rr.rad * sz);
+      n.push(rr.nr * cx, rr.ny, rr.nr * sz);
+      uv.push(u, iy / (rings.length - 1));
+    }
+  }
+  const W = radial + 1;
+  for (let iy = 0; iy < rings.length - 1; iy++) for (let ix = 0; ix < radial; ix++) {
+    const a = iy * W + ix, b = a + W, c = b + 1, d = a + 1;
+    idx.push(a, b, d, b, c, d);
+  }
+  return { positions: new Float32Array(p), normals: new Float32Array(n), uvs: new Float32Array(uv), indices: new Uint32Array(idx) };
+}
+
+/** Torus knot (p, q) around Y (three.js TorusKnotGeometry convention). */
+export function torusKnot(R = 1, tube = 0.4, tubularSeg = 64, radialSeg = 8, p = 2, q = 3) {
+  const P = [], N = [], UV = [], idx = [];
+  const curve = (u, out) => {
+    const qq = q / p;
+    const cu = Math.cos(u), su = Math.sin(u);
+    const quOverP = qq * u, cs = Math.cos(quOverP);
+    out.x = R * (2 + cs) * 0.5 * cu;
+    out.y = R * (2 + cs) * su * 0.5;
+    out.z = R * Math.sin(quOverP) * 0.5;
+  };
+  const pos = { x: 0, y: 0, z: 0 }, pos2 = { x: 0, y: 0, z: 0 };
+  const T = { x: 0, y: 0, z: 0 }, Nn = { x: 0, y: 0, z: 0 }, B = { x: 0, y: 0, z: 0 };
+  const P1 = { x: 0, y: 0, z: 0 }, P2 = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i <= tubularSeg; i++) {
+    const u = i / tubularSeg * p * Math.PI * 2;
+    const eps = 0.0001;
+    curve(u, P1); curve(u + eps, P2);
+    pos.x = P1.x; pos.y = P1.y; pos.z = P1.z;
+    T.x = P2.x - P1.x; T.y = P2.y - P1.y; T.z = P2.z - P1.z;
+    curve(u - eps, P1);
+    // N = P(u+eps) + P(u-eps) - 2P(u)
+    const nx = P2.x + P1.x - 2 * pos.x, ny = P2.y + P1.y - 2 * pos.y, nz = P2.z + P1.z - 2 * pos.z;
+    // binormal = T x N
+    B.x = T.y * nz - T.z * ny; B.y = T.z * nx - T.x * nz; B.z = T.x * ny - T.y * nx;
+    Nn.x = B.y * T.z - B.z * T.y; Nn.y = B.z * T.x - B.x * T.z; Nn.z = B.x * T.y - B.y * T.x;
+    const l1 = Math.hypot(Nn.x, Nn.y, Nn.z) || 1, l2 = Math.hypot(B.x, B.y, B.z) || 1;
+    Nn.x /= l1; Nn.y /= l1; Nn.z /= l1; B.x /= l2; B.y /= l2; B.z /= l2;
+    for (let j = 0; j <= radialSeg; j++) {
+      const v = j / radialSeg * Math.PI * 2;
+      const cx = -tube * Math.cos(v), cy = tube * Math.sin(v);
+      const ox = pos.x + cx * Nn.x + cy * B.x, oy = pos.y + cx * Nn.y + cy * B.y, oz = pos.z + cx * Nn.z + cy * B.z;
+      P.push(ox, oy, oz);
+      const dl = Math.hypot(ox - pos.x, oy - pos.y, oz - pos.z) || 1;
+      N.push((ox - pos.x) / dl, (oy - pos.y) / dl, (oz - pos.z) / dl);
+      UV.push(i / tubularSeg, j / radialSeg);
+    }
+  }
+  for (let i = 0; i < tubularSeg; i++) for (let j = 0; j < radialSeg; j++) {
+    const a = i * (radialSeg + 1) + j, b = a + radialSeg + 1, c = b + 1, d = a + 1;
+    idx.push(a, b, d, b, c, d);
+  }
+  return { positions: new Float32Array(P), normals: new Float32Array(N), uvs: new Float32Array(UV), indices: new Uint32Array(idx) };
+}
+
+/** Lathe: rotate a profile [[x,y],...] around Y. */
+export function lathe(points, segments = 24, phiStart = 0, phiLength = Math.PI * 2) {
+  const P = [], UV = [], idx = [];
+  for (let i = 0; i <= segments; i++) {
+    const phi = phiStart + (i / segments) * phiLength, sp = Math.sin(phi), cp = Math.cos(phi);
+    for (let j = 0; j < points.length; j++) {
+      const [x, y] = points[j];
+      P.push(x * sp, y, x * cp);
+      UV.push(i / segments, j / (points.length - 1));
+    }
+  }
+  const n = points.length;
+  for (let i = 0; i < segments; i++) for (let j = 0; j < n - 1; j++) {
+    const a = i * n + j, b = a + n, c = b + 1, d = a + 1;
+    idx.push(a, b, d, b, c, d);
+  }
+  const g = { positions: new Float32Array(P), normals: null, uvs: new Float32Array(UV), indices: new Uint32Array(idx) };
+  return computeVertexNormals(g);
+}
+
+/** Tube along a 3D polyline (parallel-transport frames). */
+export function tube(pts, radius = 0.2, tubularSeg = 64, radialSeg = 8, closed = false) {
+  // resample polyline with Catmull-Rom to tubularSeg points
+  const n = pts.length;
+  const at = (i) => {
+    if (closed) i = ((i % n) + n) % n;
+    else i = Math.max(0, Math.min(n - 1, i));
+    return pts[i];
+  };
+  const sample = (t) => {
+    const f = t * (closed ? n : n - 1);
+    const i = Math.floor(f), u = f - i;
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    const cr = (a, b, c, d) => 0.5 * ((2 * b) + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (-a + 3 * b - 3 * c + d) * u * u * u);
+    return [cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1]), cr(p0[2], p1[2], p2[2], p3[2])];
+  };
+  const centers = [];
+  for (let i = 0; i <= tubularSeg; i++) centers.push(sample(i / tubularSeg));
+  const P = [], N = [], UV = [], idx = [];
+  let prevN = [0, 1, 0];
+  for (let i = 0; i <= tubularSeg; i++) {
+    const c = centers[i];
+    const c2 = centers[Math.min(i + 1, tubularSeg)], c0 = centers[Math.max(i - 1, 0)];
+    let T = [c2[0] - c0[0], c2[1] - c0[1], c2[2] - c0[2]];
+    let l = Math.hypot(...T) || 1; T = T.map(v => v / l);
+    // parallel transport: prevN -> orthogonal to T
+    let dotv = prevN[0] * T[0] + prevN[1] * T[1] + prevN[2] * T[2];
+    let Nn = [prevN[0] - T[0] * dotv, prevN[1] - T[1] * dotv, prevN[2] - T[2] * dotv];
+    l = Math.hypot(...Nn);
+    if (l < 1e-5) { Nn = Math.abs(T[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]; dotv = Nn[0] * T[0] + Nn[1] * T[1] + Nn[2] * T[2]; Nn = [Nn[0] - T[0] * dotv, Nn[1] - T[1] * dotv, Nn[2] - T[2] * dotv]; l = Math.hypot(...Nn); }
+    Nn = Nn.map(v => v / l); prevN = Nn;
+    const B = [T[1] * Nn[2] - T[2] * Nn[1], T[2] * Nn[0] - T[0] * Nn[2], T[0] * Nn[1] - T[1] * Nn[0]];
+    for (let j = 0; j <= radialSeg; j++) {
+      const v = j / radialSeg * Math.PI * 2;
+      const cv = Math.cos(v), sv = Math.sin(v);
+      const nx = cv * Nn[0] + sv * B[0], ny = cv * Nn[1] + sv * B[1], nz = cv * Nn[2] + sv * B[2];
+      P.push(c[0] + radius * nx, c[1] + radius * ny, c[2] + radius * nz);
+      N.push(nx, ny, nz);
+      UV.push(i / tubularSeg, j / radialSeg);
+    }
+  }
+  for (let i = 0; i < tubularSeg; i++) for (let j = 0; j < radialSeg; j++) {
+    const a = i * (radialSeg + 1) + j, b = a + radialSeg + 1, c = b + 1, d = a + 1;
+    idx.push(a, b, d, b, c, d);
+  }
+  return { positions: new Float32Array(P), normals: new Float32Array(N), uvs: new Float32Array(UV), indices: new Uint32Array(idx) };
+}
+
+/** Polyhedron (flat-shaded): 'tetra' | 'octa' | 'icosa' | 'dodeca'; radius scales the vertices. */
+export function polyhedron(kind = 'icosa', radius = 1) {
+  const V = [], F = [];
+  const phi = (1 + Math.sqrt(5)) / 2;
+  if (kind === 'tetra') {
+    V.push([1, 1, 1], [-1, -1, 1], [-1, 1, -1], [1, -1, -1]);
+    F.push([0, 1, 2], [0, 3, 1], [0, 2, 3], [1, 3, 2]);
+  } else if (kind === 'octa') {
+    V.push([1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]);
+    F.push([0, 2, 4], [0, 4, 3], [0, 3, 5], [0, 5, 2], [1, 4, 2], [1, 3, 4], [1, 5, 3], [1, 2, 5]);
+  } else if (kind === 'icosa') {
+    V.push([-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0], [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi], [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]);
+    F.push([0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]);
+  } else { // dodecahedron = dual of icosahedron: 12 face-centre verts, 12 pentagon faces
+    const iv = [[-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0], [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi], [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]];
+    const ifc = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+    const norm = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+    const dual = ifc.map(f => { const c = [0, 0, 0]; for (const k of f) { c[0] += iv[k][0]; c[1] += iv[k][1]; c[2] += iv[k][2]; } return norm(c); });
+    const P = [], N = [], UV = [], idx = [];
+    let k = 0;
+    for (let vi = 0; vi < iv.length; vi++) {
+      const axis = norm(iv[vi]);
+      const ring = [];
+      for (let fi = 0; fi < ifc.length; fi++) if (ifc[fi].includes(vi)) ring.push(dual[fi]);
+      if (ring.length !== 5) continue;
+      // order the 5 dual verts by angle around axis
+      const ref = norm([axis[2], axis[0], axis[1]]);
+      const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const ux = cross(axis, ref), uy = cross(axis, ux);
+      const ang = (v) => Math.atan2(dot(v, uy), dot(v, ux));
+      ring.sort((a, b) => ang(a) - ang(b));
+      const cen = ring.reduce((a, v) => [a[0] + v[0] / 5, a[1] + v[1] / 5, a[2] + v[2] / 5], [0, 0, 0]);
+      const fn = norm(cross([ring[1][0] - ring[0][0], ring[1][1] - ring[0][1], ring[1][2] - ring[0][2]], [ring[2][0] - ring[0][0], ring[2][1] - ring[0][1], ring[2][2] - ring[0][2]]));
+      // fan around the pentagon centre
+      const pts = [cen, ...ring];
+      for (const v of pts) { P.push(v[0] * radius, v[1] * radius, v[2] * radius); N.push(fn[0], fn[1], fn[2]); UV.push(0.5 + v[0] * 0.5, 0.5 + v[2] * 0.5); }
+      for (let t = 1; t < 6; t++) idx.push(k, k + t, k + ((t % 5) + 1));
+      k += 6;
+    }
+    return { positions: new Float32Array(P), normals: new Float32Array(N), uvs: new Float32Array(UV), indices: new Uint32Array(idx) };
+  }
+  const P = [], N = [], UV = [], idx = [];
+  let k = 0;
+  for (const f of F) {
+    const a = V[f[0]], b = V[f[1]], c = V[f[2]];
+    const cr = [b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]];
+    const l = Math.hypot(...cr) || 1;
+    const n = cr.map(x => x / l);
+    for (const v of [a, b, c]) {
+      const lv = Math.hypot(...v) || 1;
+      P.push(v[0] / lv * radius, v[1] / lv * radius, v[2] / lv * radius);
+      N.push(n[0], n[1], n[2]);
+      UV.push(0.5 + Math.atan2(v[2], v[0]) / (2 * Math.PI), 0.5 - Math.asin(v[1] / lv) / Math.PI);
+    }
+    idx.push(k, k + 1, k + 2); k += 3;
+  }
+  return { positions: new Float32Array(P), normals: new Float32Array(N), uvs: new Float32Array(UV), indices: new Uint32Array(idx) };
+}
+
+/** EdgesGeometry: line segment pairs for hard edges (face-angle > threshold) or open border edges. */
+export function edges(g, thresholdDeg = 1) {
+  if (!g.indices) throw new Error('edges(): geometry must be indexed');
+  const p = g.positions, idx = g.indices;
+  const nrm = g.normals || computeVertexNormals({ positions: p, indices: idx }).normals;
+  const map = new Map();
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i], b = idx[i + 1], c = idx[i + 2];
+    const fn = [nrm[a * 3] + nrm[b * 3] + nrm[c * 3], nrm[a * 3 + 1] + nrm[b * 3 + 1] + nrm[c * 3 + 1], nrm[a * 3 + 2] + nrm[b * 3 + 2] + nrm[c * 3 + 2]];
+    const l = Math.hypot(...fn) || 1; const fnU = fn.map(v => v / l);
+    if (Math.hypot(...fn) < 1e-4) continue; // skip degenerate
+    for (const [u, v] of [[a, b], [b, c], [c, a]]) {
+      const key = u < v ? u + '_' + v : v + '_' + u;
+      let e = map.get(key);
+      if (!e) { e = { u, v, faces: [] }; map.set(key, e); }
+      e.faces.push([fnU, fn]);
+    }
+  }
+  const out = [];
+  const cosT = Math.cos(thresholdDeg * Math.PI / 180);
+  for (const e of map.values()) {
+    let visible = false;
+    if (e.faces.length === 1) visible = true;
+    else if (e.faces.length >= 2) {
+      for (let i = 0; i < e.faces.length && !visible; i++) for (let j = i + 1; j < e.faces.length; j++) {
+        const d = e.faces[i][0][0] * e.faces[j][0][0] + e.faces[i][0][1] * e.faces[j][0][1] + e.faces[i][0][2] * e.faces[j][0][2];
+        if (d < cosT) { visible = true; break; }
+      }
+    }
+    if (visible) {
+      out.push(p[e.u * 3], p[e.u * 3 + 1], p[e.u * 3 + 2], p[e.v * 3], p[e.v * 3 + 1], p[e.v * 3 + 2]);
+    }
+  }
+  return new Float32Array(out);
+}
