@@ -53,7 +53,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Per-instance colour (InstancedMesh.instanceColor) | ✅ | host setTint (⚠ renders pale in Star Swarm) |
 | Wireframe / polygon offset / flatShading controls | ✅ GL | `setMaterial(m,{wireframe, polygonOffset:[f,u]})` (wire = LINES draw of the index buffer); flatShading only via baked normals |
 | Material `side` (FrontSide/BackSide/DoubleSide) | ✅ GL | `setMaterial(m,{side:'front'|'back'|'double'})` per material (cull state cached) |
-| Texture transform (offset/repeat/rotation, KHR_texture_transform) | ❌ | not in G1 scope — tracked for **G2** |
+| Texture transform (offset/repeat/rotation, KHR_texture_transform) | ✅ GL | `setMaterial(m,{uvTransform:{offset,repeat,rotation}})` applied to all material map lookups in FS (`u_uvA/u_uvB` + `xuv`); loader parses `KHR_texture_transform` on baseColorTexture only (per-map transforms waived — single transform per material) |
 | envMap on materials (cube/equirect, PMREM IBL) | ✅ GL (approx) | `maps.env` slot (unit 12, equirect + roughness `textureLod` prefilter-lite) in PBR kinds; cube maps **waived** (equirect only); no true PMREM chain (waived) |
 | Morph targets (position/normal/colour) | ❌ | explicitly out of G1 — tracked as milestone **G9** |
 | Skinning weights (4 per vertex, 8 in new pipelines) | ✅ GL | 4 weights per vertex, GL only; 8-weight variant waived (G11) |
@@ -204,6 +204,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | vertex colours (COLOR_0, host-extracted stream) | ✅ GL | ❌ debt | ❌ debt |
 | sampler controls (wrap/filter/anisotropy) | ✅ GL | ❌ debt | ❌ debt |
 | data/canvas/video textures + updateTexture | ✅ GL | ❌ debt | ❌ debt |
+| texture transform (offset/repeat/rotation; KHR_texture_transform baseColor) | ✅ GL | ❌ debt | ❌ debt |
 | material models (basic/lambert/toon/matcap/normal/depth/standard/physical), emissive colour, alphaTest, side/wireframe/polygonOffset, bump+displacement | ✅ GL | ❌ debt | ❌ debt |
 | hemisphere env (setEnv) | ✅ | ✅ (P6a) | ✅ (P6a) |
 | equirect env map (setEnvMap) | ✅ | ❌ | ❌ |
