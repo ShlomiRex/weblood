@@ -4,7 +4,7 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status: ABI v11 — RAM pass 7: packed u16 indices in geo (two lanes per f32) — terrain 10.95 MB, helmet 23.75 vs three 106.93 (4.5× less), baseline 0.88 MB; CPU gate PASS 2.07×–11× (bench/EXAMPLES.md).
+**Status: Phase 4 features — 4.1 render targets + post-processing DONE** (host `addRenderTarget` + `renderPost`: blit/grayscale/vignette/invert/blur; `examples/10-postprocessing/`; kernel untouched; suite unchanged: CPU 1.97×–10×, RAM 0.88/23.75/10.95/6.51/1.75 MB). Next: 4.2 shadows, 4.3 PBR maps, 4.4 GLB/>32-joint animation, 4.5 lines/points/raycast (docs/PHASE4-FEATURES.md).
 
 - [The plan (phases, tasks, budgets)](docs/PLAN.md)
 - [Architecture & ABI](docs/ARCHITECTURE.md)

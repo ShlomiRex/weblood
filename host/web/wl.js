@@ -291,6 +291,98 @@ export class Weblood {
     this._invalidateDlist();
   }
 
+  // ── render targets + post-processing (Phase 4.1) ──────────────────────────
+  /** Offscreen render target (RGBA8 colour + DEPTH_COMPONENT16). */
+  addRenderTarget(w, h) {
+    const gl = this.gl;
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    const depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('render target incomplete');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this._invalidateDlist();
+    return { w, h, fbo, tex };
+  }
+
+  _ensurePost() {
+    if (this._postProg) return;
+    const gl = this.gl;
+    const vs = `#version 300 es
+      out vec2 v_uv;
+      void main() {
+        vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+        v_uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+      }`;
+    const fs = `#version 300 es
+      precision highp float;
+      in vec2 v_uv; out vec4 o;
+      uniform sampler2D u_tex; uniform int u_mode; uniform vec2 u_res;
+      void main() {
+        vec3 c = texture(u_tex, v_uv).rgb;
+        if (u_mode == 1) { float g = dot(c, vec3(0.299, 0.587, 0.114)); c = vec3(g); }
+        else if (u_mode == 2) { vec2 d = v_uv - 0.5; c *= clamp(1.0 - dot(d, d) * 1.8, 0.0, 1.0); }
+        else if (u_mode == 3) { c = 1.0 - c; }
+        else if (u_mode == 4) {   // 3x3 box blur
+          vec2 px = 1.0 / u_res; vec3 s = vec3(0.0);
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += texture(u_tex, v_uv + vec2(float(x), float(y)) * px).rgb;
+          c = s / 9.0;
+        }
+        o = vec4(c, 1.0);
+      }`;
+    const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    this._postProg = prog;
+    this._postTex = gl.getUniformLocation(prog, 'u_tex');
+    this._postMode = gl.getUniformLocation(prog, 'u_mode');
+    this._postRes = gl.getUniformLocation(prog, 'u_res');
+    this._postVao = gl.createVertexArray();
+  }
+
+  /** Render the scene into an offscreen target, then blit it to the canvas
+   *  through a post pass: 0 blit, 1 grayscale, 2 vignette, 3 invert, 4 blur. */
+  renderPost(rt, mode = 0) {
+    const gl = this.gl;
+    const saveAspect = this.view[ABI.V_ASPECT];
+    this.view[ABI.V_ASPECT] = rt.w / rt.h;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fbo);
+    gl.viewport(0, 0, rt.w, rt.h);
+    this.render();                              // scene -> target (own clear)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.disable(gl.DEPTH_TEST);
+    this._ensurePost();
+    gl.useProgram(this._postProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, rt.tex);
+    gl.uniform1i(this._postTex, 0);
+    gl.uniform1i(this._postMode, mode | 0);
+    gl.uniform2f(this._postRes, rt.w, rt.h);
+    gl.bindVertexArray(this._postVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    gl.enable(gl.DEPTH_TEST);
+    this.view[ABI.V_ASPECT] = saveAspect;
+    this._invalidateDlist();                    // scene program/state was replaced
+    return 1;
+  }
+
   /** Background / fog: clear colour rgb (linear 0..1), fog distance + colour. */
   setClear(r, g, b) { this.clearCol = [r, g, b]; return this; }
   setAmbient(r, g, b) { this.ambient = [r, g, b]; return this; }
