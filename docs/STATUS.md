@@ -208,3 +208,8 @@ Cold first launch initGL 279.8 ms. Load target OPEN: base-shader compile dominat
 ## Optimization pass 18 — quat-only upload (2027-01-01)
 setBatchEulerConst sets _quatOnly when scale/tint unchanged; render uploads only the quat texel column (16 B/slot) via gather buffer.
 be10 (10k batch+render): 1.4-1.8 -> 0.4 ms med / p95 0.5 (three 0.3 / 1.6-4.1); 0.16 MiB/frame vs three 0.61.
+
+
+## Optimization pass 19 — setBatchEulerTint, external max N 320,000 (2027-01-01)
+setBatchEulerTint (static per-entity tint written once + quat-only upload); external cubes ramp: weblood 320,000 max N @60fps
+(BEATS three-instanced 288,000; ties littlejs-instanced 288,000; playcanvas 352,000 = 91%), ref-N CPU 1.70 ms = three-instanced.

@@ -664,3 +664,18 @@ three defers into first render; weblood's TTF (74-81) is still slower than three
 - Campaign probe `?only=be10` (10k Euler batch + render, fresh tabs): **0.4 ms med / p95 0.5** (was 1.4-1.8), calls 2, 32,238 tris.
   Compare three r160 InstancedMesh 10k: 0.3 ms med / p95 1.6-4.1 ms. Bytes uploaded per frame: 0.16 MiB (10k x 16 B) vs three 0.61 MiB.
   Median still ~0.1 ms behind three; p95 and bytes/frame now BETTER.
+
+
+### Optimization pass 19 — setBatchEulerTint + external suite re-measure
+- New host batch API `setBatchEulerTint(bi, x,y,z, rx,ry,rz, sx,sy,sz, r,g,b, n)`: static per-entity tint (arrays written once per n),
+  uniform scale, per-frame quat-only upload. External weblood scene switched to it (bench/oss/webgl-engine-bench-weblood-cubes.js).
+- External webgl-engine-bench cubes ramp (quick, headed Chromium 153, M1):
+  | scene | max N @60fps | vs best | render CPU @5k |
+  |---|---|---|---|
+  | playcanvas-instanced | 352,000 | 100% | 1.60 |
+  | **weblood** | **320,000** | **91%** | **1.70** |
+  | littlejs-instanced | 288,000 | 82% | 1.60 |
+  | three-instanced | 288,000 | 82% | 1.70 |
+  | littlejs | 80,000 | 23% | 1.20 |
+  | three-mesh | 14,000 | 4% | 9.80 |
+  weblood now BEATS three-instanced on max N (320k vs 288k), ties littlejs-instanced, 91% of playcanvas; ref-N CPU ties three-instanced (1.70).

@@ -25,7 +25,7 @@ export default {
   },
   frame() {
     const { x, y, z, rx, ry, rz, r, g, b } = this.sim;
-    eng.setBatchEuler(bi, x, y, z, rx, ry, rz, 1, 1, 1, r, g, b, n);
+    eng.setBatchEulerTint(bi, x, y, z, rx, ry, rz, 1, 1, 1, r, g, b, n);
     eng.render();
   },
 };
