@@ -89,6 +89,14 @@
    "checks": [
     "node scripts/doc-walkthrough.mjs"
    ]
+  },
+  {
+   "id": "cli_tools",
+   "title": "weblood CLI: version/new scaffold/scan passthrough/verify",
+   "checks": [
+    "node tests/tools/weblood-cli.test.mjs",
+    "node tests/tools/convert.test.mjs"
+   ]
   }
  ]
 }
