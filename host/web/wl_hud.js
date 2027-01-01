@@ -13,10 +13,20 @@ export class InspectorHud {
     // optional toggle key (press to hide/show); pass toggleKey: null to disable
     this.toggleKey = opts.toggleKey === undefined ? 'h' : opts.toggleKey;
     this.select = opts.select === undefined ? -1 : (opts.select | 0);
-    this._onKey = (e) => { if (this.toggleKey && e.key && e.key.toLowerCase() === String(this.toggleKey).toLowerCase()) el.style.display = el.style.display === 'none' ? '' : 'none'; };
+    this.navKeys = opts.navKeys !== false;
+    this.maxRows = this.rows;
+    this._onKey = (e) => {
+      if (this.toggleKey && e.key && e.key.toLowerCase() === String(this.toggleKey).toLowerCase()) { el.style.display = el.style.display === 'none' ? '' : 'none'; return; }
+      if (this.navKeys && this.rows > 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        const n = this.maxRows > 0 ? this.maxRows : this.rows;
+        const d = e.key === 'ArrowDown' ? 1 : -1;
+        this.select = Math.max(-1, Math.min(n - 1, this.select + d));
+      }
+    };
     if (this.toggleKey) addEventListener('keydown', this._onKey);
   }
   setSelect(i) { this.select = i | 0; }
+  getSelect() { return this.select; }
   update(nowMs = performance.now()) {
     this.frames++;
     const dt = nowMs - this._last; this._last = nowMs;
@@ -29,6 +39,7 @@ export class InspectorHud {
       exLine = `extract ${ex.count} (o${ex.phases.opaque} t${ex.phases.transparent} v${ex.phases.overlay})`;
       if (this.rows > 0) {
         const p = ex.phases, n = Math.min(this.rows, ex.count), rec = ex.rec, lines = [];
+        this.maxRows = n;
         for (let i = 0; i < n; i++) {
           const o = i * 12, ph = i < p.opaque ? 'opaque' : (i < p.opaque + p.transparent ? 'transp' : 'overlay');
           const sel = i === this.select ? ' *' : '';
