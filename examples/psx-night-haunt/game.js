@@ -7,6 +7,7 @@ import * as G from '../../host/web/wl_geo.js';
 const canvas = document.getElementById('c'), hudEl = document.getElementById('hud');
 const Q = new URLSearchParams(location.search);
 const w = await Weblood.load(canvas, { wasmUrl: '../../host/web/wl.wasm' });
+w.setGltfFlipY(false);   // glTF textures are top-left origin: upload unflipped (palette rows otherwise sample the magenta gutter)
 let rt = null;
 const fit = () => { const dpr = 1; w.resize(innerWidth, innerHeight, dpr); rt = w.addRenderTarget(canvas.width, canvas.height); };
 fit(); addEventListener('resize', fit);
