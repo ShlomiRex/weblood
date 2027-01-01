@@ -341,3 +341,7 @@ GPU timer (EXT_disjoint_timer_query_webgl2): games-fps 0.652 vs 1.076 ms (0.61x)
 Removed 4x localStorage.getItem/object/frame, per-object _last array alloc, skyFollow regex from _syncMesh.
 sync EMA 0.43->0.35 ms; all 4 games 0 errors, visuals unchanged (games-fps cam eye -0.7448). Post-opt R=3 bench:
 games-fps CPU 4.2 vs 3.4 (still 1.24x slower; GPU 0.64 vs 0.97 = 0.67x); cannon-fps CPU 0.8 vs 0.8 par (GPU 0.35 vs 0.73 = 0.47x). Physics identical. Raw bench/results/2027-01-02-games-postopt.json.
+
+
+## Bevy-like transition — Phase P0 complete (2027-01-02)
+ECS core landed in kernel/ecs (generated components/queries/systems from kernel/ecs/components.toml via scripts/gen_ecs.mjs), ABI 25 additive exports (wl_ecs_init/wl_world_*/wl_schedule_run/wl_extract v1), host ecsInit() binding, examples/28-ecs-world demo (1200 entities, 3 calls, 0 errors). Kernel 81,346 B (gate raised 64->96 KB documented), tests 69/69, checksum 16367279243278034440 and goldens unchanged, manifests 7/7. Next: W3/W4/W7 + P1.

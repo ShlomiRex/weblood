@@ -553,3 +553,8 @@ blending sorted pass, morph) are explicitly deferred with dated reasons in GAPS 
 - Shims for unmodified OSS games: games-fps (r160) + cannon-fps (r122 hemisphere: BufferGeometry aliases,
   Euler, setClearColor, lambert->standard, legacy distance-0 lights).
 - Host sampler-unit init fix (all sampler2D units assigned up front).
+
+## ECS core (P0, 2027-01-02)
+- kernel/ecs: generated manifest (components/resources/events/prefabs/queries/systems), world (slots+generations, free-list, f32 columns, presence), queries (first/next/count + column helpers), commands buffer, resources, double-buffered events, static schedule DAG + built-in systems, RenderExtract v1 packet.
+- ABI 25: wl_ecs_init, wl_world_spawn_bundle/despawn/add/set/get/alive_count, wl_schedule_run, wl_extract/wl_extract_len.
+- host/web/wl.js ecsInit(); examples/28-ecs-world.

@@ -3925,3 +3925,44 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     this._invalidateDlist();
   }
 }
+
+// ── ECS host binding (ABI 25, P0.9) ─────────────────────────────────────────
+// Allocates the four ECS regions (world/res/events/commands) + the extract packet buffer, calls
+// wl_ecs_init and returns typed-array views + thin wrappers. Hosts read only the extract packet
+// for rendering; ECS internals stay in wasm memory. Mirrors kernel/ecs constants:
+//   world = 8 + cap*(3 + SUM_COMP_STRIDE(63) + COMP_COUNT(12)), res = 8 + SUM_RES_STRIDE(12),
+//   events = 8 + sum over event ids of (2 + 2*EVT_CAP(1024)*stride), commands = 8 + CMD_CAP(65536)*5.
+export function ecsInit(w, cap = 4096) {
+  const e = w.e;
+  if (!e || typeof e.wl_ecs_init !== 'function') throw new Error('kernel has no ECS exports (need ABI 25+ wl.wasm)');
+  const capI = cap | 0, capF = capI;
+  const SUM_COMP_STRIDE = 63, COMP_COUNT = 12, EVT_CAP = 1024, CMD_CAP = 65536;
+  const worldFloats = 8 + capI * (3 + SUM_COMP_STRIDE + COMP_COUNT);
+  const resFloats = 8 + 64;
+  const evtFloats = 8 + (2 + 2 * EVT_CAP * 6) + (2 + 2 * EVT_CAP * 2);
+  const cmdFloats = 8 + CMD_CAP * 5;
+  const outFloats = 8 + capI * 12;
+  const alloc = (n) => { const p = e.blood_alloc(n * 4, 16) >>> 0; if (!p) throw new Error('blood_alloc failed (ECS ' + n + ' floats)'); return p; };
+  const wp = alloc(worldFloats), rp = alloc(resFloats), ep = alloc(evtFloats), qp = alloc(cmdFloats), op = alloc(outFloats);
+  if (typeof w.refreshViews === 'function') w.refreshViews();
+  e.wl_ecs_init(wp, worldFloats, capF, rp, resFloats, ep, evtFloats, qp, cmdFloats);
+  const buf = () => e.memory.buffer;
+  const ecs = {
+    cap: capI, ptrs: { wp, rp, ep, qp, op }, lens: { worldFloats, resFloats, evtFloats, cmdFloats, outFloats },
+    world: new Float32Array(buf(), wp, worldFloats),
+    res: new Float32Array(buf(), rp, resFloats),
+    ev: new Float32Array(buf(), ep, evtFloats),
+    q: new Float32Array(buf(), qp, cmdFloats),
+    out: new Float32Array(buf(), op, outFloats),
+    spawn(prefab = 0) { return e.wl_world_spawn_bundle(wp, worldFloats, capF, prefab); },
+    despawn(h) { return e.wl_world_despawn(wp, worldFloats, capF, h); },
+    add(h, comp) { return e.wl_world_add(wp, worldFloats, capF, h, comp); },
+    set(h, comp, off, v) { return e.wl_world_set(wp, worldFloats, capF, h, comp, off, v); },
+    get(h, comp, off) { return e.wl_world_get(wp, worldFloats, capF, h, comp, off); },
+    alive() { return e.wl_world_alive_count(wp, worldFloats); },
+    run(dt) { return e.wl_schedule_run(wp, worldFloats, capF, rp, resFloats, ep, evtFloats, qp, cmdFloats, dt); },
+    extract() { const n = e.wl_extract(wp, worldFloats, capF, op, outFloats); return { n, count: ecs.out[2] | 0, rec: ecs.out.subarray(8, n) }; },
+  };
+  w.ecs = ecs;
+  return ecs;
+}
