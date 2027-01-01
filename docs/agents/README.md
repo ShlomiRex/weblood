@@ -30,12 +30,12 @@ node tools/weblood.mjs verify             # agent-eval grader --all
 ```sh
 cd ~/Desktop/Projects/weblood
 export PATH="$HOME/.local/blood:$PATH"
-blood check && blood test                 # kernel unit tests (currently 69)
-./scripts/build-kernel.sh                 # 0 imports, export allow-list, size gate (<= 96 KB)
+blood check && blood test                 # kernel unit tests (currently 76)
+./scripts/build-kernel.sh                 # 0 imports, export allow-list, size gate (<= 160 KB; perf is the only gate)
 ./scripts/check-pins.sh                   # tests + checksum + native golden match=YES
 node scripts/gen_ecs.mjs --check          # generated ECS files up to date
 node scripts/gen-agent-docs.mjs --check   # this API reference up to date
-node tests/abi/abi-contract.mjs           # every ABI export valid+edge (41 assertions)
+node tests/abi/abi-contract.mjs           # every ABI export valid+edge (86 assertions, 43 exports)
 scripts/check-game-unmodified.sh          # games/** untouched
 ```
 Static server: `python3 -m http.server 8131` in the repo root (weblood side; the three baseline
@@ -44,16 +44,21 @@ page. Headless rAF is throttled (~8–10 fps): measure CPU/GPU medians, never fp
 
 ## 3. Current state (what really exists — 2027-01-02)
 
-- Kernel ECS (ABI 25): components/resources/events/prefabs/queries/systems declared in
-  `kernel/ecs/components.toml`, codegen `scripts/gen_ecs.mjs` → `kernel/ecs/gen/*.blood`;
-  `kernel/ecs/{world,query,commands,resources,events,schedule,systems,extract}.blood`.
-- Exports: `wl_ecs_init`, `wl_world_spawn_bundle/despawn/add/set/get/alive_count`,
-  `wl_schedule_run`, `wl_extract` (RenderExtract v1: header + 12-float records) + legacy `wl_*`.
-- Host: `host/web/wl.js` `WeBlood.load(canvas)` + `ecsInit(w, cap)` + `examples/28-ecs-world/`.
+- Kernel ECS (**ABI 30**): components/resources/events/prefabs/queries/systems/hooks/plugins declared in
+  `kernel/ecs/components.toml`, codegen `scripts/gen_ecs.mjs` → 5 generated files in `kernel/ecs/gen/`;
+  modules `kernel/ecs/{world,query,commands,resources,events,schedule,systems,extract,state,app,assets}.blood`.
+- Exports (43): `wl_ecs_init`, `wl_world_spawn_bundle/despawn/add/set/get/tick/alive_count`,
+  `wl_schedule_run` (run_if_state + plugin mask gating), `wl_extract` (RenderExtract v1: header + 12-float records),
+  `wl_state_get/set`, `wl_app_*` (plugin registry + apply_state), `wl_asset_*` (AssetId registry), legacy `wl_*`.
+- Host: `host/web/wl.js` `WeBlood.load(canvas)`, `ecsInit(w, cap)`, `appInit(w, cap)`, `assetInit(w, cap)`.
 - Compat: 5 unmodified three.js games run via `games/three-compat/three.module.js` + `sw-three.js`.
-- NOT yet shipped (planned in `docs/PLAN_BEVY_TRANSITION.md`): `weblood` CLI/templates (W5),
-  `weblood convert` / `weblood scan` (W6), App/Plugin builder + change ticks + hooks + states (P1),
-  render phases (P2), desktop wgpu host (P3), Bevy suite (P4), agent eval (W7.7).
+- Authoring tools: `weblood` CLI (`new/scan/convert/three/verify`), scanner, conversion report + B2 scaffold,
+  B0 launcher, offline conversion verify, conversion corpus scorecard, 2 cookbook recipes
+  (`examples/agent-recipes/{hello-ecs,changed-ticks}`), agent docs + generated API index + doctest + 13-task grader.
+- NOT yet shipped (planned in `docs/PLAN_BEVY_TRANSITION.md`): P1.6 three-compat→ECS importer; P2 render
+  phases + K8 shader-family split + wgpu/native Extract parity; P3 desktop product; P4 Bevy suite; P5 games
+  CPU parity; P6 ecosystem; P7/P8; W6.2 AST codemod / W6.3 emit-blood / W6.4 browser verify / W6.6 JS runtime;
+  W5 dev/build/test + full templates; W7.3 remaining recipes; W7.7 model-driven eval run.
 
 ## 4. Verification contract (how you prove success)
 

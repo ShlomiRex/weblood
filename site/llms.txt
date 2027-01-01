@@ -1,6 +1,6 @@
 # weblood — llms.txt
 
-> weblood: zero-import Blood→wasm game kernel + JS GPU hosts. ECS (ABI 25).
+> weblood: zero-import Blood→wasm game kernel + JS GPU hosts. ECS (ABI 30).
 > Full docs: site/README.md, site/GLOSSARY.md, site/pitfalls.md, site/write-a-game-blood.md, site/convert-threejs.md, site/abi.md, site/ecs.md (concatenated in site/llms-full.txt)
 
 ## Docs
@@ -9,7 +9,7 @@
 - [weblood pitfalls — symptom → cause → fix (read before debugging)](docs/agents/pitfalls.md)
 - [Write a game with the weblood ECS (Blood-native lane A)](docs/agents/write-a-game-blood.md)
 - [Convert a three.js project (lane B)](docs/agents/convert-threejs.md)
-- [Kernel ABI exports (generated, ABI 25)](docs/agents/api/abi.md)
+- [Kernel ABI exports (generated, ABI 30)](docs/agents/api/abi.md)
 - [ECS API reference (generated)](docs/agents/api/ecs.md)
 
 ## Verify commands
