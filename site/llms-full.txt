@@ -56,6 +56,16 @@ page. Headless rAF is throttled (~8–10 fps): measure CPU/GPU medians, never fp
 - Never edit `games/**`, never edit pins/goldens/tests to pass a gate, never tune a scenario for weblood.
   When a gate fails: fix the cause or revert and report.
 
+## 4b. Agent eval grader (W7.7)
+
+```sh
+node bench/agent-eval/grader.mjs --list        # 10 executable tasks (gates, drift, protected paths, micro budget, converters)
+node bench/agent-eval/grader.mjs --all         # runs them, writes bench/results/<date>-agent-eval.json (exit != 0 on failure)
+```
+The grader verifies the outcome of an agent attempt deterministically (tests, ABI, doc drift, manifests, micro budget).
+The model-driven eval (agent works with only `AGENTS.md` + `docs/agents/`) is the remaining step: run the prompts in
+`templates/prompts/` then `grader.mjs --all`.
+
 ## 5. Read next
 
 - `pitfalls.md` — the silent killers (read before debugging any black frame).

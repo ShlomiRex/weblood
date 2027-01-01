@@ -1,0 +1,207 @@
+{
+ "schema": "weblood.agent-eval-result/1",
+ "date": "2027-01-01",
+ "results": [
+  {
+   "id": "gates_kernel_tests",
+   "title": "Blood kernel test suite green (>=73 tests)",
+   "ok": true,
+   "checks": [
+    {
+     "cmd": "blood test",
+     "ok": true,
+     "status": 0,
+     "ms": 27,
+     "tail": "ok listed=0 picked=73 executed=0 passed=73 failed=0 skipped=0 refused=0 cached=73"
+    }
+   ],
+   "manualBrowserProbe": null
+  },
+  {
+   "id": "gates_abi_contract",
+   "title": "All 29 ABI exports valid+edge (abi-contract)",
+   "ok": true,
+   "checks": [
+    {
+     "cmd": "node tests/abi/abi-contract.mjs",
+     "ok": true,
+     "status": 0,
+     "ms": 78,
+     "tail": "abi-contract: 48 passed, 0 failed (exports 29)"
+    }
+   ],
+   "manualBrowserProbe": null
+  },
+  {
+   "id": "gates_docs_drift",
+   "title": "Generated ECS/agent/llms docs + doctests up to date",
+   "ok": true,
+   "checks": [
+    {
+     "cmd": "node scripts/gen_ecs.mjs --check",
+     "ok": true,
+     "status": 0,
+     "ms": 67,
+     "tail": "gen_ecs --check: ok (4 files up to date, 13 components, 3 queries)"
+    },
+    {
+     "cmd": "node scripts/gen-agent-docs.mjs --check-release",
+     "ok": true,
+     "status": 0,
+     "ms": 112,
+     "tail": "gen-agent-docs: unchanged docs/agents/api/abi.md"
+    },
+    {
+     "cmd": "node scripts/gen-llms.mjs --check",
+     "ok": true,
+     "status": 0,
+     "ms": 57,
+     "tail": "gen-llms --check: ok (2 files)"
+    },
+    {
+     "cmd": "node scripts/doctest.mjs --fast",
+     "ok": true,
+     "status": 0,
+     "ms": 98,
+     "tail": "doctest: 26 passed, 0 failed, 0 skipped (7 docs)"
+    }
+   ],
+   "manualBrowserProbe": null
+  },
+  {
+   "id": "protected_games",
+   "title": "games/** untouched (manifests PASS, no changes)",
+   "ok": true,
+   "checks": [
+    {
+     "cmd": "scripts/check-game-unmodified.sh",
+     "ok": true,
+     "status": 0,
+     "ms": 229,
+     "tail": "ok games/build/three.module.js unmodified (r160 build)"
+    }
+   ],
+   "manualBrowserProbe": null
+  },
+  {
+   "id": "gates_pins",
+   "title": "Pins: checksum + native golden match=YES",
+   "ok": true,
+   "checks": [
+    {
+     "cmd": "scripts/check-pins.sh",
+     "ok": true,
+     "status": 0,
+     "ms": 1785,
+     "tail": "tunnel_frame60_256x256_metal\t0x92cd3d0bb5ac71bd"
+    }
+   ],
+   "manualBrowserProbe": null
+  },
+  {
+   "id": "ecs_micro_budget",
+   "title": "ECS micro 10k schedule <= 0.35 ms (§12.1)",
+   "ok": true,
+   "checks": [
+    {
+     "cmd": "node bench/ecs.js --n 10000 --iters 15",
+     "ok": true,
+     "status": 0,
+     "ms": 180,
+     "tail": "budget §12.1 (fixed-step 10k) <= 0.35 ms: MET (0.2 ms) — includes time_tick + drag + move + health columns"
+    }
+   ],
+   "manualBrowserProbe": null
+  },
+  {
+   "id": "matrix_harness",
+   "title": "Bench runner/stats harness tests",
+   "ok": true,
+   "checks": [
+    {
+     "cmd": "node bench/matrix/stats.test.mjs",
+     "ok": true,
+     "status": 0,
+     "ms": 54,
+     "tail": "stats.test.mjs: all assertions passed"
+    },
+    {
+     "cmd": "node bench/matrix/runner.test.mjs",
+     "ok": true,
+     "status": 0,
+     "ms": 107,
+     "tail": "runner.test.mjs: all assertions passed"
+    }
+   ],
+   "manualBrowserProbe": null
+  },
+  {
+   "id": "convert_b0",
+   "title": "three.js scanner + B0 launcher tests",
+   "ok": true,
+   "checks": [
+    {
+     "cmd": "node tests/tools/scan.test.mjs",
+     "ok": true,
+     "status": 0,
+     "ms": 165,
+     "tail": "scan.test.mjs: all assertions passed"
+    },
+    {
+     "cmd": "node tests/tools/weblood-three.test.mjs",
+     "ok": true,
+     "status": 0,
+     "ms": 200,
+     "tail": "weblood-three.test.mjs: all assertions passed"
+    }
+   ],
+   "manualBrowserProbe": null
+  },
+  {
+   "id": "new_game_scaffold",
+   "title": "Agent wrote an ECS demo page with a __demo probe (frames>600, err null)",
+   "ok": true,
+   "checks": [
+    {
+     "cmd": "node scripts/gen_ecs.mjs --check",
+     "ok": true,
+     "status": 0,
+     "ms": 59,
+     "tail": "gen_ecs --check: ok (4 files up to date, 13 components, 3 queries)"
+    },
+    {
+     "cmd": "blood test",
+     "ok": true,
+     "status": 0,
+     "ms": 20,
+     "tail": "ok listed=0 picked=73 executed=0 passed=73 failed=0 skipped=0 refused=0 cached=73"
+    }
+   ],
+   "manualBrowserProbe": "examples/<id>/index.html -> window.__demo {frames>600, err:null}"
+  },
+  {
+   "id": "convert_threejs_b0",
+   "title": "Agent vendored a three.js page unmodified (manifest PASS) with a play-weblood page",
+   "ok": true,
+   "checks": [
+    {
+     "cmd": "scripts/check-game-unmodified.sh",
+     "ok": true,
+     "status": 0,
+     "ms": 236,
+     "tail": "ok games/build/three.module.js unmodified (r160 build)"
+    },
+    {
+     "cmd": "node tests/tools/weblood-three.test.mjs",
+     "ok": true,
+     "status": 0,
+     "ms": 205,
+     "tail": "weblood-three.test.mjs: all assertions passed"
+    }
+   ],
+   "manualBrowserProbe": null
+  }
+ ],
+ "passed": 10,
+ "total": 10
+}

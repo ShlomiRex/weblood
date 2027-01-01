@@ -1,0 +1,17 @@
+{
+  "schema": "weblood.agent-eval/1",
+  "note": "Executable verification gates for the W7.7 agent eval suite. Each task lists the grader commands that must exit 0 after an agent attempt; agent-driven prompts are in templates/prompts/. Run: node bench/agent-eval/grader.mjs --all | --task <id> | --list",
+  "env": { "PATH_PREPEND": "$HOME/.local/blood" },
+  "tasks": [
+    { "id": "gates_kernel_tests", "title": "Blood kernel test suite green (>=73 tests)", "checks": ["blood test"] },
+    { "id": "gates_abi_contract", "title": "All 29 ABI exports valid+edge (abi-contract)", "checks": ["node tests/abi/abi-contract.mjs"] },
+    { "id": "gates_docs_drift", "title": "Generated ECS/agent/llms docs + doctests up to date", "checks": ["node scripts/gen_ecs.mjs --check", "node scripts/gen-agent-docs.mjs --check-release", "node scripts/gen-llms.mjs --check", "node scripts/doctest.mjs --fast"] },
+    { "id": "protected_games", "title": "games/** untouched (manifests PASS, no changes)", "checks": ["scripts/check-game-unmodified.sh"] },
+    { "id": "gates_pins", "title": "Pins: checksum + native golden match=YES", "checks": ["scripts/check-pins.sh"] },
+    { "id": "ecs_micro_budget", "title": "ECS micro 10k schedule <= 0.35 ms (§12.1)", "checks": ["node bench/ecs.js --n 10000 --iters 15"] },
+    { "id": "matrix_harness", "title": "Bench runner/stats harness tests", "checks": ["node bench/matrix/stats.test.mjs", "node bench/matrix/runner.test.mjs"] },
+    { "id": "convert_b0", "title": "three.js scanner + B0 launcher tests", "checks": ["node tests/tools/scan.test.mjs", "node tests/tools/weblood-three.test.mjs"] },
+    { "id": "new_game_scaffold", "title": "Agent wrote an ECS demo page with a __demo probe (frames>600, err null)", "checks": ["node scripts/gen_ecs.mjs --check", "blood test"], "manualBrowserProbe": "examples/<id>/index.html -> window.__demo {frames>600, err:null}" },
+    { "id": "convert_threejs_b0", "title": "Agent vendored a three.js page unmodified (manifest PASS) with a play-weblood page", "checks": ["scripts/check-game-unmodified.sh", "node tests/tools/weblood-three.test.mjs"] }
+  ]
+}
