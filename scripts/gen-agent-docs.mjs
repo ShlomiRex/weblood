@@ -43,7 +43,7 @@ const index = {
   ecs: {
     manifest: 'kernel/ecs/components.toml', generator: 'scripts/gen_ecs.mjs',
     components: manifest.components, resources: manifest.resources, events: manifest.events,
-    prefabs: manifest.prefabs, queries: manifest.queries, systems: manifest.systems,
+    prefabs: manifest.prefabs, queries: manifest.queries, systems: manifest.systems, hooks: manifest.hooks || [],
     runOrder: manifest.order, sets: manifest.sets,
   },
 };
@@ -95,6 +95,13 @@ manifest.systems.forEach((s, i) => mdEcs.push(`| ${i} | \`${s.name}\` | ${s.set}
 mdEcs.push('');
 mdEcs.push('Execution order (decl id per step): `' + manifest.order.join(', ') + '` (sets: ' + manifest.sets.join(' → ') + ').');
 mdEcs.push('Blood: `wl.ecs.schedule.run(w, cap, r, ev, q, dt)`, `run_one(id, ...)`, `apply_deferred(q, qcap, w, wcap)`; generated: `wl.ecs.gensystems.sys_order(i)`, `sys_access_reads/writes(id)`, `sys_dispatch(...)`.');
+mdEcs.push('');
+mdEcs.push('## Hooks (on_add / on_remove; generated `wl.ecs.genhooks`)');
+mdEcs.push('| component | on_add | on_remove |');
+mdEcs.push('|---|---|---|');
+(manifest.hooks || []).forEach((h) => mdEcs.push(`| \`${h.component}\` | ${h.on_add ? '\`' + h.on_add + '\`' : '—'} | ${h.on_remove ? '\`' + h.on_remove + '\`' : '—'} |`));
+mdEcs.push('');
+mdEcs.push('Hook impls have signature `(mut w, cap, e)`; `on_add` runs after add stamps the tick, `on_remove` runs after presence is cleared (despawn calls it for every component that was present). Hook impls must not add/remove the same component (no recursion guard).');
 mdEcs.push('');
 mdEcs.push('## World storage layout (parametric cap)');
 mdEcs.push('```');

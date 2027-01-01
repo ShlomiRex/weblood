@@ -404,6 +404,13 @@ API per query: `q_<Name>_first(w, cap) -> slot`, `q_<Name>_next(w, cap, slot) ->
 Execution order (decl id per step): `0, 1, 2, 3` (sets: First → FixedUpdate → Update → PostUpdate → Extract).
 Blood: `wl.ecs.schedule.run(w, cap, r, ev, q, dt)`, `run_one(id, ...)`, `apply_deferred(q, qcap, w, wcap)`; generated: `wl.ecs.gensystems.sys_order(i)`, `sys_access_reads/writes(id)`, `sys_dispatch(...)`.
 
+## Hooks (on_add / on_remove; generated `wl.ecs.genhooks`)
+| component | on_add | on_remove |
+|---|---|---|
+| `Touched` | `wl.ecs.systems.hook_touched_added` | — |
+
+Hook impls have signature `(mut w, cap, e)`; `on_add` runs after add stamps the tick, `on_remove` runs after presence is cleared (despawn calls it for every component that was present). Hook impls must not add/remove the same component (no recursion guard).
+
 ## World storage layout (parametric cap)
 ```
 HDR(8) | GEN(cap) | ALIVE(cap) | FREE(cap) | VAL(sum(stride)*cap) | HAS(COMP_COUNT*cap)

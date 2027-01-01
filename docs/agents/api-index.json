@@ -838,6 +838,13 @@
     "impl": "wl.ecs.systems.health_decay"
    }
   ],
+  "hooks": [
+   {
+    "component": "Touched",
+    "on_add": "wl.ecs.systems.hook_touched_added",
+    "on_remove": ""
+   }
+  ],
   "runOrder": [
    0,
    1,
