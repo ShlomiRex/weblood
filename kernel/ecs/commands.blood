@@ -1,0 +1,137 @@
+/// wl.ecs.commands — deferred command queue (P0.4).
+///
+/// Systems record structural/write commands while iterating; `apply` runs them against
+/// the world at a schedule barrier (ApplyDeferred). Flat f32 storage, 5 floats per command:
+///   kind, a, b, c, d
+/// Kinds: 1 SPAWN (a = prefab id, 0 = plain), 2 DESPAWN (a = entity), 3 ADD (a = entity,
+/// b = component), 4 REMOVE (a = entity, b = component), 5 SET (a = entity, b = component,
+/// c = field offset, d = value).
+/// Limitation (P0): a deferred SPAWN returns no handle to the queue caller; prefab expansion
+/// and spawn handles land with the App/prefab work (P1).
+namespace wl.ecs.commands
+
+pub const HDR: u64 = 8u64
+pub const Q_COUNT: u64 = 0u64
+pub const Q_CAP: u64 = 1u64
+pub const CMD_STRIDE: u64 = 5u64
+pub const CMD_CAP: u64 = 65536u64
+pub const OP_SPAWN: f32 = 1.0
+pub const OP_DESPAWN: f32 = 2.0
+pub const OP_ADD: f32 = 3.0
+pub const OP_REMOVE: f32 = 4.0
+pub const OP_SET: f32 = 5.0
+
+@inline
+pub fn floats(cap: u64) -> u64 { HDR + cap * CMD_STRIDE }
+
+pub fn init(mut q: [f32], cap: u64) {
+    let i: u64 = 0u64
+    let total: u64 = floats(cap)
+    while i < total {
+        q[i] = 0.0
+        i += 1u64
+    }
+    q[Q_CAP] = cap.to_f32()
+}
+
+/// Appends one command. Returns false when the queue is full.
+pub fn push(mut q: [f32], cap: u64, kind: f32, a: f32, b: f32, c: f32, d: f32) -> bool {
+    let n: u64 = q[Q_COUNT].to_u64()
+    if n >= cap { return false }
+    let p: u64 = HDR + n * CMD_STRIDE
+    q[p] = kind
+    q[p + 1u64] = a
+    q[p + 2u64] = b
+    q[p + 3u64] = c
+    q[p + 4u64] = d
+    q[Q_COUNT] = (n + 1u64).to_f32()
+    true
+}
+
+@inline pub fn count(q: [f32], cap: u64) -> u64 { q[Q_COUNT].to_u64() }
+@inline pub fn clear(mut q: [f32], cap: u64) { q[Q_COUNT] = 0.0 }
+@inline pub fn kind_of(q: [f32], i: u64) -> f32 { q[HDR + i * CMD_STRIDE] }
+@inline pub fn a_of(q: [f32], i: u64) -> f32 { q[HDR + i * CMD_STRIDE + 1u64] }
+@inline pub fn b_of(q: [f32], i: u64) -> f32 { q[HDR + i * CMD_STRIDE + 2u64] }
+@inline pub fn c_of(q: [f32], i: u64) -> f32 { q[HDR + i * CMD_STRIDE + 3u64] }
+@inline pub fn d_of(q: [f32], i: u64) -> f32 { q[HDR + i * CMD_STRIDE + 4u64] }
+
+/// Applies every queued command in order, then clears the queue. Returns the number applied.
+pub fn apply(mut q: [f32], cap: u64, mut w: [f32], wcap: u64) -> u64 {
+    let n: u64 = q[Q_COUNT].to_u64()
+    if n > cap { let n2: u64 = cap; return apply_range(mut q, cap, mut w, wcap, 0u64, n2) }
+    apply_range(mut q, cap, mut w, wcap, 0u64, n)
+}
+
+fn apply_range(mut q: [f32], cap: u64, mut w: [f32], wcap: u64, from: u64, to: u64) -> u64 {
+    let applied: u64 = 0u64
+    let i: u64 = from
+    while i < to {
+        let k: f32 = kind_of(q, i)
+        if k == OP_SPAWN {
+            let _ = wl.ecs.world.spawn(mut w, wcap)
+            applied += 1u64
+        } else if k == OP_DESPAWN {
+            if wl.ecs.world.despawn(mut w, wcap, a_of(q, i)) { applied += 1u64 }
+        } else if k == OP_ADD {
+            if wl.ecs.world.add(mut w, wcap, a_of(q, i), b_of(q, i).to_u64()) { applied += 1u64 }
+        } else if k == OP_REMOVE {
+            if wl.ecs.world.remove(mut w, wcap, a_of(q, i), b_of(q, i).to_u64()) { applied += 1u64 }
+        } else if k == OP_SET {
+            if wl.ecs.world.set(mut w, wcap, a_of(q, i), b_of(q, i).to_u64(), c_of(q, i).to_u64(), d_of(q, i)) { applied += 1u64 }
+        }
+        i += 1u64
+    }
+    q[Q_COUNT] = 0.0
+    applied
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "commands are deferred until apply, then run in order and clear the queue" {
+    provide { std.mem.Arena } {
+        let wcap: u64 = 16u64
+        let cap: u64 = 16u64
+        let w = std.slice.new<f32>(wl.ecs.world.floats(wcap), 0.0)
+        let q = std.slice.new<f32>(floats(cap), 0.0)
+        wl.ecs.world.init(mut w, wcap)
+        init(mut q, cap)
+        let e: f32 = wl.ecs.world.spawn(mut w, wcap)
+        assert wl.ecs.world.add(mut w, wcap, e, wl.ecs.gen.COMP_Position)
+        assert push(mut q, cap, OP_SPAWN, 0.0, 0.0, 0.0, 0.0)
+        assert push(mut q, cap, OP_SET, e, wl.ecs.gen.COMP_Health.to_f32(), wl.ecs.gen.OFF_Health_hp.to_f32(), 9.0)
+        assert push(mut q, cap, OP_ADD, e, wl.ecs.gen.COMP_Velocity.to_f32(), 0.0, 0.0)
+        assert push(mut q, cap, OP_REMOVE, e, wl.ecs.gen.COMP_Position.to_f32(), 0.0, 0.0)
+        assert count(q, cap) == 4u64
+        // nothing happened yet
+        assert wl.ecs.world.alive_count(w) == 1u64
+        assert wl.ecs.world.get(w, wcap, e, wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_hp) == 100.0
+        assert !wl.ecs.world.has(w, wcap, e, wl.ecs.gen.COMP_Velocity)
+        let n: u64 = apply(mut q, cap, mut w, wcap)
+        assert n == 4u64
+        assert count(q, cap) == 0u64
+        assert wl.ecs.world.alive_count(w) == 2u64
+        assert wl.ecs.world.get(w, wcap, e, wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_hp) == 9.0
+        assert wl.ecs.world.has(w, wcap, e, wl.ecs.gen.COMP_Velocity)
+        assert !wl.ecs.world.has(w, wcap, e, wl.ecs.gen.COMP_Position)
+        // despawn via command after the fact
+        assert push(mut q, cap, OP_DESPAWN, e, 0.0, 0.0, 0.0)
+        assert apply(mut q, cap, mut w, wcap) == 1u64
+        assert !wl.ecs.world.is_alive(w, wcap, e)
+    }
+}
+
+test "command queue is bounded and rejects overflow without corrupting count" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 2u64
+        let q = std.slice.new<f32>(floats(cap), 0.0)
+        init(mut q, cap)
+        assert push(mut q, cap, OP_SPAWN, 0.0, 0.0, 0.0, 0.0)
+        assert push(mut q, cap, OP_SPAWN, 0.0, 0.0, 0.0, 0.0)
+        assert !push(mut q, cap, OP_SPAWN, 0.0, 0.0, 0.0, 0.0)
+        assert count(q, cap) == 2u64
+        assert kind_of(q, 0u64) == OP_SPAWN
+        clear(mut q, cap)
+        assert count(q, cap) == 0u64
+    }
+}
