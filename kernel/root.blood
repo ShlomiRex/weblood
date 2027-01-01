@@ -268,23 +268,15 @@ pub fn wl_schedule_run(mut w: [f32], cap: f32, mut r: [f32], mut ev: [f32], mut 
     wl.ecs.schedule.run(mut w, cap.to_u64(), mut r, mut ev, mut q, dt).to_u32()
 }
 
-/// RenderExtract v0: writes an 8-float header [version, alive_count, 0..0] into `out`.
-/// (P0.8 replaces this with the full drawlist packet.)
+/// RenderExtract v1: ECS -> flat render packet in `out` (see kernel/ecs/extract.blood).
+/// Returns the number of floats written (8-float header + record_count * 12).
 @export("wl_extract")
 pub fn wl_extract(w: [f32], cap: f32, mut out: [f32]) -> u32 {
-    let _ = cap
-    out[0] = 1.0
-    out[1] = wl.ecs.world.alive_count(w).to_f32()
-    let i: u64 = 2u64
-    while i < 8u64 {
-        out[i] = 0.0
-        i += 1u64
-    }
-    8u32
+    wl.ecs.extract.build(w, cap.to_u64(), mut out).to_u32()
 }
 
 @export("wl_extract_len")
-pub fn wl_extract_len() -> u32 { 8u32 }
+pub fn wl_extract_len() -> u32 { wl.ecs.extract.EXTRACT_STRIDE.to_u32() }
 
 test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract header" {
     provide { std.mem.Arena } {
@@ -293,7 +285,7 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         let r = std.slice.new<f32>(wl.ecs.resources.floats(), 0.0)
         let ev = std.slice.new<f32>(wl.ecs.events.floats(wl.ecs.events.EVT_CAP), 0.0)
         let q = std.slice.new<f32>(wl.ecs.commands.floats(wl.ecs.commands.CMD_CAP), 0.0)
-        let out = std.slice.new<f32>(8u64, 0.0)
+        let out = std.slice.new<f32>(8u64 + 12u64, 0.0)
         wl_ecs_init(mut w, cap.to_f32(), mut r, mut ev, mut q)
         let e: f32 = wl_world_spawn_bundle(mut w, cap.to_f32(), (wl.ecs.gen.PREFAB_Player + 1u64).to_f32())
         assert e == 1.0
@@ -306,10 +298,12 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         assert wl_schedule_run(mut w, cap.to_f32(), mut r, mut ev, mut q, 0.5) == 4u32
         // drag 4→2, move 3+2*0.5=4
         assert wl_world_get(w, cap.to_f32(), e, wl.ecs.gen.COMP_Position.to_f32(), wl.ecs.gen.OFF_Position_x.to_f32()) == 4.0
-        assert wl_extract_len() == 8u32
-        assert wl_extract(w, cap.to_f32(), mut out) == 8u32
-        assert out[0] == 1.0
-        assert out[1] == 1.0
+        assert wl_extract_len() == 12u32
+        let out2 = std.slice.new<f32>(8u64 + 12u64, 0.0)
+        assert wl_extract(w, cap.to_f32(), mut out2) == 8u32
+        assert out2[0] == 2.0
+        assert out2[1] == 1.0
+        assert out2[2] == 0.0
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 1u32
         assert wl_world_alive_count(w) == 0u32
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 0u32

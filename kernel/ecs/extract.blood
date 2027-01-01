@@ -1,0 +1,121 @@
+/// wl.ecs.extract — RenderExtract v1: ECS entities → flat render packet (P0.8).
+///
+/// Packet layout (f32, written into host-provided `out`):
+///   header 8 floats: [version=2, alive_count, record_count, 0, 0, 0, 0, 0]
+///   then `record_count` records of EXTRACT_STRIDE = 12 floats:
+///     [mesh, material, x, y, z, qx, qy, qz, qw, sx, sy, sz]
+///   A record is emitted for every live entity that has Transform + MeshRef + Visibility,
+///   with MeshRef.visible > 0.5 and (Visibility.flags & VISIBLE_BIT) != 0.
+/// Hosts only read this packet (never ECS internals). Host phases consume the records.
+namespace wl.ecs.extract
+
+pub const HDR: u64 = 8u64
+pub const EXTRACT_STRIDE: u64 = 12u64
+pub const VERSION: f32 = 2.0
+pub const VISIBLE_BIT: f32 = 1.0
+
+/// Builds the packet. Returns the number of floats written (HDR + record_count*EXTRACT_STRIDE).
+pub fn build(w: [f32], cap: u64, mut out: [f32]) -> u64 {
+    out[0] = VERSION
+    out[1] = wl.ecs.world.alive_count(w).to_f32()
+    out[2] = 0.0
+    out[3] = 0.0
+    out[4] = 0.0
+    out[5] = 0.0
+    out[6] = 0.0
+    out[7] = 0.0
+    let n: u64 = 0u64
+    let ab: u64 = wl.ecs.world.alive_base(cap)
+    let s: u64 = 0u64
+    while s < cap {
+        if w[ab + s] > 0.5 {
+            if wl.ecs.world.has(w, cap, slot_handle(w, cap, s), wl.ecs.gen.COMP_Transform) {
+                if wl.ecs.world.has(w, cap, slot_handle(w, cap, s), wl.ecs.gen.COMP_MeshRef) {
+                    if wl.ecs.world.has(w, cap, slot_handle(w, cap, s), wl.ecs.gen.COMP_Visibility) {
+                        let e: f32 = slot_handle(w, cap, s)
+                        let vis: f32 = w[wl.ecs.world.col_base(wl.ecs.gen.COMP_MeshRef, cap) + s * 3u64 + wl.ecs.gen.OFF_MeshRef_visible]
+                        let flags: f32 = w[wl.ecs.world.col_base(wl.ecs.gen.COMP_Visibility, cap) + s * 2u64 + wl.ecs.gen.OFF_Visibility_flags]
+                        if vis > 0.5 { if (flags.to_u64() & 1u64) != 0u64 {
+                            let p: u64 = HDR + n * EXTRACT_STRIDE
+                            out[p] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_MeshRef, wl.ecs.gen.OFF_MeshRef_mesh)
+                            out[p + 1u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_MeshRef, wl.ecs.gen.OFF_MeshRef_material)
+                            out[p + 2u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_x)
+                            out[p + 3u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_y)
+                            out[p + 4u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_z)
+                            out[p + 5u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_qx)
+                            out[p + 6u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_qy)
+                            out[p + 7u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_qz)
+                            out[p + 8u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_qw)
+                            out[p + 9u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_sx)
+                            out[p + 10u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_sy)
+                            out[p + 11u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_sz)
+                            n += 1u64
+                        } }
+                    }
+                }
+            }
+        }
+        s += 1u64
+    }
+    out[2] = n.to_f32()
+    HDR + n * EXTRACT_STRIDE
+}
+
+/// Reconstructs the current handle of slot `slot` (gen unchanged while alive).
+@inline
+fn slot_handle(w: [f32], cap: u64, slot: u64) -> f32 {
+    let gen: f32 = w[wl.ecs.world.gen_base(cap) + slot]
+    ((gen.to_u64() * cap + slot) + 1u64).to_f32()
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "extract emits records only for visible meshes with the full component set" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 16u64
+        let w = std.slice.new<f32>(wl.ecs.world.floats(cap), 0.0)
+        let out = std.slice.new<f32>(8u64 + 4u64 * EXTRACT_STRIDE, 0.0)
+        wl.ecs.world.init(mut w, cap)
+        // visible mesh entity
+        let a: f32 = wl.ecs.world.spawn(mut w, cap)
+        assert wl.ecs.world.add(mut w, cap, a, wl.ecs.gen.COMP_Transform)
+        assert wl.ecs.world.add(mut w, cap, a, wl.ecs.gen.COMP_MeshRef)
+        assert wl.ecs.world.add(mut w, cap, a, wl.ecs.gen.COMP_Visibility)
+        assert wl.ecs.world.set(mut w, cap, a, wl.ecs.gen.COMP_MeshRef, wl.ecs.gen.OFF_MeshRef_mesh, 7.0)
+        assert wl.ecs.world.set(mut w, cap, a, wl.ecs.gen.COMP_MeshRef, wl.ecs.gen.OFF_MeshRef_material, 3.0)
+        assert wl.ecs.world.set(mut w, cap, a, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_x, 1.5)
+        assert wl.ecs.world.set(mut w, cap, a, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_y, -2.0)
+        assert wl.ecs.world.set(mut w, cap, a, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_sx, 2.0)
+        // mesh with visible=0
+        let b: f32 = wl.ecs.world.spawn(mut w, cap)
+        assert wl.ecs.world.add(mut w, cap, b, wl.ecs.gen.COMP_Transform)
+        assert wl.ecs.world.add(mut w, cap, b, wl.ecs.gen.COMP_MeshRef)
+        assert wl.ecs.world.add(mut w, cap, b, wl.ecs.gen.COMP_Visibility)
+        assert wl.ecs.world.set(mut w, cap, b, wl.ecs.gen.COMP_MeshRef, wl.ecs.gen.OFF_MeshRef_visible, 0.0)
+        // mesh with visibility flags cleared
+        let c: f32 = wl.ecs.world.spawn(mut w, cap)
+        assert wl.ecs.world.add(mut w, cap, c, wl.ecs.gen.COMP_Transform)
+        assert wl.ecs.world.add(mut w, cap, c, wl.ecs.gen.COMP_MeshRef)
+        assert wl.ecs.world.add(mut w, cap, c, wl.ecs.gen.COMP_Visibility)
+        assert wl.ecs.world.set(mut w, cap, c, wl.ecs.gen.COMP_Visibility, wl.ecs.gen.OFF_Visibility_flags, 0.0)
+        // non-mesh entity
+        let d: f32 = wl.ecs.world.spawn(mut w, cap)
+        assert wl.ecs.world.add(mut w, cap, d, wl.ecs.gen.COMP_Position)
+        let n: u64 = build(w, cap, mut out)
+        assert n == HDR + EXTRACT_STRIDE
+        assert out[0] == VERSION
+        assert out[1] == 4.0
+        assert out[2] == 1.0
+        assert out[HDR] == 7.0
+        assert out[HDR + 1u64] == 3.0
+        assert out[HDR + 2u64] == 1.5
+        assert out[HDR + 3u64] == -2.0
+        assert out[HDR + 8u64] == 1.0          // default qw
+        assert out[HDR + 9u64] == 2.0          // sx
+        // despawn the visible entity -> no records
+        assert wl.ecs.world.despawn(mut w, cap, a)
+        let n2: u64 = build(w, cap, mut out)
+        assert n2 == HDR
+        assert out[2] == 0.0
+    }
+}

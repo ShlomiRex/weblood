@@ -191,7 +191,7 @@ unchanged at ABI 25). Mirrors live in `host/web/wl.js` (`ABI.ECS_*`), `host/web/
 | `wl_world_set(w, cap, e, comp, off, v) -> u32` / `wl_world_get(...) -> f32` | | field write/read |
 | `wl_world_alive_count(w) -> u32` | | live entity count |
 | `wl_schedule_run(w, cap, res, ev, cmds, dt) -> u32` | | runs the generated schedule once + ages event rings |
-| `wl_extract(w, cap, out) -> u32`, `wl_extract_len() -> u32` | | RenderExtract v0: 8-float header `[version=1, alive_count, 0..]` (full packet in P0.8) |
+| `wl_extract(w, cap, out) -> u32`, `wl_extract_len() -> u32` | | RenderExtract **v1**: 8-float header `[version=2, alive_count, record_count, 0..]` followed by `record_count` records of `EXTRACT_STRIDE=12` floats `[mesh, material, x,y,z, qx,qy,qz,qw, sx,sy,sz]` for every live entity with Transform+MeshRef+Visibility, visible>0.5 and flags&1. Returns floats written. `wl_extract_len()` returns the record stride (12). |
 
 Region sizes (floats, cap = 65536):
 `world = 8 + 3*cap + cap*sum(comp_strides=63) + cap*COMP_COUNT(12) = 4,915,208 f32 (~19.7 MB)`;
