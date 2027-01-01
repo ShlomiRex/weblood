@@ -217,3 +217,10 @@ setBatchEulerTint (static per-entity tint written once + quat-only upload); exte
 
 ## Optimization pass 20 — batch Euler trig polynomial (2027-01-01)
 _fsin/_fcos range-reduced poly in the batch loops: be10 0.4 -> 0.3 ms med / p95 0.4 (three 0.3 / 1.6-4.1), 0.16 vs 0.61 MiB/f.
+
+
+## Shader-compile overlap attempt (2027-01-01) — no measurable gain, reverted
+Tried KHR_parallel_shader_compile: link early in initGL, defer status+uniform-loc setup to end (busy-wait on COMPLETION_STATUS_KHR)
+so compile overlaps texture/VAO setup. Measured initGL 25-36 ms / afterGL 30-41 ms / load 63-86 (worse/noisier than prior 40-42);
+no gain observed, reverted to committed host. Conclusion: target 4 needs actual GLSL size reduction (split the big PBR fragment shader
+by material kind / compile variants lazily), not scheduling.
