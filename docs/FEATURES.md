@@ -548,3 +548,8 @@ blending sorted pass, morph) are explicitly deferred with dated reasons in GAPS 
   `AnimationClip`/`KeyframeTrack` family/`Interpolant`/`PropertyBinding`, `InterleavedBuffer(+Attribute)`, `InstancedBufferAttribute`,
   `InstancedBufferGeometry`, filter/draw-mode constants, `BufferGeometry.morphAttributes` etc., `Object3D.updateWorldMatrix`,
   `Vector3` array/math helpers. Enables the official r160 `games_fps` demo (GLTF octree collisions) to run on weblood: 506 frames, 0 errors.
+
+## Game challenge (2027-01-02)
+- Shims for unmodified OSS games: games-fps (r160) + cannon-fps (r122 hemisphere: BufferGeometry aliases,
+  Euler, setClearColor, lambert->standard, legacy distance-0 lights).
+- Host sampler-unit init fix (all sampler2D units assigned up front).

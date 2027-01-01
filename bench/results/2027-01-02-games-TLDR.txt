@@ -1,0 +1,22 @@
+weblood game challenge — FINAL TL;DR (2027-01-02)
+
+Two demanding open-source three.js games run UNMODIFIED on weblood (three-compat shim) with side-by-side play URLs and paired benchmarks:
+
+1) games-fps (r160 glTF collision world + Octree physics)
+   before (three): http://127.0.0.1:8132/games/games-fps/index.html
+   after  (weblood): http://127.0.0.1:8131/play-weblood-games-fps.html (visit /sw-helper.html once)
+   soak: 692 frames / 30 s, 0 errors, 0 gaps
+2) cannon-fps (pmndrs/cannon-es threejs_fps, r122-era API + cannon-es physics)
+   before (three): http://127.0.0.1:8132/games/cannon-fps/index.html
+   after  (weblood): http://127.0.0.1:8131/play-weblood-cannon-fps.html (visit /sw-helper.html once)
+   soak: 661 frames / 30 s, 0 errors, 0 gaps
+
+Paired bench (R=3 order-balanced 200-frame blocks, gl.finish+readPixels drain, ANGLE Metal M1, 1280x720, medians):
+- games-fps : CPU 4.3 vs 3.4 ms (weblood 1.26x SLOWER — shim scene-sync cost), p95 6.1 vs 5.5; calls 2 vs 4; tris 3,508 = 3,508; heap 22.2 vs 29.9 MB; VRAM 5.5 vs 23.5 MB (0.23x)
+- cannon-fps: CPU 0.6 vs 0.7 ms (~par, sub-ms with drain), p95 1.1 vs 1.5; calls 1-2 vs 15-16; tris 20,024 vs 20,180; heap 15.9 vs 20.2 MB; VRAM 4.8 vs 31.6 MB (0.15x)
+
+WIN: draw calls (2-8x fewer), VRAM (4-7x lower), JS heap (~0.75x), zero console/GL errors over 660-700 frames per game.
+LOSE: games-fps per-frame CPU 1.26x slower than three (honest loss); sub-ms cannon result is par, not a win.
+Fixes this unlocked: host assigned all sampler units at init (unassigned sampler2D collided with u_static sampler2DArray on unit 0 -> GL 1282 on every untextured draw); shim toNonIndexed/matrixWorld/rotation-order/quaternion/own-scale/camera-forward fixes; r122 aliases + Euler + lambert->standard + legacy light units.
+Approximations: games-fps grid texture + shadows not rendered on weblood; cannon spotlight treated as point light, legacy lighting approximated.
+Raw: bench/results/2027-01-02-games-*.json ; docs: docs/GAME_CHALLENGE.md, bench/BENCHMARKS.md.

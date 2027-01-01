@@ -744,3 +744,33 @@ STILL OPEN (honest, recorded in GAPS K8/K9): load/TTF needs lazily compiled per-
 legacy u_ld material kinds + WGSL host point lights still cap at 4 (GL standard path is 256).
 State: kernel 63,500 B (<=64 KB), ABI 24, pins 55/55, checksum 16367279243278034440, GL golden 0xd6939835f4fba2af, native golden
 0x92cd3d0bb5ac71bd match=YES.
+
+## Demand-game batch — paired benchmark (2027-01-02, games-fps + cannon-fps)
+
+Protocol: `bench/game-frame.html` probe wrapping the SAME unmodified game page on both engines
+(top-level, `http://127.0.0.1:8131/bench/game-frame.html?game=<g>` after `/sw-helper.html` for weblood,
+`http://127.0.0.1:8132/bench/game-frame.html?game=<g>` for real three); 200-frame blocks after 40-frame
+warmup; R=3 rounds order-balanced (r0 blood-first, r1 three-first, r2 blood-first); `gl.finish()` + 1x1
+`readPixels` drain per block; CPU = rAF callback duration (game update + render submit); canvases 100% of
+the 1280x720 window, DPR 1; GPU string: ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version);
+headless rAF throttled — medians only. Raw: `bench/results/2027-01-02-games-*.json`.
+Load/TTF: NOT measured in this probe (n/a).
+
+| game | side | CPU med ms | CPU p95 ms | calls | triangles | JS heap MB | VRAM MB |
+|---|---|---|---|---|---|---|---|
+| games-fps (r160 glTF world, Octree physics) | weblood | 4.3 | 6.1 | 2 | 3,508 | 22.2 | 5.5 |
+| | three r160 | 3.4 | 5.5 | 4 | 3,508 | 29.9 | 23.5 |
+| | ratio (blood/three) | **1.26 x (three faster)** | 1.11 x | 0.5 x | 1.0 | 0.74 x | 0.23 x |
+| cannon-fps (r122 boxes, cannon-es physics) | weblood | 0.6 | 1.1 | 2 | 20,024 | 15.9 | 4.8 |
+| | three r122 | 0.7 | 1.5 | 16 | 20,180 | 20.2 | 31.6 |
+| | ratio (blood/three) | **0.86 x (~par, drain-certified)** | 0.73 x | 0.09 x | 1.0 | 0.79 x | 0.15 x |
+
+Honest TL;DR of the game batch:
+- WINS: draw calls 2 vs 4 (games-fps) and 1-2 vs 15-16 (cannon-fps); WebGL VRAM proxy 0.23x / 0.15x
+  (5.5 vs 23.5 MB, 4.8 vs 31.6 MB); JS heap ~0.74-0.79x; 0 console errors / 0 GL errors over 660-700 frames
+  per game; both unmodified games run through the shim (texture-less r122 demo included).
+- LOSSES: games-fps per-frame CPU is 1.26x slower than three r160 (4.3 vs 3.4 ms med; p95 1.11x): the shim's
+  per-frame scene sync/traversal is the cost, not draw calls. cannon-fps CPU is ~par (0.6 vs 0.7 ms, sub-ms
+  with drain; do not over-read small deltas).
+- Approximations: games-fps baseColor texture + directional shadows not applied on weblood; cannon-fps
+  spotlight is an omni point-light approximation and legacy r122 light units are approximated.

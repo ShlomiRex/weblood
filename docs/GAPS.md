@@ -643,3 +643,12 @@ ABI 24, kernel 63,500 B (<=64 KB gate), games unmodified (Turbo Tour 396 frames 
 Out of scope / still waived or deferred elsewhere in this file (unchanged by the campaign): WebGPU/Metal parity debt (G14/G15),
 Draco/meshopt/sparse/TTF-outline loaders (G19), Reflector/SSAO/gizmos/scene-graph API (G20), WebXR/audio playback/physics/workers (G18),
 cube/array RTs, shadow cookies, multi-light shadows, RectAreaLight LTC, kernel cap lifts beyond ENT_CAP, morph colour targets, slerp.
+
+### §17 Game-challenge register (2027-01-02)
+- K11 CLOSED (host): sampler unit collision (u_shadowMap/u_aoMap/u_emisMap/u_envMap unassigned -> unit 0)
+  broke all untextured draws with GL 1282; fixed by assigning units in initUniformLocs.
+- K12 OPEN (shim): SpotLight is approximated as an omni point light (no cone/penumbra); legacy r122 light
+  intensity units approximated by boost (no exact legacy lighting model).
+- K13 OPEN (shim): glTF baseColor textures + shadows not applied on weblood for games-fps; MeshLambertMaterial
+  mapped to PBR standard (metal 0/rough 1) as approximation.
+- K14 OPEN (shim): r122-era Geometry/ImageUtils old aliases were not needed by the two games; only *BufferGeometry aliases were.

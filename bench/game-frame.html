@@ -1,0 +1,110 @@
+<!doctype html><meta charset="utf-8"><title>game-frame probe</title>
+<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<script>
+// Probe wrapper: loads an UNMODIFIED game page inside this document (document.write + <base> so relative
+// URLs resolve to the game dir) after installing a WebGL2 interceptor that times GL calls per frame.
+(function () {
+  const Q = new URLSearchParams(location.search);
+  const game = Q.get('game') || 'games-fps';
+  const dir = '/games/' + game + '/';
+  const probe = window.__probe = {
+    game, frames: 0, samples: [], block: [], recording: false, blockFrames: 200, blockNo: 0, blockDone: false,
+    calls: 0, tris: 0, frameCalls: 0, frameTris: 0, glMs: 0, cpuMs: 0, info: {}, ready: false, err: null,
+    lastFrameStart: 0, frameMs: []
+  };
+  // WebGL context interceptor: ACCUMULATE time around draw calls + counts, per frame (rAF boundary).
+  const P = WebGL2RenderingContext.prototype;
+  const origGetContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+    const ctx = origGetContext.call(this, type, attrs);
+    if (!ctx || (type !== 'webgl2' && type !== 'webgl') || ctx.__wrapped) return ctx;
+    ctx.__wrapped = true;
+    const countsAsDraw = (n) => n === 'drawElementsInstanced' || n === 'drawElements' || n === 'drawArrays' || n === 'drawArraysInstanced';
+    for (const name of ['drawElementsInstanced', 'drawElements', 'drawArrays', 'drawArraysInstanced']) {
+      if (typeof ctx[name] !== 'function') continue;
+      const orig = ctx[name].bind(ctx);
+      ctx[name] = function (...a) {
+        const t0 = performance.now();
+        const r = orig(...a);
+        probe.glMs += performance.now() - t0;
+        probe.frameCalls++;
+        if (name === 'drawElementsInstanced' || name === 'drawElements') probe.frameTris += ((a[1] | 0) / 3) * (name === 'drawElementsInstanced' ? (a[4] || 1) : 1) | 0;
+        return r;
+      };
+    }
+    if (typeof ctx.getError === 'function') {
+      const og = ctx.getError.bind(ctx);
+      ctx.getError = function () { const e = og(); if (e) probe.glerr = e; return e; };
+    }
+    probe.gl = ctx;
+    // webgl-memory VRAM proxy (vendored) — load lazily
+    return ctx;
+  };
+  // rAF frame boundary: sample per-frame GL ms
+  const origRaf = window.requestAnimationFrame.bind(window);
+  let inFrame = false;
+  window.requestAnimationFrame = function (cb) {
+    return origRaf(function (t) {
+      const now = performance.now();
+      if (probe.lastFrameStart) {
+        // previous frame finished its JS+GL submit before this callback fired
+        const ms = probe.glMs;
+        probe.frames++;
+        if (probe.recording) {
+          probe.block.push(+probe.cpuMs.toFixed(3));
+          probe.cpuMs = 0;
+          if (probe.block.length >= probe.blockFrames) { probe.recording = false; probe.blockDone = true; try { window.parent !== window && window.parent.postMessage({ cmd: 'blockDone', block: probe.blockNo }, '*'); } catch (e) {} }
+        }
+        probe.lastSamples = probe.block.slice(-200);
+        if (probe.frames === 1) { try { window.parent !== window && window.parent.postMessage({ cmd: 'firstFrame', t: performance.now() }, '*'); } catch (e) {} }
+        probe.glMs = 0; probe.calls = probe.frameCalls; probe.cpuSamples = probe.block.slice(-200); probe.tris = probe.frameTris; probe.frameCalls = 0; probe.frameTris = 0;
+      }
+      probe.lastFrameStart = now;
+      const c0 = performance.now();
+      try { return cb(t); } catch (e) { probe.err = String(e && (e.stack || e)); throw e; }
+      finally { probe.cpuMs += performance.now() - c0; }
+    });
+  };
+  // Interception for engines that call gl.finish/readPixels drain
+  probe.drain = function () {
+    const gl = probe.gl; if (!gl) return 0;
+    const t0 = performance.now();
+    try { gl.finish(); const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } catch (e) {}
+    return performance.now() - t0;
+  };
+  probe.startBlock = function (n, blockNo) { probe.block = []; probe.blockFrames = n || 200; probe.blockNo = blockNo || 0; probe.blockDone = false; probe.recording = true; };
+  probe.collect = function () {
+    const s = probe.block.slice().sort((a, b) => a - b);
+    const q = (p) => s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : null;
+    return {
+      game, frames: probe.frames, n: s.length, med: q(0.5), p95: q(0.95), mean: s.length ? +(s.reduce((a, b) => a + b, 0) / s.length).toFixed(3) : null,
+      calls: probe.calls, tris: probe.tris, err: probe.err, glerr: probe.glerr || 0,
+      heapMB: (performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(2) : null),
+      vram: (() => { try { const gl = probe.gl; if (!gl) return null; const ext = gl.getExtension('GMAN_webgl_memory'); if (ext) { const i = ext.getMemoryInfo(); return +(i.memory.total / 1048576).toFixed(2); } } catch (e) {} return null; })(),
+      gpu: (() => { try { const d = probe.gl.getExtension('WEBGL_debug_renderer_info'); return d ? probe.gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })(),
+    };
+  };
+  // load webgl-memory helper (same-origin) for VRAM proxy
+  (function () {
+    const s = document.createElement('script');
+    s.src = '/bench/vendor/webgl-memory.js';
+    s.onload = () => { try { if (window.getMemoryInfo) window.getMemoryInfo(shim = HTMLCanvasElement.prototype.__gl || null); } catch (e) {} };
+    document.head.appendChild(s);
+  })();
+  // postMessage control API (works cross-origin)
+  window.addEventListener('message', (e) => {
+    const m = e.data || {};
+    if (m.cmd === 'start') { probe.startBlock(m.frames || 200, m.block); e.source && e.source.postMessage({ cmd: 'started', block: m.block }, '*'); }
+    else if (m.cmd === 'collect') { const d = probe.collect(); e.source && e.source.postMessage({ cmd: 'result', block: m.block, drain: probe.drain(), data: d }, '*'); }
+    else if (m.cmd === 'ping') { e.source && e.source.postMessage({ cmd: 'pong', game, frames: probe.frames, glerr: probe.glerr || 0 }, '*'); }
+  });
+  // fetch the unmodified game html and write it with <base> + probe already installed
+  fetch(dir + 'index.html', { cache: 'no-store' }).then((r) => r.text()).then((html) => {
+    const base = '<base href="' + location.origin + dir + '">';
+    let out = html.replace(/<head([^>]*)>/i, '<head$1>' + base);
+    document.open(); document.write(out); document.close();
+    probe.ready = true;
+    try { window.parent !== window && window.parent.postMessage({ cmd: 'loaded', game }, '*'); } catch (e) {}
+  }).catch((e) => { probe.err = 'fetch ' + e; });
+})();
+</script>

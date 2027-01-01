@@ -710,3 +710,33 @@ Two root-cause fixes this unlocked:
 Approximations (logged): SpotLight is treated as an omni point light (no cone/penumbra), legacy r122 light units approximated by a fixed boost
 (24000 x intensity*INV_PI for distance==0 lights) rather than three's unattenuated model, no shadows; MeshLambertMaterial renders through the
 PBR path (metal 0 / rough 1) which is close but not identical to r122 lambert shading.
+
+## FINAL REPORT — game challenge (2027-01-02)
+
+Demanding OSS three.js games ported UNMODIFIED (byte-for-byte vendored + UNMODIFIED.sha256, verified by
+scripts/check-game-unmodified.sh) via games/three-compat/three.module.js + sw-three.js:
+
+| game | before (three.js) | after (weblood) | weblood soak |
+|---|---|---|---|
+| games-fps (mrdoob three.js game_fps, r160 GLB + Octree physics) | http://127.0.0.1:8132/games/games-fps/index.html | http://127.0.0.1:8131/play-weblood-games-fps.html (visit /sw-helper.html once) | 692 frames in 30 s, 0 errors, 0 gaps, GL err 0 |
+| cannon-fps (pmndrs/cannon-es threejs_fps, r122 boxes + cannon-es physics) | http://127.0.0.1:8132/games/cannon-fps/index.html | http://127.0.0.1:8131/play-weblood-cannon-fps.html (visit /sw-helper.html once) | 661 frames in 30 s, 0 errors, 0 gaps, GL err 0 |
+
+Playable URLs follow the requested `?game=<name>&mode=play` pattern via the play-weblood-<name>.html files.
+Paired benchmark numbers: see bench/BENCHMARKS.md "Demand-game batch" table (raw JSON bench/results/2027-01-02-games-*.json).
+
+Shim/host gaps closed for these games:
+- Host: initUniformLocs now assigns ALL sampler units (u_shadowMap=3, u_aoMap=4, u_emisMap=5, u_envMap=5);
+  before this, unassigned sampler2D defaults collided with u_static (sampler2DArray, unit 0) -> validateProgram
+  "Two textures of different types use the same sampler location" -> GL 1282 on every draw of an untextured
+  material. Fixes all untextured scenes (helpers demo, fresh scenes, cannon-fps).
+- Shim: BufferGeometry.toNonIndexed real index expansion; Object3D.updateWorldMatrix composes matrixWorld;
+  rotation.order + loader quaternion (YXZ); own-scale-translation bug in _syncWorld; camera forward from
+  quaternion when lookAt absent; Euler class + Quaternion.setFromEuler(order); WebGLRenderer.setClearColor/
+  setPixelRatio/getSize/getClearColor; *BufferGeometry legacy aliases; MeshLambertMaterial -> PBR standard
+  (metal 0/rough 1); distance==0 legacy point/spot lights -> range 600 + legacy intensity boost.
+- SW: unpkg three@*/examples/jsm/libs/stats.module.js served locally (games/cannon-fps/vendor/stats.module.js).
+- Approximations: games-fps grid texture + directional shadows not on weblood; cannon-fps spotlight as omni
+  point light, legacy light intensity approximated, no shadows.
+- Candidate notes: batch games delivered are three.js games-fps (r160 first-person world + Octree physics)
+  and pmndrs cannon-es threejs_fps (r122 old-API + cannon-es physics, 15-16 draw calls); see the sections
+  above for the per-candidate feasibility notes.

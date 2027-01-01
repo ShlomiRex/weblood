@@ -326,3 +326,9 @@ mesh in examples/27-helpers and any untextured shim scene.
 cannon-fps vendored (games/cannon-fps + games/dist/cannon-es.js, manifests), play page added; weblood: 177 frames, 0 errors, GL error 0,
 lit scene. Shim: Euler, Quaternion.setFromEuler(order), renderer setClearColor etc, *BufferGeometry aliases, lambert->standard, legacy lights.
 All shipped pages re-verified: turbo 81, catapult 164, games-fps 209, helpers 90 frames, 0 errors, GL error 0. Pins 55/55 green.
+
+## Game challenge FINAL (2027-01-02)
+Both unmodified games verified: games-fps weblood 692 frames/30 s 0 errors 0 gaps GL err 0; cannon-fps 661
+frames/30 s 0 errors 0 gaps GL err 0. Paired bench bench/games.html/game-frame.html protocol R=3 200-frame
+blocks: games-fps CPU med 4.3 vs 3.4 ms (1.26x slower) but calls 2 vs 4, VRAM 5.5 vs 23.5 MB, heap 22.2 vs
+29.9 MB; cannon-fps CPU 0.6 vs 0.7 ms, calls 2 vs 16, VRAM 4.8 vs 31.6 MB. Raw bench/results/2027-01-02-games-*.json.

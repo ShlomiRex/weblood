@@ -1,0 +1,113 @@
+{
+ "date": "2027-01-02",
+ "protocol": "paired top-level (same unmodified game page) via bench/game-frame.html probe: 200-frame blocks after 40-frame warmup; R=3 rounds order-balanced (r0 blood-first, r1 three-first, r2 blood-first); gl.finish()+1x1 readPixels drain per block; CPU = rAF callback duration (game update + render submit); canvases 100% browser viewport (1280x720 window, DPR1); GPU ANGLE Metal Renderer: Apple M1; headless rAF throttled \u2014 use medians not fps; load/TTF not measured in this probe (n/a)",
+ "blockFrames": 200,
+ "rounds": 3,
+ "game": "games-fps",
+ "play": {
+  "before": "http://127.0.0.1:8132/games/games-fps/index.html",
+  "after": "http://127.0.0.1:8131/play-weblood-games-fps.html"
+ },
+ "roundsData": {
+  "game": "games-fps",
+  "blocks": [
+   {
+    "round": 0,
+    "side": "blood",
+    "order": "blood-first",
+    "med": 4.4,
+    "p95": 8.2,
+    "mean": 7.532,
+    "calls": 2,
+    "tris": 3508,
+    "heapMB": 14.11,
+    "vramMB": 5.47,
+    "drainMs": 1.4
+   },
+   {
+    "round": 0,
+    "side": "three",
+    "order": "blood-first",
+    "med": 3.5,
+    "p95": 10.4,
+    "mean": 6.257,
+    "calls": 4,
+    "tris": 3508,
+    "heapMB": 29.86,
+    "vramMB": 23.5,
+    "drainMs": 1.0
+   },
+   {
+    "round": 1,
+    "side": "three",
+    "order": "three-first",
+    "med": 3.4,
+    "p95": 5.5,
+    "mean": 4.235,
+    "calls": 4,
+    "tris": 3508,
+    "heapMB": 29.35,
+    "vramMB": 23.5,
+    "drainMs": 3.0
+   },
+   {
+    "round": 1,
+    "side": "blood",
+    "order": "three-first",
+    "med": 4.3,
+    "p95": 6.1,
+    "mean": 5.168,
+    "calls": 2,
+    "tris": 3508,
+    "heapMB": 22.17,
+    "vramMB": 5.47,
+    "drainMs": 1.8
+   },
+   {
+    "round": 2,
+    "side": "blood",
+    "order": "blood-first",
+    "med": 4.2,
+    "p95": 6.0,
+    "mean": 5.551,
+    "calls": 2,
+    "tris": 3508,
+    "heapMB": 41.76,
+    "vramMB": 5.47,
+    "drainMs": 1.5
+   },
+   {
+    "round": 2,
+    "side": "three",
+    "order": "blood-first",
+    "med": 3.3,
+    "p95": 5.3,
+    "mean": 4.469,
+    "calls": 4,
+    "tris": 3508,
+    "heapMB": 35.66,
+    "vramMB": 23.5,
+    "drainMs": 1.5
+   }
+  ],
+  "medianOfRounds": {
+   "blood": {
+    "cpuMed": 4.3,
+    "cpuP95": 6.1,
+    "calls": 2,
+    "tris": 3508,
+    "heapMB": 22.17,
+    "vramMB": 5.47
+   },
+   "three": {
+    "cpuMed": 3.4,
+    "cpuP95": 5.5,
+    "calls": 4,
+    "tris": 3508,
+    "heapMB": 29.86,
+    "vramMB": 23.5
+   },
+   "ratioBloodOverThreeCpuMed": 1.26
+  }
+ }
+}

@@ -1,0 +1,95 @@
+<!doctype html><meta charset="utf-8"><title>weblood — paired game benchmark</title>
+<style>body{font-family:monospace;background:#111;color:#ddd;margin:12px} iframe{width:640px;height:360px;border:1px solid #444;background:#000} #s{margin:8px 0;white-space:pre-wrap}</style>
+<pre id="s">starting…</pre>
+<div id="frames"></div>
+<script>
+// Paired benchmark for unmodified three.js games: each game runs in two iframes — the SAME unmodified page —
+// one on weblood (this origin, shim SW active) and one on real three (:8132). Identical canvases 1280x720,
+// order-balanced 200-frame blocks (odd rounds weblood first, even rounds three first), R>=3 rounds, and a
+// gl.finish()+1x1 readPixels drain after each block. CPU metric = rAF callback duration (game update + render
+// submit, measured by bench/game-frame.html inside each engine). Results in window.__games.
+(async () => {
+  const Q = new URLSearchParams(location.search);
+  const GAME = Q.get('game') || 'games-fps';
+  const R = Math.max(3, parseInt(Q.get('rounds') || '3', 10));
+  const B = Math.max(50, parseInt(Q.get('blocks') || '200', 10));
+  const THREE_ORIGIN = Q.get('three') || 'http://127.0.0.1:8132';
+  const WUP = 120; // warmup frames per side before timing
+  const S = document.getElementById('s');
+  const log = (l) => { S.textContent += '\n' + l; };
+  const results = window.__games = { game: GAME, rounds: R, blockFrames: B, viewport: [1280, 720], dpr: 1, sides: {}, roundData: [] };
+  const mk = (id, src) => {
+    const f = document.createElement('iframe'); f.id = id; f.src = src; f.width = 1280; f.height = 720;
+    document.getElementById('frames').appendChild(f); return f;
+  };
+  const fBlood = mk('blood', '/bench/game-frame.html?game=' + encodeURIComponent(GAME));
+  const fThree = mk('three', THREE_ORIGIN + '/bench/game-frame.html?game=' + encodeURIComponent(GAME));
+  const side = { blood: { el: fBlood, origin: location.origin, loaded: false, firstFrame: null, results: [] }, three: { el: fThree, origin: new URL(THREE_ORIGIN).origin, loaded: false, firstFrame: null, results: [] } };
+  const inbox = [];
+  window.addEventListener('message', (e) => {
+    const m = e.data || {}; inbox.push({ m, origin: e.origin })
+  });
+  const waitFor = async (pred, timeout = 60000, label = '') => {
+    const t0 = performance.now();
+    while (performance.now() - t0 < timeout) {
+      for (let i = 0; i < inbox.length; i++) { const it = inbox[i]; if (pred(it.m, it.origin)) { inbox.splice(i, 1); return it.m; } }
+      await new Promise(z => setTimeout(z, 40));
+    }
+    throw new Error('timeout waiting ' + label);
+  };
+  const send = (name, msg) => side[name].el.contentWindow.postMessage(msg, name === 'three' ? side.three.origin : location.origin);
+  const tLoad = {};
+  // wait both loaded, then frames
+  log('loading ' + GAME + ' on weblood (:8131) and three (:8132)…');
+  await Promise.all(['blood', 'three'].map(async (n) => {
+    await waitFor((m, o) => m.cmd === 'loaded' && o === side[n].origin, 30000, n + ' loaded');
+    side[n].loaded = true;
+  }));
+  for (const n of ['blood', 'three']) {
+    // ping until frames advanced
+    let ok = false;
+    for (let k = 0; k < 120 && !ok; k++) {
+      send(n, { cmd: 'ping' }); await new Promise(z => setTimeout(z, 250));
+      const m = inbox.find(it => it.m.cmd === 'pong' && it.origin === side[n].origin);
+      if (m && m.m.frames > WUP) {
+        ok = true; log(n + ': warmed up (' + m.m.frames + ' frames, glerr ' + m.m.glerr + ')');
+        side[n].framesAtProbe = m.m.frames;
+      }
+    }
+    if (!ok) { log(n + ': warmup timeout'); }
+  }
+  log('running ' + R + ' rounds x ' + B + '-frame blocks (order-balanced)…');
+  for (let r = 0; r < R; r++) {
+    const order = (r % 2 === 0) ? ['blood', 'three'] : ['three', 'blood'];
+    const rd = { round: r, order: order.slice(), blocks: {} };
+    for (const n of order) {
+      send(n, { cmd: 'start', frames: B, block: r });
+      await waitFor((m, o) => m.cmd === 'started' && o === side[n].origin, 10000, n + ' started');
+      await waitFor((m, o) => m.cmd === 'blockDone' && o === side[n].origin, 120000, n + ' blockDone');
+      send(n, { cmd: 'collect', block: r });
+      const res = await waitFor((m, o) => m.cmd === 'result' && o === side[n].origin, 15000, n + ' result');
+      rd.blocks[n] = { data: res.data, drainMs: +res.drain.toFixed(3) };
+      log('  round ' + r + ' ' + n + ': med ' + res.data.med + ' ms, p95 ' + res.data.p95 + ', n ' + res.data.n + ', calls ' + res.data.calls + ', tris ' + res.data.tris + ', drain ' + res.drain.toFixed(2) + ' ms');
+    }
+    results.roundData.push(rd);
+    for (const n of ['blood', 'three']) side[n].results.push(rd.blocks[n]);
+  }
+  // aggregate medians across rounds
+  const agg = (n) => {
+    const d = side[n].results.map(x => x.data);
+    const med = (arr) => { const s = arr.filter(v => v != null).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+    return {
+      cpuMedOfMed: med(d.map(x => x.med)), cpuP95: med(d.map(x => x.p95)), calls: d[0].calls, tris: d[0].tris,
+      heapMB: d[0].heapMB, vramMB: d[0].vram, gpu: d[0].gpu, drainMs: med(side[n].results.map(x => x.drainMs)),
+      err: d[0].err, glerr: d[0].glerr, framesAtProbe: side[n].framesAtProbe,
+    };
+  };
+  results.sides.blood = agg('blood');
+  results.sides.three = agg('three');
+  results.done = true;
+  log('DONE: ' + JSON.stringify(results.sides, null, 1));
+  try {
+    await fetch('http://127.0.0.1:8140/save?path=bench/results/2027-01-02-games-' + GAME + '.json', { method: 'POST', body: JSON.stringify(results) });
+  } catch (e) { log('save err ' + e); }
+})();
+</script>
