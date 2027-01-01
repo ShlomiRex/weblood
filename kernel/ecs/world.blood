@@ -7,6 +7,7 @@
 ///   FREE  base 8 + 2*cap    : cap  (slot-index stack, [free_base + free_count - 1] is the top)
 ///   VAL   base 8 + 3*cap    : sum(stride_i) * cap  (component columns; column id at col_base(id,cap), row = slot)
 ///   HAS   base val + sum*c  : COMP_COUNT * cap     (presence flag per component per slot)
+///   TICK  base has + comp*c : COMP_COUNT * cap     (frame number when the component was last added/set)
 ///
 /// Entity handles are f32: handle = (gen * cap + slot) + 1.0 ; 0.0 is "none".
 /// Slot values <= 65535 and gen <= 255 keep the handle exact in f32.
@@ -20,6 +21,7 @@ pub const H_FREE: u64 = 3u64
 pub const H_SPAWNED: u64 = 4u64
 pub const H_DESPAWNED: u64 = 5u64
 pub const MAGIC: f32 = 20270102.0
+pub const H_FRAME_TICK: u64 = 1u64
 pub const ECS_DEFAULT_CAP: u64 = 65536u64
 
 @inline
@@ -57,9 +59,23 @@ pub fn col_base(id: u64, cap: u64) -> u64 {
 @inline
 pub fn has_base(cap: u64) -> u64 { val_base(cap) + stride_sum() * cap }
 
+@inline
+pub fn tick_base(cap: u64) -> u64 { has_base(cap) + wl.ecs.gen.COMP_COUNT * cap }
+
 /// Total f32 length of the ECS world region for `cap` slots.
 @inline
-pub fn floats(cap: u64) -> u64 { has_base(cap) + wl.ecs.gen.COMP_COUNT * cap }
+pub fn floats(cap: u64) -> u64 { tick_base(cap) + wl.ecs.gen.COMP_COUNT * cap }
+
+/// Advances the change-detection frame counter (called once per schedule run).
+pub fn bump_frame(mut w: [f32]) { w[H_FRAME] = w[H_FRAME] + 1.0 }
+
+/// Frame number of the last add/set of `comp` on entity `e` (0 = never).
+pub fn tick(w: [f32], cap: u64, e: f32, comp: u64) -> f32 {
+    if comp >= wl.ecs.gen.COMP_COUNT { return 0.0 }
+    if !is_alive(w, cap, e) { return 0.0 }
+    let slot: u64 = slot_of(e, cap)
+    w[tick_base(cap) + comp * cap + slot]
+}
 
 /// Initialises the world: zero everything, fill the free stack (slot 0 on top), set magic.
 pub fn init(mut w: [f32], cap: u64) {
@@ -109,8 +125,10 @@ pub fn spawn(mut w: [f32], cap: u64) -> f32 {
     // fresh slot: clear presence and values of every component
     let c: u64 = 0u64
     let hb: u64 = has_base(cap)
+    let tb: u64 = tick_base(cap)
     while c < wl.ecs.gen.COMP_COUNT {
         w[hb + c * cap + slot] = 0.0
+        w[tb + c * cap + slot] = 0.0
         let cb: u64 = col_base(c, cap) + slot * wl.ecs.gen.comp_stride(c)
         let k: u64 = 0u64
         while k < wl.ecs.gen.comp_stride(c) {
@@ -144,8 +162,10 @@ pub fn despawn(mut w: [f32], cap: u64, e: f32) -> bool {
     w[H_DESPAWNED] = (w[H_DESPAWNED].to_u64() + 1u64).to_f32()
     let c: u64 = 0u64
     let hb: u64 = has_base(cap)
+    let tb0: u64 = tick_base(cap)
     while c < wl.ecs.gen.COMP_COUNT {
         w[hb + c * cap + slot] = 0.0
+        w[tb0 + c * cap + slot] = 0.0
         let cb: u64 = col_base(c, cap) + slot * wl.ecs.gen.comp_stride(c)
         let k: u64 = 0u64
         while k < wl.ecs.gen.comp_stride(c) {
@@ -180,6 +200,7 @@ pub fn add(mut w: [f32], cap: u64, e: f32, comp: u64) -> bool {
         k += 1u64
     }
     w[has_base(cap) + comp * cap + slot] = 1.0
+    w[tick_base(cap) + comp * cap + slot] = w[H_FRAME]
     true
 }
 
@@ -187,6 +208,7 @@ pub fn remove(mut w: [f32], cap: u64, e: f32, comp: u64) -> bool {
     if !has(w, cap, e, comp) { return false }
     let slot: u64 = slot_of(e, cap)
     w[has_base(cap) + comp * cap + slot] = 0.0
+    w[tick_base(cap) + comp * cap + slot] = 0.0
     true
 }
 
@@ -201,6 +223,7 @@ pub fn set(mut w: [f32], cap: u64, e: f32, comp: u64, off: u64, v: f32) -> bool 
     }
     let cb: u64 = col_base(comp, cap) + slot * wl.ecs.gen.comp_stride(comp)
     w[cb + off] = v
+    w[tick_base(cap) + comp * cap + slot] = w[H_FRAME]
     true
 }
 
@@ -298,5 +321,30 @@ test "world components: add fills defaults, set/get round-trips, remove clears p
         assert !has(w, cap, e2, wl.ecs.gen.COMP_Position)
         assert get(w, cap, e2, wl.ecs.gen.COMP_Position, wl.ecs.gen.OFF_Position_x) == 0.0
         assert !has(w, cap, e, wl.ecs.gen.COMP_Position)
+    }
+}
+
+
+test "change ticks: add/set stamp the current frame, bump_frame advances it, despawn clears ticks" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 16u64
+        let w = std.slice.new<f32>(floats(cap), 0.0)
+        init(mut w, cap)
+        let e: f32 = spawn(mut w, cap)
+        bump_frame(mut w)
+        assert w[H_FRAME] == 1.0
+        assert add(mut w, cap, e, wl.ecs.gen.COMP_Position)
+        assert tick(w, cap, e, wl.ecs.gen.COMP_Position) == 1.0
+        assert tick(w, cap, e, wl.ecs.gen.COMP_Health) == 0.0
+        bump_frame(mut w)
+        // untouched component keeps its old tick
+        assert tick(w, cap, e, wl.ecs.gen.COMP_Position) == 1.0
+        assert set(mut w, cap, e, wl.ecs.gen.COMP_Position, 0u64, 3.0)
+        assert tick(w, cap, e, wl.ecs.gen.COMP_Position) == 2.0
+        assert remove(mut w, cap, e, wl.ecs.gen.COMP_Position)
+        assert tick(w, cap, e, wl.ecs.gen.COMP_Position) == 0.0
+        assert tick(w, cap, e, 99u64) == 0.0
+        assert tick(w, cap, 1234.0, wl.ecs.gen.COMP_Position) == 0.0
+        assert despawn(mut w, cap, e)
     }
 }

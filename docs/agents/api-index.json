@@ -2,7 +2,7 @@
  "schema": "weblood.agent.api-index/1",
  "generatedAt": "deterministic (no timestamp)",
  "generator": "scripts/gen-agent-docs.mjs",
- "abiVersion": 25,
+ "abiVersion": 26,
  "kernel": {
   "exports": [
    {
@@ -108,6 +108,12 @@
     "returns": "f32"
    },
    {
+    "name": "wl_world_tick",
+    "bloodName": "wl_world_tick",
+    "params": "w: [f32], cap: f32, e: f32, comp: f32",
+    "returns": "f32"
+   },
+   {
     "name": "wl_world_alive_count",
     "bloodName": "wl_world_alive_count",
     "params": "w: [f32]",
@@ -134,7 +140,7 @@
   ],
   "wasm": "host/web/wl.wasm",
   "zeroImports": true,
-  "sizeBytes": 81346
+  "sizeBytes": 82815
  },
  "host": {
   "module": "host/web/wl.js",

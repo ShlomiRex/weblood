@@ -69,3 +69,25 @@ test "query with/without masks are combined correctly" {
         assert wl.ecs.genqueries.q_HealthDecay_count(w, cap) == 1u64
     }
 }
+
+test "changed queries filter by component tick since a frame" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 16u64
+        let w = std.slice.new<f32>(wl.ecs.world.floats(cap), 0.0)
+        wl.ecs.world.init(mut w, cap)
+        let e: f32 = wl.ecs.world.spawn(mut w, cap)
+        assert wl.ecs.world.add(mut w, cap, e, wl.ecs.gen.COMP_Position)
+        assert wl.ecs.world.add(mut w, cap, e, wl.ecs.gen.COMP_Velocity)
+        wl.ecs.world.bump_frame(mut w)                       // frame 1
+        assert wl.ecs.world.set(mut w, cap, e, wl.ecs.gen.COMP_Position, 0u64, 1.0)
+        assert wl.ecs.genqueries.q_PosVel_changed_count(w, cap, 0.0) == 1u64
+        assert wl.ecs.genqueries.q_PosVel_changed_count(w, cap, 1.0) == 0u64
+        wl.ecs.world.bump_frame(mut w)                       // frame 2, no writes
+        assert wl.ecs.genqueries.q_PosVel_changed_count(w, cap, 1.0) == 0u64
+        assert wl.ecs.world.set(mut w, cap, e, wl.ecs.gen.COMP_Position, 1u64, 2.0)
+        assert wl.ecs.genqueries.q_PosVel_changed_count(w, cap, 1.0) == 1u64
+        let s: u64 = wl.ecs.genqueries.q_PosVel_changed_first(w, cap, 1.0)
+        assert s == wl.ecs.world.slot_of(e, cap)
+        assert wl.ecs.genqueries.q_PosVel_changed_next(w, cap, s, 1.0) == cap
+    }
+}

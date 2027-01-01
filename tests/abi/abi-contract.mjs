@@ -20,7 +20,7 @@ const EXPECTED_EXPORTS = [
   'wl_version', 'wl_reset', 'wl_reset_zeroed', 'wl_step', 'wl_render', 'wl_geo_build', 'wl_gltf_load',
   'wl_hero', 'wl_spawn', 'wl_despawn',
   'wl_ecs_init', 'wl_world_spawn_bundle', 'wl_world_despawn', 'wl_world_add', 'wl_world_set',
-  'wl_world_get', 'wl_world_alive_count', 'wl_schedule_run', 'wl_extract', 'wl_extract_len',
+  'wl_world_get', 'wl_world_tick', 'wl_world_alive_count', 'wl_schedule_run', 'wl_extract', 'wl_extract_len',
 ];
 
 // Host ABI mirrors parsed from host/web/wl.js (single source with the kernel caps).
@@ -56,7 +56,7 @@ const sp = allocF32(A.STATE_FLOATS), ip = allocF32(A.INPUT_FLOATS), vp = allocF3
 const dp = allocF32(A.DRAWLIST_FLOATS), geoCap = 1 << 22, gp = allocF32(geoCap);
 ok(view(sp, A.STATE_FLOATS).length === A.STATE_FLOATS, 'state region view');
 ok(typeof e.wl_version === 'function', 'wl_version present');
-ok(e.wl_version() === 25, 'wl_version() == 25, got ' + e.wl_version());
+ok(e.wl_version() === 26, 'wl_version() == 26, got ' + e.wl_version());
 ok(e.wl_root && e.wl_root(0) === e.wl_root(0), 'wl_root stable');
 
 // reset / zeroed / step / geo_build / render
@@ -91,7 +91,7 @@ ok(e.wl_gltf_load(jp, 0, jp, 0, gp2, geoCap) === 0, 'wl_gltf_load empty json -> 
 
 // ── ABI 25 ECS regions ──────────────────────────────────────────────────────
 const cap = 64;
-const worldFloats = 8 + cap * (3 + 63 + A.ECS_COMP_COUNT);
+const worldFloats = 8 + cap * (3 + 63 + 2 * A.ECS_COMP_COUNT);
 const resFloats = 8 + 64;
 const evtFloats = 8 + (2 + 2 * A.ECS_EVT_CAP * 6) + (2 + 2 * A.ECS_EVT_CAP * 2);
 const cmdFloats = 8 + A.ECS_CMD_CAP * 5;
@@ -113,9 +113,11 @@ ok(e.wl_world_get(wp, worldFloats, cap, pe, 0, 0) === 5.5, 'get Transform.x roun
 ok(e.wl_world_add(wp, worldFloats, cap, 9999, 0) === 0, 'add on dead handle -> 0');
 ok(e.wl_world_set(wp, worldFloats, cap, pe, 999, 0, 1) === 0, 'set bad comp -> 0');
 ok(e.wl_world_get(wp, worldFloats, cap, 9999, 0, 0) === 0, 'get dead handle -> 0');
+ok(e.wl_world_tick(wp, worldFloats, cap, pe, 0) === 0, 'tick(pe, Transform) == 0 before any schedule run');
 ok(e.wl_world_despawn(wp, worldFloats, cap, 9999) === 0, 'despawn dead handle -> 0');
 // schedule + extract
 ok(e.wl_schedule_run(wp, worldFloats, cap, rp, resFloats, ep, evtFloats, qp, cmdFloats, 1 / 60) === 4, 'schedule runs 4 systems');
+ok(e.wl_world_tick(wp, worldFloats, cap, pe, 0) <= 1, 'tick frame after schedule run');
 ok(e.wl_extract_len() === 12, 'wl_extract_len() == 12 record stride');
 const nf = e.wl_extract(wp, worldFloats, cap, op, outFloats);
 ok(nf === 8, 'extract of non-mesh entities -> header only (8 floats), got ' + nf);
@@ -137,7 +139,7 @@ ok(true, 'blood_free callable');
 // coverage: every export in the wasm was called or is the memory/scaffolding handle
 const called = new Set(['memory', '__wasm_call_ctors', '__blood_last_trap_ptr', 'blood_alloc', 'wl_root', 'wl_version', 'wl_reset',
   'wl_reset_zeroed', 'wl_step', 'wl_render', 'wl_geo_build', 'wl_gltf_load', 'wl_hero', 'wl_spawn', 'wl_despawn', 'wl_ecs_init',
-  'wl_world_spawn_bundle', 'wl_world_despawn', 'wl_world_add', 'wl_world_set', 'wl_world_get', 'wl_world_alive_count',
+  'wl_world_spawn_bundle', 'wl_world_despawn', 'wl_world_add', 'wl_world_set', 'wl_world_get', 'wl_world_tick', 'wl_world_alive_count',
   'wl_schedule_run', 'wl_extract', 'wl_extract_len', 'blood_free']);
 const uncalled = exportNames.filter((n) => !called.has(n));
 ok(uncalled.length === 0, 'uncalled exports: ' + uncalled.join(', '));

@@ -10,6 +10,7 @@ pub const EVT_CAP_SCHED: u64 = wl.ecs.events.EVT_CAP
 
 /// Runs every scheduled system once, then ages the event rings. Returns systems executed.
 pub fn run(mut w: [f32], cap: u64, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32) -> u64 {
+    wl.ecs.world.bump_frame(mut w)
     let n: u64 = wl.ecs.gensystems.ORDER_LEN
     let i: u64 = 0u64
     while i < n {

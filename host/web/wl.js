@@ -16,7 +16,7 @@ const _fsin = (x) => { let r = x - 6.2831853 * Math.trunc(x * 0.15915494); if (r
 const _fcos = (x) => _fsin(x + 1.5707963);
 
 export const ABI = {
-  VERSION: 25,
+  VERSION: 26,
   // ABI 25 ECS regions (allocated lazily by ecsLoad(); mirrors kernel/ecs constants)
   ECS_CAP: 65536,
   ECS_EVT_CAP: 1024,
@@ -3937,7 +3937,8 @@ export function ecsInit(w, cap = 4096) {
   if (!e || typeof e.wl_ecs_init !== 'function') throw new Error('kernel has no ECS exports (need ABI 25+ wl.wasm)');
   const capI = cap | 0, capF = capI;
   const SUM_COMP_STRIDE = 63, COMP_COUNT = 12, EVT_CAP = 1024, CMD_CAP = 65536;
-  const worldFloats = 8 + capI * (3 + SUM_COMP_STRIDE + COMP_COUNT);
+  // ABI 26: VAL + HAS + TICK columns (3 + sumStride + 2*COMP_COUNT per slot)
+  const worldFloats = 8 + capI * (3 + SUM_COMP_STRIDE + 2 * COMP_COUNT);
   const resFloats = 8 + 64;
   const evtFloats = 8 + (2 + 2 * EVT_CAP * 6) + (2 + 2 * EVT_CAP * 2);
   const cmdFloats = 8 + CMD_CAP * 5;
@@ -3959,6 +3960,7 @@ export function ecsInit(w, cap = 4096) {
     add(h, comp) { return e.wl_world_add(wp, worldFloats, capF, h, comp); },
     set(h, comp, off, v) { return e.wl_world_set(wp, worldFloats, capF, h, comp, off, v); },
     get(h, comp, off) { return e.wl_world_get(wp, worldFloats, capF, h, comp, off); },
+    tick(h, comp) { return e.wl_world_tick(wp, worldFloats, capF, h, comp); },
     alive() { return e.wl_world_alive_count(wp, worldFloats); },
     run(dt) { return e.wl_schedule_run(wp, worldFloats, capF, rp, resFloats, ep, evtFloats, qp, cmdFloats, dt); },
     extract() { const n = e.wl_extract(wp, worldFloats, capF, op, outFloats); return { n, count: ecs.out[2] | 0, rec: ecs.out.subarray(8, n) }; },

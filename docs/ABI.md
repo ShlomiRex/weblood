@@ -1,4 +1,4 @@
-# weblood ABI v25 (ECS exports added; state layout unchanged since v24)
+# weblood ABI v26 (ECS exports + change-detection ticks; legacy state layout unchanged since v24)
 
 The complete host ↔ kernel contract. Three sources must stay in sync:
 `kernel/scene/caps.blood` (source of truth), `host/web/wl.js` (`ABI` object), this file.
@@ -16,7 +16,7 @@ no objects, no callbacks. The kernel has zero host imports.
 
 | export | JS call | returns |
 |---|---|---|
-| `wl_version` | `wl_version()` | ABI version (25) |
+| `wl_version` | `wl_version()` | ABI version (26) |
 | `wl_reset` | `wl_reset(statePtr, stateLen, seed)` | — |
 | `wl_step` | `wl_step(statePtr, stateLen, inputPtr, inputLen, dt, geoPtr, geoLen)` | substeps run (also advances the animator) |
 | `wl_render` | `wl_render(statePtr, stateLen, viewPtr, viewLen, dlPtr, dlLen, geoPtr, geoLen)` | instance count (geo slice supplies per-mesh cull radius) |
@@ -176,7 +176,7 @@ Static GPU texture: 3 x ENT_CAP RGBA32F (height 16384 = GL max texture size on t
 Sim state checksum pin changed (layout): 2490059443981788680 / 0x228e77df14242608 (bench/sums.tsv). Goldens unchanged.
 
 
-## ABI 25 — ECS exports (additive; P0.7)
+## ABI 25/26 — ECS exports (additive; P0.7 exports, ABI 26 change ticks)
 
 The ECS is a **separate set of f32 regions** allocated by the host with `blood_alloc`; the legacy
 state/view/geo/drawlist layouts and the sim checksum region are untouched (checksum and goldens
@@ -190,10 +190,11 @@ unchanged at ABI 25). Mirrors live in `host/web/wl.js` (`ABI.ECS_*`), `host/web/
 | `wl_world_add(w, cap, e, comp) -> u32` | | add component with manifest defaults |
 | `wl_world_set(w, cap, e, comp, off, v) -> u32` / `wl_world_get(...) -> f32` | | field write/read |
 | `wl_world_alive_count(w) -> u32` | | live entity count |
+| `wl_world_tick(w, cap, e, comp) -> f32` | ABI 26 | frame number of the last add/set of `comp` on `e` (0 = never); `wl_schedule_run` bumps the frame each run; generated queries have `q_<Name>_changed_{first,next,count}(w, cap, sinceFrame)` |
 | `wl_schedule_run(w, cap, res, ev, cmds, dt) -> u32` | | runs the generated schedule once + ages event rings |
 | `wl_extract(w, cap, out) -> u32`, `wl_extract_len() -> u32` | | RenderExtract **v1**: 8-float header `[version=2, alive_count, record_count, 0..]` followed by `record_count` records of `EXTRACT_STRIDE=12` floats `[mesh, material, x,y,z, qx,qy,qz,qw, sx,sy,sz]` for every live entity with Transform+MeshRef+Visibility, visible>0.5 and flags&1. Returns floats written. `wl_extract_len()` returns the record stride (12). |
 
 Region sizes (floats, cap = 65536):
-`world = 8 + 3*cap + cap*sum(comp_strides=63) + cap*COMP_COUNT(12) = 4,915,208 f32 (~19.7 MB)`;
+`world = 8 + 3*cap + cap*sum(comp_strides=63) + 2*cap*COMP_COUNT(12) = 5,701,384 f32 (~22.8 MB)` (VAL + HAS + TICK columns, ABI 26);
 `res = 8 + 16`; `events = 8 + Σ(2 + 2*1024*stride)` (`EVT_CAP = 1024`); `commands = 8 + 65536*5`.
 Component ids/strides/offsets: `kernel/ecs/gen/comp_ids.blood` (generated from `kernel/ecs/components.toml`).

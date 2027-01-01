@@ -14,7 +14,7 @@ namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 25u32 }
+pub fn version() -> u32 { 26u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).
@@ -200,7 +200,7 @@ test "wl_geo_build export returns the mesh count" {
     }
 }
 
-// ── ABI 25: ECS entry points (P0.7) ────────────────────────────────────────
+// ── ABI 25/26: ECS entry points (P0.7 exports; ABI 26 adds wl_world_tick + tick columns) ────────────────────────────────────────
 // The host allocates four ECS regions with blood_alloc and passes them as slices:
 //   world  = wl.ecs.world.floats(cap)          f32   (cap = 65536 by default)
 //   res    = wl.ecs.resources.floats()         f32
@@ -259,6 +259,12 @@ pub fn wl_world_get(w: [f32], cap: f32, e: f32, comp: f32, off: f32) -> f32 {
     wl.ecs.world.get(w, cap.to_u64(), e, comp.to_u64(), off.to_u64())
 }
 
+/// Frame number when component `comp` was last added/set on entity `e` (change detection, ABI 26).
+@export("wl_world_tick")
+pub fn wl_world_tick(w: [f32], cap: f32, e: f32, comp: f32) -> f32 {
+    wl.ecs.world.tick(w, cap.to_u64(), e, comp.to_u64())
+}
+
 @export("wl_world_alive_count")
 pub fn wl_world_alive_count(w: [f32]) -> u32 { wl.ecs.world.alive_count(w).to_u32() }
 
@@ -307,6 +313,6 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 1u32
         assert wl_world_alive_count(w) == 0u32
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 0u32
-        assert version() == 25u32
+        assert version() == 26u32
     }
 }

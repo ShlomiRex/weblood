@@ -400,6 +400,35 @@ function emitQueries(l) {
     for (const c of posList) {
       O.push(`@inline pub fn q_${name}_col_${c}(cap: u64) -> u64 { wl.ecs.world.col_base(wl.ecs.gen.COMP_${c}, cap) }`);
     }
+    if (q.writes.length) {
+      // Changed filter: any written component's tick > sinceFrame (per-slot tick columns)
+      const tickCond = q.writes.map((c) => `(w[tickB + ${l.C.findIndex((x) => x.name === c)}u64 * cap + s] > since)`).join(' || ');
+      O.push(`/// Changed variant of ${name}: matches slots whose written component (${q.writes.join(', ')}) tick > since.`);
+      O.push(`@inline pub fn q_${name}_changed_first(w: [f32], cap: u64, since: f32) -> u64 {`);
+      O.push('    let tickB: u64 = wl.ecs.world.tick_base(cap)');
+      O.push('    let s: u64 = q_' + name + '_first(w, cap)');
+      O.push('    while s < cap {');
+      O.push(`        if ${tickCond} { return s }`);
+      O.push('        s = q_' + name + '_next(w, cap, s)');
+      O.push('    }');
+      O.push('    cap');
+      O.push('}');
+      O.push(`@inline pub fn q_${name}_changed_next(w: [f32], cap: u64, from: u64, since: f32) -> u64 {`);
+      O.push('    let tickB: u64 = wl.ecs.world.tick_base(cap)');
+      O.push('    let s: u64 = q_' + name + '_next(w, cap, from)');
+      O.push('    while s < cap {');
+      O.push(`        if ${tickCond} { return s }`);
+      O.push('        s = q_' + name + '_next(w, cap, s)');
+      O.push('    }');
+      O.push('    cap');
+      O.push('}');
+      O.push(`@inline pub fn q_${name}_changed_count(w: [f32], cap: u64, since: f32) -> u64 {`);
+      O.push('    let n: u64 = 0u64');
+      O.push('    let s: u64 = q_' + name + '_changed_first(w, cap, since)');
+      O.push('    while s < cap { n += 1u64; s = q_' + name + '_changed_next(w, cap, s, since) }');
+      O.push('    n');
+      O.push('}');
+    }
     O.push('');
   });
   return O.join('\n');
