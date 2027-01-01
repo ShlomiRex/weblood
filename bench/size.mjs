@@ -24,10 +24,18 @@ for (const [name, rel] of files) {
   raw += b.length; gzip += g;
 }
 const core = rows.filter((r) => r.name === 'kernel' || r.name.startsWith('host-'));
+// wasm section breakdown (find where kernel bytes go)
+function wasmSections(rel) {
+  const f = path.join(ROOT, rel); if (!fs.existsSync(f)) return null;
+  const b = fs.readFileSync(f); let p = 8; const out = []; const names = { 1: 'type', 2: 'import', 3: 'func', 4: 'table', 5: 'memory', 6: 'global', 7: 'export', 9: 'elem', 10: 'code', 11: 'data' };
+  while (p < b.length) { const id = b[p++]; let sz = 0, sh = 0; while (true) { const x = b[p++]; sz |= (x & 127) << sh; if (!(x & 128)) break; sh += 7; } let label = names[id] || ('custom/' + id); if (id === 0) { let e = p; while (b[e] !== 0) e++; label = 'custom:' + b.slice(p, e).toString(); } out.push({ section: label, bytes: sz }); p += sz; }
+  return out.sort((a, b) => b.bytes - a.bytes);
+}
 const doc = {
   suite: 'B8', scenario: 'artifact_size', engine: 'weblood', date: new Date().toISOString().slice(0, 10),
   files: rows,
   totals: { allRawBytes: raw, allGzipBytes: gzip, coreHostRawBytes: core.reduce((s, r) => s + r.rawBytes, 0), coreHostGzipBytes: core.reduce((s, r) => s + r.gzipBytes, 0) },
+  wasmSections: wasmSections('host/web/wl.wasm'),
   budgets: {
     kernel_le_96kb: { valueBytes: (rows.find((r) => r.name === 'kernel') || {}).rawBytes, met: ((rows.find((r) => r.name === 'kernel') || {}).rawBytes || Infinity) <= 96 * 1024 },
     kernel_gzip_le_32kb: { valueBytes: (rows.find((r) => r.name === 'kernel') || {}).gzipBytes, met: ((rows.find((r) => r.name === 'kernel') || {}).gzipBytes || Infinity) <= 32 * 1024 },
@@ -45,4 +53,5 @@ else {
   console.log(('core (kernel+host)').padEnd(20) + (doc.totals.coreHostRawBytes / 1024).toFixed(1).padStart(10) + (doc.totals.coreHostGzipBytes / 1024).toFixed(1).padStart(10));
   for (const [k, v] of Object.entries(doc.budgets)) console.log((v.met ? 'MET    ' : 'NOT MET') + ' ' + k + ' (' + (v.valueBytes / 1024).toFixed(1) + ' KB)');
 }
+if (doc.wasmSections) console.log('wasm sections: ' + doc.wasmSections.map((x) => x.section + ' ' + (x.bytes / 1024).toFixed(1) + 'KB').join(', '));
 if (process.argv.includes('--save')) fs.writeFileSync(path.join(ROOT, 'bench/results/' + doc.date + '-size.json'), JSON.stringify(doc, null, 1));

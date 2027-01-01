@@ -7,14 +7,14 @@
   {
    "name": "kernel",
    "path": "host/web/wl.wasm",
-   "rawBytes": 84412,
-   "gzipBytes": 30832
+   "rawBytes": 93053,
+   "gzipBytes": 33201
   },
   {
    "name": "host-wl",
    "path": "host/web/wl.js",
    "rawBytes": 228158,
-   "gzipBytes": 60648
+   "gzipBytes": 60650
   },
   {
    "name": "host-wl_geo",
@@ -54,26 +54,60 @@
   }
  ],
  "totals": {
-  "allRawBytes": 519208,
-  "allGzipBytes": 148097,
-  "coreHostRawBytes": 388643,
-  "coreHostGzipBytes": 113238
+  "allRawBytes": 527849,
+  "allGzipBytes": 150468,
+  "coreHostRawBytes": 397284,
+  "coreHostGzipBytes": 115609
  },
+ "wasmSections": [
+  {
+   "section": "code",
+   "bytes": 90840
+  },
+  {
+   "section": "data",
+   "bytes": 774
+  },
+  {
+   "section": "export",
+   "bytes": 714
+  },
+  {
+   "section": "type",
+   "bytes": 561
+  },
+  {
+   "section": "func",
+   "bytes": 119
+  },
+  {
+   "section": "global",
+   "bytes": 8
+  },
+  {
+   "section": "table",
+   "bytes": 5
+  },
+  {
+   "section": "memory",
+   "bytes": 3
+  }
+ ],
  "budgets": {
   "kernel_le_96kb": {
-   "valueBytes": 84412,
+   "valueBytes": 93053,
    "met": true
   },
   "kernel_gzip_le_32kb": {
-   "valueBytes": 30832,
-   "met": true
+   "valueBytes": 33201,
+   "met": false
   },
   "host_core_raw_le_500kb": {
-   "valueBytes": 388643,
+   "valueBytes": 397284,
    "met": true
   },
   "host_core_gzip_le_140kb": {
-   "valueBytes": 113238,
+   "valueBytes": 115609,
    "met": true
   }
  }
