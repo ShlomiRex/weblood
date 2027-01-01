@@ -14,6 +14,18 @@ bottom before assuming a planned feature exists.
 | **B. three.js conversion — B0 (available now)** | run an unmodified three.js page on weblood via the shim | `convert-threejs.md` (B0 section) |
 | **B1 (ECS-native JS) / B2 (Blood scaffold)** | planned (`weblood convert`); not shipped yet | `convert-threejs.md` roadmap |
 
+## 1b. CLI (W5 slice)
+
+```sh
+node tools/weblood.mjs version            # ABI + kernel size
+node tools/weblood.mjs new my-game        # scaffold under games/<name>/ + gen_ecs --dir verify
+node tools/weblood.mjs scan <dir>         # three.js compat scanner
+node tools/weblood.mjs convert <dir> --out <dir>   # report + B2 scaffold
+node tools/weblood.mjs three <dir> [--dry-run]     # B0 launcher
+node tools/weblood.mjs verify             # agent-eval grader --all
+```
+(Installing it on PATH as `weblood`: add `tools/` to PATH and chmod +x tools/weblood.mjs, or call it with node.)
+
 ## 2. Bootstrap commands
 
 ```sh
