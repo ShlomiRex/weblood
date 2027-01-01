@@ -213,3 +213,7 @@ be10 (10k batch+render): 1.4-1.8 -> 0.4 ms med / p95 0.5 (three 0.3 / 1.6-4.1); 
 ## Optimization pass 19 — setBatchEulerTint, external max N 320,000 (2027-01-01)
 setBatchEulerTint (static per-entity tint written once + quat-only upload); external cubes ramp: weblood 320,000 max N @60fps
 (BEATS three-instanced 288,000; ties littlejs-instanced 288,000; playcanvas 352,000 = 91%), ref-N CPU 1.70 ms = three-instanced.
+
+
+## Optimization pass 20 — batch Euler trig polynomial (2027-01-01)
+_fsin/_fcos range-reduced poly in the batch loops: be10 0.4 -> 0.3 ms med / p95 0.4 (three 0.3 / 1.6-4.1), 0.16 vs 0.61 MiB/f.

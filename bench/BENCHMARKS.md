@@ -679,3 +679,10 @@ three defers into first render; weblood's TTF (74-81) is still slower than three
   | littlejs | 80,000 | 23% | 1.20 |
   | three-mesh | 14,000 | 4% | 9.80 |
   weblood now BEATS three-instanced on max N (320k vs 288k), ties littlejs-instanced, 91% of playcanvas; ref-N CPU ties three-instanced (1.70).
+
+
+### Optimization pass 20 — inline polynomial trig in batch Euler loops
+- Host batch loops (setBatchEuler/Const/Tint) use a branch-light range-reduced polynomial (_fsin/_fcos) instead of Math.sin/cos
+  (opt-in batch API only; default render path untouched, goldens unaffected).
+- be10 (10k Euler batch + render, fresh tabs x2): **0.3 ms med / p95 0.4** — matches three r160 InstancedMesh 10k median (0.3),
+  p95 1.6-4.1 -> 4-10x tighter, bytes/frame 0.16 MiB vs 0.61 MiB (3.8x less). Target 2 met on p95 + bytes, median tied.
