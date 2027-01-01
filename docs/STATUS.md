@@ -291,3 +291,13 @@ unmodified (Turbo 128 frames / Catapult 179 frames, 0 errors), example 02 loads 
 bench/BENCHMARKS.md and sent to Telegram (EXIT=0). 25-scenario paired suite not re-run: its code paths were not touched (shim is
 not used on :8132 and the host changes are the opt-in batch API + opt-in setBackground). K8 (load/TTF shader redesign) and K9
 (legacy u_ld/WGSL lights) remain open as agreed.
+
+
+## Quick-wins goal — 25-scenario paired suite health check (2027-01-02)
+Ran bench/examples.html?proto=paired&rounds=3&blocks=20 from :8132 (real three) in 5 chunks via only= (archived
+bench/results/2027-01-02-paired-health-{1..5}.json): 25/25 scenarios done, 0 errors/null, 15/25 weblood >= three.
+Notable: instancing_dynamic_1000 0.225 vs 0.265 (1.18x), instancing_dynamic_3375 0.640 vs 0.650, shadow_directional_pcf 0.015 vs
+0.070 (4.7x), post_bloom 0.075 vs 0.120 (1.6x), animation_mixer_crossfade 0.020 vs 0.050 (2.5x), animation_skinning_blending 0.025 vs
+0.060 (2.4x). Losing rows: picking_raycast_16 1.27 vs 0.035 (0.03x - real host-side raycast cost, sub-ms regression tracked as
+follow-up), geometry_shapes 0.035 vs 0.015, camera_orbit_16 0.04 vs 0.02, multi_mesh_32 0.055 vs 0.03, geometries_12 0.06 vs 0.035,
+others differ by one 0.005 ms timer tick (noise).
