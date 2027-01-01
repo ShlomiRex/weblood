@@ -818,7 +818,9 @@ export class Weblood {
         const t = gl.createTexture();
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, t);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        // glTF images are top-left origin: with shader v-up sampling the palette strips (UV v ~0.03..0.16, top band)
+        // sample the image bottom (white) when flipped. `_gltfFlipY === false` uploads unflipped (glTF-correct).
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, this._gltfFlipY !== false);
         gl.texImage2D(gl.TEXTURE_2D, 0, srgbImgs.has(i) ? gl.SRGB8_ALPHA8 : gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmaps[i]);
         gl.generateMipmap(gl.TEXTURE_2D);
         const sinfo = samplerFor(i);
@@ -2548,6 +2550,8 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
   /** Phase 4.3: decode occlusion + emissive maps on the next glTF loads and
    *  enable per-material metallic/roughness scalars (opt-in: costs RAM). */
   setMaps(on) { this.mapsEnabled = !!on; return this; }
+  /** glTF texture upload orientation: true (default, legacy) flips Y on upload; false = glTF-native top-left. */
+  setGltfFlipY(on) { this._gltfFlipY = !!on; return this; }
   /** G4/G5: tone mapping. mode: 'aces' (default) | 'reinhard' | 'cineon' | 'agx' | 'neutral' | 'linear' (or 1..6). */
   setToneMapping(on, exposure = 1.0, mode = 'aces') {
     this.toneMapping = !!on; this.exposure = exposure;
