@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "weblood benchmark result (bench/matrix runner output)",
+  "type": "object",
+  "required": ["suite", "scenario", "engine", "protocol", "stats", "machine"],
+  "properties": {
+    "suite": { "type": "string", "enum": ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8"] },
+    "scenario": { "type": "string", "minLength": 1 },
+    "engine": { "type": "string", "enum": ["weblood", "three", "bevy", "babylon", "playcanvas", "js"] },
+    "protocol": { "type": "object", "required": ["blockFrames", "rounds", "drain"], "properties": {
+      "blockFrames": { "type": "integer", "minimum": 1 }, "rounds": { "type": "integer", "minimum": 3 },
+      "drain": { "type": "string" }, "warmupFrames": { "type": "integer" }, "dpr": { "type": "number" },
+      "viewport": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 } } },
+    "machine": { "type": "object", "required": ["gpuString"], "properties": {
+      "gpuString": { "type": "string" }, "host": { "type": "string" }, "platform": { "type": "string" }, "date": { "type": "string" } } },
+    "stats": { "type": "object", "required": ["median", "p95", "n"], "properties": {
+      "median": { "type": "number" }, "p95": { "type": "number" }, "mean": { "type": "number" }, "trimmedMean": { "type": "number" },
+      "stdev": { "type": "number" }, "n": { "type": "integer" } } },
+    "blocks": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } },
+    "metrics": { "type": "object", "description": "calls, tris, heapMB, vramMB, gpuMedMs, loadMs, ttfMs, payloadKB...", "additionalProperties": true },
+    "ratioVsBaseline": { "type": ["number", "null"] },
+    "budget": { "type": "object", "properties": { "value": { "type": "number" }, "met": { "type": "boolean" } } },
+    "notes": { "type": "string" }
+  }
+}
