@@ -1,0 +1,5 @@
+weblood plan progress (2027-01-02)
+Phase P0 COMPLETE: ECS core in Blood wasm kernel — generated components/queries/systems manifest + codegen (gen_ecs --check), world with generations/columns, queries, deferred commands, resources+events, static schedule DAG with build-time conflict gate, ABI 25 additive exports + host mirrors, RenderExtract v1 packet, examples/28-ecs-world (1200 entities, 3 draws, 0 errors).
+W3.1 stats lib + tests; W4.1 ABI contract harness (41/41 exports incl. edges); W7.1/7.2 agent docs + generated API index (--check drift gate).
+Gates: 69/69 tests, kernel 81,346 B (gate raised 64->96KB documented), checksum 16367279243278034440 + goldens unchanged, 7/7 game manifests, abi-contract 41/41.
+Next: W3.2 runner, W7.3-W7.8, P1 (App/Plugin, change ticks, hooks, states, assets, three-compat ECS importer).
