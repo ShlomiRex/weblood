@@ -119,7 +119,7 @@ pub const RES_GameState: u64 = 2u64
 pub const RES_ActiveCamera: u64 = 3u64
 pub const RSTRIDE_Time: u64 = 4u64
 pub const RSTRIDE_Input: u64 = 6u64
-pub const RSTRIDE_GameState: u64 = 1u64
+pub const RSTRIDE_GameState: u64 = 2u64
 pub const RSTRIDE_ActiveCamera: u64 = 1u64
 pub const MAX_RES_STRIDE: u64 = 6u64
 
@@ -152,7 +152,7 @@ pub fn comp_stride(id: u64) -> u64 {
 
 @inline
 pub fn res_stride(id: u64) -> u64 {
-    if id == 0u64 { 4u64 } else if id == 1u64 { 6u64 } else if id == 2u64 { 1u64 } else if id == 3u64 { 1u64 } else { 0u64 }
+    if id == 0u64 { 4u64 } else if id == 1u64 { 6u64 } else if id == 2u64 { 2u64 } else if id == 3u64 { 1u64 } else { 0u64 }
 }
 
 @inline
@@ -163,7 +163,7 @@ pub fn evt_stride(id: u64) -> u64 {
 /// Default resource value at field offset `off`.
 @inline
 pub fn res_default(id: u64, off: u64) -> f32 {
-    if id == 0u64 { if off == 0u64 { 0.0 } else if off == 1u64 { 0.0 } else if off == 2u64 { 0.0 } else if off == 3u64 { 1.0 } else { 0.0 } } else if id == 1u64 { if off == 0u64 { 0.0 } else if off == 1u64 { 0.0 } else if off == 2u64 { 0.0 } else if off == 3u64 { 0.0 } else if off == 4u64 { 0.0 } else if off == 5u64 { 0.0 } else { 0.0 } } else if id == 2u64 { if off == 0u64 { 0.0 } else { 0.0 } } else if id == 3u64 { if off == 0u64 { 0.0 } else { 0.0 } } else { 0.0 }
+    if id == 0u64 { if off == 0u64 { 0.0 } else if off == 1u64 { 0.0 } else if off == 2u64 { 0.0 } else if off == 3u64 { 1.0 } else { 0.0 } } else if id == 1u64 { if off == 0u64 { 0.0 } else if off == 1u64 { 0.0 } else if off == 2u64 { 0.0 } else if off == 3u64 { 0.0 } else if off == 4u64 { 0.0 } else if off == 5u64 { 0.0 } else { 0.0 } } else if id == 2u64 { if off == 0u64 { 0.0 } else if off == 1u64 { 0.0 } else { 0.0 } } else if id == 3u64 { if off == 0u64 { 0.0 } else { 0.0 } } else { 0.0 }
 }
 
 /// Default component value at field offset `off` (used by spawn_bundle / prefabs).

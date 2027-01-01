@@ -115,3 +115,39 @@ test "schedule ages events at the end of every run and apply_deferred flushes th
         assert wl.ecs.commands.count(q, 8u64) == 0u64
     }
 }
+
+test "plugin gating: disabling core plugin skips all its systems; re-enable restores; mask 0 = default" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 16u64
+        let w = std.slice.new<f32>(wl.ecs.world.floats(cap), 0.0)
+        let r = std.slice.new<f32>(wl.ecs.resources.floats(), 0.0)
+        let ev = std.slice.new<f32>(wl.ecs.events.floats(wl.ecs.schedule.EVT_CAP_SCHED), 0.0)
+        let q = std.slice.new<f32>(wl.ecs.commands.floats(32u64), 0.0)
+        let a = std.slice.new<f32>(wl.ecs.app.floats(8u64), 0.0)
+        wl.ecs.world.init(mut w, cap)
+        wl.ecs.resources.init(mut r)
+        wl.ecs.events.init(mut ev, wl.ecs.schedule.EVT_CAP_SCHED)
+        wl.ecs.commands.init(mut q, 32u64)
+        wl.ecs.app.init(mut a, 8u64)
+        let e: f32 = wl.ecs.world.spawn(mut w, cap)
+        assert wl.ecs.world.add(mut w, cap, e, wl.ecs.gen.COMP_Position)
+        assert wl.ecs.world.add(mut w, cap, e, wl.ecs.gen.COMP_Velocity)
+        assert wl.ecs.world.set(mut w, cap, e, wl.ecs.gen.COMP_Velocity, 0u64, 4.0)
+        let _ = wl.ecs.state.set(mut r, mut ev, 1.0)
+        assert wl.ecs.state.plugin_mask(r) == 0.0
+        assert run(mut w, cap, mut r, mut ev, mut q, 0.5) == 4u64       // default: all enabled
+        assert wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Position, 0u64) == 1.0
+        assert wl.ecs.genplugins.register_builtins(mut a, 8u64) == 1u64
+        assert wl.ecs.app.set_enabled(mut a, 8u64, wl.ecs.genplugins.PLUGIN_core, false)
+        let m: f32 = wl.ecs.app.apply_to_state(a, 8u64, mut r)
+        assert m >= 8388608.0
+        assert run(mut w, cap, mut r, mut ev, mut q, 0.5) == 0u64       // core disabled: nothing runs
+        assert wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Position, 0u64) == 1.0
+        assert wl.ecs.app.set_enabled(mut a, 8u64, wl.ecs.genplugins.PLUGIN_core, true)
+        let _ = wl.ecs.app.apply_to_state(a, 8u64, mut r)
+        assert run(mut w, cap, mut r, mut ev, mut q, 0.5) == 4u64       // re-enabled
+        assert wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Position, 0u64) > 1.0
+        wl.ecs.state.set_plugin_mask(mut r, 0.0)
+        assert run(mut w, cap, mut r, mut ev, mut q, 0.5) == 4u64       // mask 0 = default
+    }
+}

@@ -408,7 +408,20 @@ function emitSystems(l) {
   O.push('pub fn sys_run_if(id: u64, r: [f32]) -> bool {');
   for (let i = 0; i < l.S.length; i++) {
     const s = l.S[i];
-    if (s.run_if_state !== undefined) O.push(`    if id == ${i}u64 { return wl.ecs.state.in_state(r, ${fmtF32(s.run_if_state)}) }`);
+    const owner = (l.PL || []).find((p) => p.systems.includes(i));
+    const gateState = s.run_if_state !== undefined;
+    if (!owner && !gateState) continue;
+    O.push(`    if id == ${i}u64 {`);
+    if (owner) {
+      const bit = Math.pow(2, owner.id - 1);
+      O.push(`        let pm: u64 = wl.ecs.state.plugin_mask(r).to_u64()`);
+      O.push(`        if pm >= 8388608u64 {`);
+      O.push(`            if ((pm / ${bit}u64) % 2u64) == 0u64 { return false }`);
+      O.push(`        }`);
+    }
+    if (gateState) O.push(`        return wl.ecs.state.in_state(r, ${fmtF32(s.run_if_state)})`);
+    else O.push('        return true');
+    O.push('    }');
   }
   O.push('    true');
   O.push('}');

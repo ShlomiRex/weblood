@@ -182,7 +182,7 @@
   ],
   "wasm": "host/web/wl.wasm",
   "zeroImports": true,
-  "sizeBytes": 87182
+  "sizeBytes": 87519
  },
  "host": {
   "module": "host/web/wl.js",
@@ -723,14 +723,17 @@
    },
    {
     "name": "GameState",
-    "stride": 1,
+    "stride": 2,
     "fields": [
-     "state"
+     "state",
+     "plugin_mask"
     ],
     "offsets": {
-     "state": 0
+     "state": 0,
+     "plugin_mask": 1
     },
     "default": [
+     0,
      0
     ]
    },

@@ -90,8 +90,8 @@ default = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
 [[resource]]
 name = "GameState"
-fields = ["state"]
-default = [0.0]
+fields = ["state", "plugin_mask"]
+default = [0.0, 0.0]
 
 [[resource]]
 name = "ActiveCamera"

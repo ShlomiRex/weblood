@@ -10,6 +10,15 @@ pub fn get(r: [f32]) -> f32 { wl.ecs.resources.get(r, wl.ecs.gen.RES_GameState, 
 
 pub fn in_state(r: [f32], s: f32) -> bool { get(r) == s }
 
+/// Plugin enable mask (GameState field 1): 0 = default (all plugins enabled);
+/// >= PLUGIN_MASK_FLAG (2^23: f32 has a 24-bit mantissa, so flag|bits stays exact below 2^24) means
+/// explicit: bit (plugin_id - 1) set iff that plugin is enabled (P1.1). Plugin ids must stay < 23.
+pub const PLUGIN_MASK_FLAG: u64 = 8388608u64
+
+pub fn plugin_mask(r: [f32]) -> f32 { wl.ecs.resources.get(r, wl.ecs.gen.RES_GameState, 1u64) }
+
+pub fn set_plugin_mask(mut r: [f32], m: f32) { let _ = wl.ecs.resources.set(mut r, wl.ecs.gen.RES_GameState, 1u64, m) }
+
 pub fn set(mut r: [f32], mut ev: [f32], to: f32) -> bool {
     let from: f32 = get(r)
     if from == to { return false }

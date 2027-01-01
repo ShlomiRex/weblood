@@ -28,7 +28,7 @@ Blood constants: `wl.ecs.gen.COMP_<Name>`, `CSTRIDE_<Name>`, `OFF_<Name>_<field>
 |---|---|---|---|---|
 | 0 | `Time` | 4 | dt, elapsed, frame, scale | 0, 0, 0, 1 |
 | 1 | `Input` | 6 | movex, movey, lookx, looky, action, flags | 0, 0, 0, 0, 0, 0 |
-| 2 | `GameState` | 1 | state | 0 |
+| 2 | `GameState` | 2 | state, plugin_mask | 0, 0 |
 | 3 | `ActiveCamera` | 1 | entity | 0 |
 
 Blood: `wl.ecs.resources.init/reset_defaults/set/get`, constants `RES_<Name>`, `RSTRIDE_<Name>`, `res_default(id, off)`.
