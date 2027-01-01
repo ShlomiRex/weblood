@@ -17,6 +17,7 @@ test "query PosVel matches entities with Velocity and Position, and mutation thr
         assert wl.ecs.world.add(mut w, cap, a, wl.ecs.gen.COMP_Position)
         assert wl.ecs.world.add(mut w, cap, a, wl.ecs.gen.COMP_Velocity)
         assert wl.ecs.world.add(mut w, cap, b, wl.ecs.gen.COMP_Position)
+        assert wl.ecs.world.add(mut w, cap, b, wl.ecs.gen.COMP_Health)
         assert wl.ecs.world.add(mut w, cap, c, wl.ecs.gen.COMP_Velocity)
         assert wl.ecs.genqueries.q_PosVel_count(w, cap) == 1u64
         assert wl.ecs.genqueries.q_HealthDecay_count(w, cap) == 1u64
@@ -61,6 +62,7 @@ test "query with/without masks are combined correctly" {
         assert wl.ecs.world.remove(mut w, cap, e, wl.ecs.gen.COMP_MeshRef)
         assert wl.ecs.genqueries.q_VisibleMeshes_count(w, cap) == 0u64
         assert wl.ecs.world.add(mut w, cap, e, wl.ecs.gen.COMP_Position)
+        assert wl.ecs.world.add(mut w, cap, e, wl.ecs.gen.COMP_Health)
         assert wl.ecs.world.add(mut w, cap, e, wl.ecs.gen.COMP_Velocity)
         assert wl.ecs.genqueries.q_HealthDecay_count(w, cap) == 0u64
         assert wl.ecs.world.remove(mut w, cap, e, wl.ecs.gen.COMP_Velocity)
