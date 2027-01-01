@@ -1,3 +1,26 @@
+# Status
+
+## Current state — 2027-01-03 (ABI 31, kernel 95,753 B, gate 160 KB)
+- Kernel: ECS core (13 components, generated queries/systems from `kernel/ecs/components.toml`), change ticks,
+  Schedule DAG with state/plugin gating, RenderExtract v3, App/Plugin mask (`wl_app_apply_state`), AssetId
+  registry, snapshot/restore (ABI 30->31). `blood test` 78/78, ABI contract 112/112 (45 exports).
+- Host fixes this cycle: multi-GLB texture retention (`_glbTexBase`), `initGL` no longer wipes uploaded
+  textures on geo grow (PSX palette bug), shadow-pass framebuffer restore (shadows + bloom), glTF unflipped
+  upload option `setGltfFlipY(false)`.
+- Games/demos: **PSX Night Haunt** (`examples/psx-night-haunt`, 17 CC0 GLBs from `assets/psx/`, static
+  bind-pose NPC bakes in `assets/psx/static/`, skinned hero via `wl_hero`, 4 candle point lights, moon
+  shadows, fog, ACES, bloom; `?npc=haunts` fallback, `?perf` timing); **Cube Rush** (`examples/game-cube-rush`);
+  desktop app shells `dist/desktop/{PSXNightHaunt,CubeRush}.app`.
+- **Bevy 0.19.1 twin**: `bench/psx-night-haunt-bevy` (same assets/scene/lights/tonemap/bloom; CPU frame
+  1.486 ms median vs weblood 0.70 ms — `bench/results/2027-01-03-psx-perf.json`; A/B screenshots
+  `bench/results/2027-01-03-psx-{weblood,bevy}-rigged.png`).
+- Tests/tools: `weblood test` 7/7, `scripts/e2e.mjs` L0-L9 10/10, `scripts/release-e2e.mjs` 25/25,
+  `weblood new --template minimal|orbit|inspector|fps|platformer`, `tools/psx/bake_static_glb.py`.
+- Open: native Metal host only runs the tunnel demo (glTF/textures/shadows/bloom + selectable Vulkan/OpenGL
+  backends is the P3 goal, latest section of `docs/PLAN_BEVY_TRANSITION.md`); kernel per-entity skinning
+  (ABI 32); context-restore texture re-upload; legacy glTF flip default audit.
+- Living ledger: `docs/PLAN_BEVY_TRANSITION.md` (Execution log).
+
 # weblood — status board (done / deferred / not done)
 
 Updated 2027-01-01 (after G1–G13 close, Phase 2, benchmark campaign + optimization campaign closed).

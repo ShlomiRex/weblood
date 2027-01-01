@@ -83,36 +83,34 @@ Rules:
 
 | budget | target | measured how |
 |---|---|---|
-| kernel.wasm size | < 50 KB raw / < 25 KB gzip | `ls`/gzip in CI |
-| `wl_step` @ 10k entities | < 0.5 ms (M-series, Chrome) | `bench/run.mjs` |
-| `wl_render` @ 10k visible | < 0.3 ms | same |
-| host shell | < 0.1 ms/frame | same |
-| startup (fetch → first frame) | < 100 ms on localhost | same |
-
-Blood's `@budget(max_heap_allocs: 0)` annotates every post-init hot path (the pattern
-`pkg/gpu` uses) so allocation regressions fail at check time, not in production.
+| kernel.wasm size | <= 160 KB (user sign-off 2027-01-02; was 64 KB at P0) | `./scripts/build-kernel.sh` (fails over gate) |
+| ECS schedule step @ 10k entities | <= 0.35 ms median | `node bench/ecs.js --n 10000 --iters 60` |
+| ECS extract @ 10k entities | recorded per run (O(cap) 3-pass) | `bench/ecs.js` (saved to `bench/results/`) |
+| GLB scene frame (PSX Night Haunt, 1280x720 DPR1) | recorded, compared vs Bevy 0.19.1 twin | `examples/psx-night-haunt?perf` + `bench/psx-night-haunt-bevy` |
+| official-example suite vs three.js r160 (20 scenarios) | CPU gate 20/20, RAM 20/20 | `bench/examples.html?proto=paired` (paired+drain) |
+| shim games (5 vendored OSS three.js games) | >= 600 frames, 0 errors | `bench/game-frame.html`, `bench/games.html` |
 
 ## Testing strategy
 
-1. **Pure logic**: `blood test` for every package — math identities, pool invariants,
-   spawn/despawn, collision. No window, no wasm needed.
-2. **Checksum gates** (the pattern Blood's own `bench/bvr` suite uses): deterministic sim +
-   fixed seed → hash of the state table after N steps, pinned per example. Any behavior
-   change fails loudly. Same hashes must hold native vs wasm.
-3. **Browser smoke**: `host/web/smoke.html` renders N frames and prints a checksum; driven
-   headlessly by the repo's `bench/smoke.mjs`.
-4. **Benchmarks vs budgets**: `bench/run.mjs` measures CPU ms/frame against the table above
-   and refuses to pass if a budget is exceeded (like checksums, budgets are committed).
-5. **Differential vs three.js**: the tunnel-runner example ships with a three.js twin;
-   `bench/compare.mjs` reports CPU ms/frame side by side — the project's regression canary
-   for "still faster than the default choice?"
+1. **Pure logic**: `blood test` for every package — math identities, pool invariants, spawn/despawn, ECS
+   world/query/schedule/assets tests. No window, no wasm needed.
+2. **Checksum gates**: deterministic sim + fixed seed -> hash of the state table after N steps, pinned per
+   example (`bench/hash.mjs`, `bench/check-sums.mjs`, `bench/replay-check.mjs`, `scripts/check-pins.sh`;
+   native golden via `native/build/weblood_native --golden-only`).
+3. **ABI contract**: `tests/abi/abi-contract.mjs` (export allow-list, every export valid + edge cases).
+4. **Doc drift gates**: `gen_ecs --check`, `gen-agent-docs --check` + `--check-release`, `gen-llms --check`,
+   `scripts/doctest.mjs`, all wrapped by `weblood test` (7/7).
+5. **End-to-end**: `scripts/e2e.mjs` (offline L0-L9, 10/10), `scripts/release-e2e.mjs` (L12 packaging, 25/25),
+   browser L10/L11 evidence (`bench/results/2027-01-01-e2e-browser.json`).
+6. **Differential vs three.js / Bevy**: official-example bench suite + Star Swarm (`games/star-swarm/bench.html`);
+   PSX Night Haunt vs Bevy 0.19.1 twin (`bench/psx-night-haunt-bevy`, A/B screenshots + CPU frame numbers).
 
 ## Risks & mitigations
 
 | risk | mitigation |
 |---|---|
-| Blood is pre-alpha; syntax churn between releases | pin the toolchain in `package.blood`; upgrade deliberately, one release at a time, with the full checksum suite green |
+| Blood is pre-alpha; syntax churn between releases | pinned toolchain in use (Blood v0.0.28 via `~/.local/blood`); upgrade deliberately, one release at a time, with the full checksum suite green |
 | wasm is single-threaded (no SharedArrayBuffer story yet) | design for 60 Hz × 10k entities single-threaded (proven in PoC); keep jobs out of scope until Blood ships a thread story |
 | no direct DOM/WebGL from wasm | by design — the host shell is the bridge and stays ~300 lines |
-| scope explosion (three.js has 10 years of features) | v1 scope is fixed: meshes, one PBR-lite material, one light rig, fog, glTF static meshes. Animation/skinning are post-1.0 |
+| scope explosion (three.js has 10 years of features) | scope fixed by docs/PLAN_BEVY_TRANSITION.md phases + docs/GAPS.md backlog; skinning/animation, ECS, shadows, post, glTF are already in |
 | solo project stall | every phase ends in a playable example; never merge a phase without one |

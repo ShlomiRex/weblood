@@ -4,11 +4,19 @@
 > compiled to a tiny zero-import WebAssembly module, with a thin JS host for the browser last mile.
 > Goal: **maximum performance browser games** — measured, budgeted, checksum-gated.
 
-**Status — ABI v15 (wl_version 15). G1 (materials & shading) + G2 (textures & images) + G3 (geometry builders) + G4 (render state & output) + G5 (lighting & shadows) + G6 (loaders & formats) + G7 (post-processing & effects) + G8 (animation API & blending) + G9 (morph targets) + G10 (picking & controls) complete; G11 backend-parity debt registered (WebGPU+Metal share kernel/ABI and goldens; GL-only features tracked) + G12 (ecosystem & tooling: @weblood/core 0.8, TS types, migration guide) + G13 (known-issues register) complete — G1–G13 all closed with tracked debt where noted (see docs/GOAL.md final status).** Pins: `blood test` 55/55 · checksum `334276854849676808` ·
-webgl2 golden `0xd6939835f4fba2af` · webgpu/metal golden `0x92cd3d0bb5ac71bd` (native
-`--golden-only` match=YES). Bench suite: 20 scenarios (official three.js r160 examples ported 1:1) —
-CPU gate 20/20 PASS (1.44×–8.75×) and total RAM WIN 20/20 under the paired+drain protocol.
-Game comparison: Star Swarm on both engines — 1.53× faster, 7.8× less RAM, identical simulation.
+**Status — ABI v31 (wl_version 31, kernel 95,753 B, gate 160 KB per user sign-off, 0 imports, 45 exports).**
+Tests `blood test` 78/78 · ABI contract 112/112 · pins checksum `16367279243278034440`, web GL golden `0xd6939835f4fba2af`,
+native/webgpu golden `0x92cd3d0bb5ac71bd` (native `--golden-only` match=YES) · `weblood test` 7/7 gates · `scripts/e2e.mjs`
+10/10 offline levels (L0–L9, browser L10/L11 evidence in `bench/results/2027-01-01-e2e-browser.json`, L12 `release-e2e.mjs` 25/25).
+Engine: zero-import Blood→wasm kernel with a Bevy-class ECS (`kernel/ecs`: generated components/queries/systems from
+`components.toml`, world/columns, change ticks, Schedule DAG, RenderExtract v3, App/Plugin, AssetId registry,
+snapshot/restore) + WebGL2 host, WebGPU/metal hosts, shim `games/three-compat/three.module.js` (5 OSS games run
+unmodified ≥600 frames / 0 errors at ABI 31), CLI `weblood new|scan|test|build|dev` with 5 runnable templates.
+Games/demos: PSX Night Haunt (`examples/psx-night-haunt` — 17 CC0 GLBs, textured palette, skinned hero, lights,
+shadows, fog, ACES, bloom) with a Bevy 0.19.1 twin (`bench/psx-night-haunt-bevy`, `bench/results/2027-01-03-psx-perf.json`:
+weblood 0.70 ms vs Bevy 1.486 ms median CPU frame), Cube Rush (`examples/game-cube-rush`), Star Swarm
+(`games/star-swarm` — 1.53× faster, 7.8× less RAM, identical simulation), 20-scenario official three.js r160 bench
+suite (CPU gate 20/20).
 
 ## Docs
 
@@ -20,6 +28,9 @@ Game comparison: Star Swarm on both engines — 1.53× faster, 7.8× less RAM, i
 | [docs/FEATURES.md](docs/FEATURES.md) | chronological log of implemented features (4.3b, 4.4b, M7, M8, M12) |
 | [docs/GAPS.md](docs/GAPS.md) | **audit: what weblood does not support yet vs three.js r160** + prioritized backlog |
 | [bench/BENCHMARKS.md](bench/BENCHMARKS.md) | benchmark protocol, suite results, Star Swarm game comparison |
+| [docs/STATUS.md](docs/STATUS.md) | current state, phase status, known gaps |
+| [docs/PLAN_BEVY_TRANSITION.md](docs/PLAN_BEVY_TRANSITION.md) | Bevy-class transition plan + living execution log (P0–P8, W3–W7) |
+| [docs/agents/README.md](docs/agents/README.md) | AI-agent guide: Blood-native + three.js conversion lanes, API index, cookbook recipes |
 | [AGENTS.md](AGENTS.md) | engineering conventions, hard rules, Blood syntax traps |
 
 ## Run it
@@ -38,6 +49,22 @@ python3 -m http.server 8131
 #   bench/examples.html?proto=paired   official-example bench suite
 #   games/star-swarm/index.html?engine=blood|three   playable game
 #   games/star-swarm/bench.html        paired performance comparison
+#   examples/psx-night-haunt/index.html        PSX Night Haunt (weblood; ?npc=haunts fallback, ?perf timing)
+#   examples/game-cube-rush/index.html         Cube Rush (weblood ECS game)
+#   http://127.0.0.1:8131/sw-helper.html       visit once before play URLs (service-worker cache helper)
+```
+
+More entry points:
+
+```sh
+weblood test                       # 7 gates: blood test, abi-contract, gen_ecs, gen-agent-docs (x2), gen-llms, doctest
+weblood new mygame --template minimal|orbit|inspector|fps|platformer
+node scripts/e2e.mjs [--fast]      # offline e2e levels L0-L9 (--json, result json in bench/results/)
+node scripts/release-e2e.mjs       # L12 release packaging checks (ABI mirrors, 22 artifacts, size gate)
+./scripts/build-game-desktop.sh    # native macOS shells: dist/desktop/{CubeRush,PSXNightHaunt}.app (WebKit)
+cd bench/psx-night-haunt-bevy && cargo run --release   # Bevy 0.19.1 twin of the PSX scene (assets shared: assets/psx/)
+python3 tools/psx/bake_static_glb.py in.glb out.glb    # bake skinned GLB to static bind pose (used for NPCs)
+node bench/ecs.js --n 10000 --iters 60                 # ECS micro bench (schedule budget <=0.35 ms @10k)
 ```
 
 ## What the engine is
@@ -56,6 +83,13 @@ python3 -m http.server 8131
 - **WebGPU + native Metal hosts**: kernel, instancing, fog, material, ambient + sun + points
   lighting, tone mapping + exposure, per-pixel FS lighting, hemisphere env — see the parity
   matrix and missing stages in [docs/GAPS.md](docs/GAPS.md) §12–13.
+- **ECS (kernel/ecs, generated from `kernel/ecs/components.toml`)**: world/columns, 13 built-in components,
+  queries, commands, resources/events/change ticks, Schedule DAG with run conditions (states/plugins),
+  RenderExtract v3 (opaque/transparent/overlay phases), App/Plugin mask (`wl_app_apply_state`), AssetId
+  registry, world snapshot/restore (`wl_world_snapshot`/`wl_world_restore`), SceneBridge diffing importer.
+- **Desktop**: macOS native Metal host (`native/main.m`, tunnel demo; glTF/textures/shadows/bloom + selectable
+  Vulkan/OpenGL backends are the open P3 goal — see `docs/PLAN_BEVY_TRANSITION.md` latest section) and
+  WKWebView app shells (`dist/desktop/*.app`, stopgap).
 - **Packaging**: npm `@weblood/core` (`packages/core`), site at `site/index.html`.
 
 ## Non-goals (v1)

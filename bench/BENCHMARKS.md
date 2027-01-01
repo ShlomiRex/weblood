@@ -4,7 +4,7 @@
 > 4096 entities, lights capped at 4, 12.96 MB VRAM, 0.74 ms GPU, etc.) kept for history/ratios. The current numbers are in
 > "postoptimization pass ..." sections from pass 1 onward and in **FINAL TL;DR — optimization campaign vs three.js r160**
 > (capacity 320,000 max N @60fps; 10k dynamic 0.3 ms / 0.16 MiB; lights 8/64/256; VRAM 11.36 MB; GPU 0.099 @2048;
-> heap end 2.78 vs 75.78 MB). Raw JSON: `bench/results/2027-01-01-postopt*.json` and `oss-webgl-engine-bench-cubes-quick.json`.
+> heap end 2.78 vs 75.78 MB). Raw JSON: `bench/results/2027-01-01-postopt*.json`, `bench/results/oss-webgl-engine-bench-cubes-quick.json` and the weblood cubes adapter at `bench/oss/webgl-engine-bench-weblood-cubes.js`.
 
 Everything here is re-runnable: `node bench/port_server.mjs` (asset bake server, :8140) and any static
 server on :8131 serving the repo root.
@@ -467,8 +467,9 @@ Raw JSON: bench/results/oss-webgl-engine-bench-{cubes,sprites}-quick.json. QUICK
 | pixi-sprite | 88,000 | 5.65 | 0.10 |
 
 ### weblood in this suite
-NOT YET — needs a `scenes/cubes/weblood.js` (and sprites) implementing the shared deterministic sim (sim.js fields: x,y,z,rx,ry,rz,r,g,b; atlas cell 63 + per-instance tint; reference-model lighting) on weblood's entity API, registered in harness/manifest.js, plus a `verify` screenshot check.
-Known structural fit gaps: weblood entity cap 4096 (kernel ENT_CAP) vs 288k-576k instanced counts in this suite; per-entity tint + uv-transform atlas cell + Euler YXZ rotation must be reproduced through the host API (`setQuat`/`setTint`, material uvTransform). Until that scene exists, weblood has no max-N figure in this table — do not compare its other numbers to these.
+DONE — adapter at `bench/oss/webgl-engine-bench-weblood-cubes.js` (shared deterministic sim, atlas cell + per-instance tint, platform results in `bench/results/oss-webgl-engine-bench-cubes-quick.json`; 320,000 instanced cubes @60fps recorded in the FINAL TL;DR above). Historical note: the earlier snapshot listed structural fit gaps (entity cap 4096, per-instance tint/uv-transform/Euler); these were closed in the optimization campaign.
+
+instanced counts in this suite; per-entity tint + uv-transform atlas cell + Euler YXZ rotation must be reproduced through the host API (`setQuat`/`setTint`, material uvTransform). Until that scene exists, weblood has no max-N figure in this table — do not compare its other numbers to these.
 
 
 ### T3 addendum — weblood scene in webgl-engine-bench (cubes, same sim, headed Chromium 153 on Apple M1, mode=fixed&n=4096, quick profile)
