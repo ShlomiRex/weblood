@@ -1,0 +1,80 @@
+{
+ "suite": "B8",
+ "scenario": "artifact_size",
+ "engine": "weblood",
+ "date": "2027-01-01",
+ "files": [
+  {
+   "name": "kernel",
+   "path": "host/web/wl.wasm",
+   "rawBytes": 84412,
+   "gzipBytes": 30832
+  },
+  {
+   "name": "host-wl",
+   "path": "host/web/wl.js",
+   "rawBytes": 228158,
+   "gzipBytes": 60648
+  },
+  {
+   "name": "host-wl_geo",
+   "path": "host/web/wl_geo.js",
+   "rawBytes": 35115,
+   "gzipBytes": 9324
+  },
+  {
+   "name": "host-wl_loaders",
+   "path": "host/web/wl_loaders.js",
+   "rawBytes": 10348,
+   "gzipBytes": 3033
+  },
+  {
+   "name": "host-wl_anim",
+   "path": "host/web/wl_anim.js",
+   "rawBytes": 7678,
+   "gzipBytes": 2533
+  },
+  {
+   "name": "host-wl_pick",
+   "path": "host/web/wl_pick.js",
+   "rawBytes": 11695,
+   "gzipBytes": 3973
+  },
+  {
+   "name": "host-wl_controls",
+   "path": "host/web/wl_controls.js",
+   "rawBytes": 11237,
+   "gzipBytes": 2895
+  },
+  {
+   "name": "shim-three-compat",
+   "path": "games/three-compat/three.module.js",
+   "rawBytes": 130565,
+   "gzipBytes": 34859
+  }
+ ],
+ "totals": {
+  "allRawBytes": 519208,
+  "allGzipBytes": 148097,
+  "coreHostRawBytes": 388643,
+  "coreHostGzipBytes": 113238
+ },
+ "budgets": {
+  "kernel_le_96kb": {
+   "valueBytes": 84412,
+   "met": true
+  },
+  "kernel_gzip_le_32kb": {
+   "valueBytes": 30832,
+   "met": true
+  },
+  "host_core_raw_le_500kb": {
+   "valueBytes": 388643,
+   "met": true
+  },
+  "host_core_gzip_le_140kb": {
+   "valueBytes": 113238,
+   "met": true
+  }
+ }
+}
