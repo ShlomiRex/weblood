@@ -20,7 +20,9 @@ const tmp = path.join(os.tmpdir(), 'wl-new-' + process.pid);
 fs.rmSync(tmp, { recursive: true, force: true });
 const out = execFileSync(process.execPath, ['tools/weblood.mjs', 'new', 'demo-game', '--out', tmp], { encoding: 'utf8' });
 assert(out.includes('created at') && out.includes('generated ECS files verified'), 'new output');
-for (const f of ['components.toml', 'src/main.blood', 'README.md', 'gen/queries.blood', 'gen/systems.blood', 'gen/comp_ids.blood']) assert(fs.existsSync(path.join(tmp, f)), 'created ' + f);
+for (const f of ['components.toml', 'src/main.blood', 'README.md', 'index.html', 'game.js', 'gen/queries.blood', 'gen/systems.blood', 'gen/comp_ids.blood']) assert(fs.existsSync(path.join(tmp, f)), 'created ' + f);
+assert(fs.readFileSync(path.join(tmp, 'game.js'), 'utf8').includes('demo-game'), 'template game.js substituted name');
+assert(fs.readFileSync(path.join(tmp, 'index.html'), 'utf8').includes('demo-game'), 'template index.html substituted title');
 // bad name rejected
 code = 0;
 try { execFileSync(process.execPath, ['tools/weblood.mjs', 'new', 'Bad_Name', '--out', path.join(tmp, 'x')], { stdio: 'pipe' }); } catch (e) { code = e.status; }

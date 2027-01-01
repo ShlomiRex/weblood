@@ -44,6 +44,12 @@ if (cmd === 'new') {
   const out = outOpt ? path.resolve(outOpt) : path.join(ROOT, 'games', name);
   if (fs.existsSync(out) && fs.readdirSync(out).length) { console.error('weblood new: target not empty: ' + out); process.exit(2); }
   fs.mkdirSync(path.join(out, 'src'), { recursive: true });
+  // runnable page + game loop from templates/minimal (copy of the browser-verified hello-ecs recipe)
+  const tplDir = path.join(ROOT, 'templates', 'minimal');
+  for (const f of ['index.html', 'game.js']) {
+    const src = fs.readFileSync(path.join(tplDir, f), 'utf8').replaceAll('__NAME__', name).replaceAll('__TITLE__', name + ' — weblood');
+    fs.writeFileSync(path.join(out, f), src);
+  }
   fs.writeFileSync(path.join(out, 'components.toml'), `# ${name} — ECS manifest (weblood new). Full core manifest: kernel/ecs/components.toml\nversion = 1\n\n[[component]]\nname = "Position"\nfields = ["x", "y", "z"]\ndefault = [0.0, 0.0, 0.0]\n\n[[component]]\nname = "Velocity"\nfields = ["x", "y", "z"]\ndefault = [0.0, 0.0, 0.0]\n\n[[query]]\nname = "Movers"\nreads = ["Velocity"]\nwrites = ["Position"]\n\n[[prefab]]\nname = "Actor"\ncomponents = ["Position", "Velocity"]\n\n[[system]]\nname = "move_movers"\nset = "FixedUpdate"\nreads = ["Velocity"]\nwrites = ["Position"]\nimpl = "wl.ecs.systems.move_posvel"\n`);
   fs.writeFileSync(path.join(out, 'src', 'main.blood'), `/// ${name} — game systems. Signature: (mut w, cap, mut r, mut ev, mut q, dt)\nnamespace ${name.replace(/-/g, '_')}.main\n\n// Add systems here, then regenerate: node scripts/gen_ecs.mjs --dir ${path.relative(ROOT, out) || '.'}\n`);
   fs.writeFileSync(path.join(out, 'README.md'), `# ${name}\n\nScaffold from \`weblood new\`. Next:\n1. \`node scripts/gen_ecs.mjs --dir ${path.relative(ROOT, out) || '.'}\` — regenerate ECS constants/queries/systems\n2. Copy \`examples/agent-recipes/hello-ecs/{index.html,game.js}\` as your page, import host from \`host/web/wl.js\`\n3. Serve repo root on :8131, visit /sw-helper.html once, open the page, check \`window.__demo\` (frames>600, err null)\n4. \`weblood verify\` (agent-eval grader)\n`);
