@@ -2,7 +2,7 @@
 # ECS API reference (generated)
 
 Source: `kernel/ecs/components.toml` (manifest) → `kernel/ecs/gen/*.blood` (generated Blood constants).
-ABI version: 26. All ids/strides are `u64` constants in `wl.ecs.gen` (`kernel/ecs/gen/comp_ids.blood`).
+ABI version: 27. All ids/strides are `u64` constants in `wl.ecs.gen` (`kernel/ecs/gen/comp_ids.blood`).
 
 ## Components
 | id | name | stride | fields (offset:name) | default |

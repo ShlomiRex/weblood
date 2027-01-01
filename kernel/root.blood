@@ -14,7 +14,7 @@ namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 26u32 }
+pub fn version() -> u32 { 27u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).
@@ -274,6 +274,15 @@ pub fn wl_schedule_run(mut w: [f32], cap: f32, mut r: [f32], mut ev: [f32], mut 
     wl.ecs.schedule.run(mut w, cap.to_u64(), mut r, mut ev, mut q, dt).to_u32()
 }
 
+/// Application state helpers (P1.4, ABI 27).
+@export("wl_state_get")
+pub fn wl_state_get(r: [f32]) -> f32 { wl.ecs.state.get(r) }
+
+@export("wl_state_set")
+pub fn wl_state_set(mut r: [f32], mut ev: [f32], to: f32) -> u32 {
+    if wl.ecs.state.set(mut r, mut ev, to) { 1u32 } else { 0u32 }
+}
+
 /// RenderExtract v1: ECS -> flat render packet in `out` (see kernel/ecs/extract.blood).
 /// Returns the number of floats written (8-float header + record_count * 12).
 @export("wl_extract")
@@ -301,9 +310,14 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         assert wl_world_get(w, cap.to_f32(), e, wl.ecs.gen.COMP_Position.to_f32(), wl.ecs.gen.OFF_Position_x.to_f32()) == 3.0
         assert wl.ecs.world.add(mut w, cap, e, wl.ecs.gen.COMP_Velocity)
         let _ = wl_world_set(mut w, cap.to_f32(), e, wl.ecs.gen.COMP_Velocity.to_f32(), wl.ecs.gen.OFF_Velocity_x.to_f32(), 4.0)
+        assert wl_state_get(r) == 0.0
+        assert wl_schedule_run(mut w, cap.to_f32(), mut r, mut ev, mut q, 0.5) == 3u32
+        assert wl_state_set(mut r, mut ev, 1.0) == 1u32
+        assert wl_state_set(mut r, mut ev, 1.0) == 0u32
+        assert wl_state_get(r) == 1.0
         assert wl_schedule_run(mut w, cap.to_f32(), mut r, mut ev, mut q, 0.5) == 4u32
-        // drag 4→2, move 3+2*0.5=4
-        assert wl_world_get(w, cap.to_f32(), e, wl.ecs.gen.COMP_Position.to_f32(), wl.ecs.gen.OFF_Position_x.to_f32()) == 4.0
+        // run 1 (state 0): drag 4→2, move 3+2*0.5=4; run 2 (state 1): drag 2→1, move 4+1*0.5=4.5
+        assert wl_world_get(w, cap.to_f32(), e, wl.ecs.gen.COMP_Position.to_f32(), wl.ecs.gen.OFF_Position_x.to_f32()) == 4.5
         assert wl_extract_len() == 12u32
         let out2 = std.slice.new<f32>(8u64 + 12u64, 0.0)
         assert wl_extract(w, cap.to_f32(), mut out2) == 8u32
@@ -313,6 +327,6 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 1u32
         assert wl_world_alive_count(w) == 0u32
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 0u32
-        assert version() == 26u32
+        assert version() == 27u32
     }
 }

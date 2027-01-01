@@ -32,6 +32,14 @@ pub fn sys_access_writes(id: u64) -> u64 {
     if id == 0u64 { 0u64 } else if id == 1u64 { 1024u64 } else if id == 2u64 { 512u64 } else if id == 3u64 { 2048u64 } else { 0u64 }
 }
 
+/// Run condition for system `id` (P1.4): systems with manifest `run_if_state = S` run only when
+/// the GameState resource equals S; every other system is always allowed.
+@inline
+pub fn sys_run_if(id: u64, r: [f32]) -> bool {
+    if id == 3u64 { return wl.ecs.state.in_state(r, 1.0) }
+    true
+}
+
 /// Dispatches system `id` to its `impl` function.
 @inline
 pub fn sys_dispatch(id: u64, mut w: [f32], cap: u64, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32) {

@@ -2,7 +2,7 @@
  "schema": "weblood.agent.api-index/1",
  "generatedAt": "deterministic (no timestamp)",
  "generator": "scripts/gen-agent-docs.mjs",
- "abiVersion": 26,
+ "abiVersion": 27,
  "kernel": {
   "exports": [
    {
@@ -126,6 +126,18 @@
     "returns": "u32"
    },
    {
+    "name": "wl_state_get",
+    "bloodName": "wl_state_get",
+    "params": "r: [f32]",
+    "returns": "f32"
+   },
+   {
+    "name": "wl_state_set",
+    "bloodName": "wl_state_set",
+    "params": "mut r: [f32], mut ev: [f32], to: f32",
+    "returns": "u32"
+   },
+   {
     "name": "wl_extract",
     "bloodName": "wl_extract",
     "params": "w: [f32], cap: f32, mut out: [f32]",
@@ -140,7 +152,7 @@
   ],
   "wasm": "host/web/wl.wasm",
   "zeroImports": true,
-  "sizeBytes": 82562
+  "sizeBytes": 84215
  },
  "host": {
   "module": "host/web/wl.js",
@@ -835,7 +847,8 @@
     "after": [
      "move_posvel"
     ],
-    "impl": "wl.ecs.systems.health_decay"
+    "impl": "wl.ecs.systems.health_decay",
+    "run_if_state": 1
    }
   ],
   "hooks": [

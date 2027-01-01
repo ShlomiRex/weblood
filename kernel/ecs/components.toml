@@ -177,6 +177,7 @@ set = "Update"
 reads = ["Position"]
 writes = ["Health"]
 after = ["move_posvel"]
+run_if_state = 1
 impl = "wl.ecs.systems.health_decay"
 
 # ── hooks (P1.3) ────────────────────────────────────────────────────────────

@@ -137,7 +137,8 @@ function layout(manifest, file) {
     const knownRes = new Set(R.map((x) => x.name));
     for (const c of [...(s.reads || []), ...(s.writes || [])]) if (!C.find((x) => x.name === c) && !knownRes.has(c)) throw new Error(`${file}: system ${s.name}: unknown component/resource "${c}"`);
     for (const c of (s.writes || [])) if ((s.reads || []).includes(c)) throw new Error(`${file}: system ${s.name}: component "${c}" both read and write (declare it in writes only)`);
-    return { name: s.name, set: s.set || 'Update', reads: s.reads || [], writes: s.writes || [], before: s.before || [], after: s.after || [], impl: s.impl || '' };
+    if (s.run_if_state !== undefined && typeof s.run_if_state !== 'number') throw new Error(`${file}: system ${s.name}: run_if_state must be a number`);
+    return { name: s.name, set: s.set || 'Update', reads: s.reads || [], writes: s.writes || [], before: s.before || [], after: s.after || [], impl: s.impl || '', run_if_state: s.run_if_state };
   });
   for (const s of sys) for (const b of [...s.before, ...s.after]) if (!sysNames.has(b)) throw new Error(`${file}: system ${s.name}: ordering reference to unknown system "${b}"`);
   // conflict check: two systems in the same set without an ordering edge that both write a
@@ -361,6 +362,17 @@ function emitSystems(l) {
   else O.push('    0u64');
   O.push('}');
   O.push('');
+  O.push('/// Run condition for system `id` (P1.4): systems with manifest `run_if_state = S` run only when');
+  O.push('/// the GameState resource equals S; every other system is always allowed.');
+  O.push('@inline');
+  O.push('pub fn sys_run_if(id: u64, r: [f32]) -> bool {');
+  for (let i = 0; i < l.S.length; i++) {
+    const s = l.S[i];
+    if (s.run_if_state !== undefined) O.push(`    if id == ${i}u64 { return wl.ecs.state.in_state(r, ${fmtF32(s.run_if_state)}) }`);
+  }
+  O.push('    true');
+  O.push('}');
+  O.push('');
   O.push('/// Dispatches system `id` to its `impl` function.');
   O.push('@inline');
   O.push('pub fn sys_dispatch(id: u64, mut w: [f32], cap: u64, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32) {');
@@ -491,7 +503,7 @@ try {
       events: l.E.map((e) => ({ name: e.name, stride: e.stride, fields: e.fields })),
       prefabs: l.P.map((p) => ({ name: p.name, components: p.components || [] })),
       queries: l.Q.map((q) => ({ name: q.name, reads: q.reads, writes: q.writes, with: q.with, without: q.without })),
-      systems: l.S.map((sy) => ({ name: sy.name, set: sy.set, reads: sy.reads, writes: sy.writes, before: sy.before, after: sy.after, impl: sy.impl })),
+      systems: l.S.map((sy) => ({ name: sy.name, set: sy.set, reads: sy.reads, writes: sy.writes, before: sy.before, after: sy.after, impl: sy.impl, run_if_state: sy.run_if_state })),
       hooks: l.HK.map((h) => ({ component: h.component, on_add: h.on_add, on_remove: h.on_remove })),
       order: l.order,
       sets: ['First', 'FixedUpdate', 'Update', 'PostUpdate', 'Extract'],

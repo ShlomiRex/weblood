@@ -16,7 +16,7 @@ const _fsin = (x) => { let r = x - 6.2831853 * Math.trunc(x * 0.15915494); if (r
 const _fcos = (x) => _fsin(x + 1.5707963);
 
 export const ABI = {
-  VERSION: 26,
+  VERSION: 27,
   // ABI 25 ECS regions (allocated lazily by ecsLoad(); mirrors kernel/ecs constants)
   ECS_CAP: 65536,
   ECS_EVT_CAP: 1024,
@@ -3961,6 +3961,8 @@ export function ecsInit(w, cap = 4096) {
     set(h, comp, off, v) { return e.wl_world_set(wp, worldFloats, capF, h, comp, off, v); },
     get(h, comp, off) { return e.wl_world_get(wp, worldFloats, capF, h, comp, off); },
     tick(h, comp) { return e.wl_world_tick(wp, worldFloats, capF, h, comp); },
+    getState() { return e.wl_state_get(rp, resFloats); },
+    setState(s) { return e.wl_state_set(rp, resFloats, ep, evtFloats, s); },
     alive() { return e.wl_world_alive_count(wp, worldFloats); },
     run(dt) { return e.wl_schedule_run(wp, worldFloats, capF, rp, resFloats, ep, evtFloats, qp, cmdFloats, dt); },
     extract() { const n = e.wl_extract(wp, worldFloats, capF, op, outFloats); return { n, count: ecs.out[2] | 0, rec: ecs.out.subarray(8, n) }; },

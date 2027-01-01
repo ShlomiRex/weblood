@@ -13,13 +13,17 @@ pub fn run(mut w: [f32], cap: u64, mut r: [f32], mut ev: [f32], mut q: [f32], dt
     wl.ecs.world.bump_frame(mut w)
     let n: u64 = wl.ecs.gensystems.ORDER_LEN
     let i: u64 = 0u64
+    let ran: u64 = 0u64
     while i < n {
         let id: u64 = wl.ecs.gensystems.sys_order(i)
-        wl.ecs.gensystems.sys_dispatch(id, mut w, cap, mut r, mut ev, mut q, dt)
+        if wl.ecs.gensystems.sys_run_if(id, r) {
+            wl.ecs.gensystems.sys_dispatch(id, mut w, cap, mut r, mut ev, mut q, dt)
+            ran += 1u64
+        }
         i += 1u64
     }
     wl.ecs.events.update(mut ev, EVT_CAP_SCHED)
-    n
+    ran
 }
 
 /// Runs a single system by declaration id (tools/tests/debugger).
@@ -61,19 +65,25 @@ test "schedule runs sets in order and honours before/after edges (drag before mo
         assert wl.ecs.gensystems.sys_order(1u64) == wl.ecs.gensystems.SYS_drag_velocity
         assert wl.ecs.gensystems.sys_order(2u64) == wl.ecs.gensystems.SYS_move_posvel
         assert wl.ecs.gensystems.sys_order(3u64) == wl.ecs.gensystems.SYS_health_decay
+        // health_decay has run_if_state = 1: with the default state 0 only 3 systems execute
+        let n0: u64 = run(mut w, cap, mut r, mut ev, mut q, 0.5)
+        assert n0 == 3u64
+        assert wl.ecs.world.get(w, cap, h, wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_hp) == 100.0
+        assert wl.ecs.state.set(mut r, mut ev, 1.0)
         let n: u64 = run(mut w, cap, mut r, mut ev, mut q, 0.5)
         assert n == 4u64
-        // dt=0.5: drag halves 10→5, move adds 5*0.5=2.5, health 100→95, time frame 1 elapsed 0.5 dt 0.5
-        assert wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Velocity, wl.ecs.gen.OFF_Velocity_x) == 5.0
-        assert wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Position, wl.ecs.gen.OFF_Position_x) == 2.5
-        assert wl.ecs.world.get(w, cap, h, wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_hp) == 95.0
-        assert wl.ecs.resources.get(r, wl.ecs.gen.RES_Time, 0u64) == 0.5
-        assert wl.ecs.resources.get(r, wl.ecs.gen.RES_Time, 1u64) == 0.5
-        assert wl.ecs.resources.get(r, wl.ecs.gen.RES_Time, 2u64) == 1.0
-        let _ = run(mut w, cap, mut r, mut ev, mut q, 0.5)
+        // run 1 (state 0): drag 10->5, move 0+5*0.5=2.5, health gated; run 2 (state 1): drag 5->2.5,
+        // move 2.5+2.5*0.5=3.75, health 100-5=95, elapsed 1.0, frame 2, dt 0.5
+        assert wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Velocity, wl.ecs.gen.OFF_Velocity_x) == 2.5
         assert wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Position, wl.ecs.gen.OFF_Position_x) == 3.75
-        assert wl.ecs.world.get(w, cap, h, wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_hp) == 90.0
+        assert wl.ecs.world.get(w, cap, h, wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_hp) == 95.0
         assert wl.ecs.resources.get(r, wl.ecs.gen.RES_Time, 1u64) == 1.0
+        assert wl.ecs.resources.get(r, wl.ecs.gen.RES_Time, 2u64) == 2.0
+        // run 3: drag 2.5->1.25, move 3.75+1.25*0.5=4.375, health 95-5=90, elapsed 1.5
+        let _ = run(mut w, cap, mut r, mut ev, mut q, 0.5)
+        assert wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Position, wl.ecs.gen.OFF_Position_x) == 4.375
+        assert wl.ecs.world.get(w, cap, h, wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_hp) == 90.0
+        assert wl.ecs.resources.get(r, wl.ecs.gen.RES_Time, 1u64) == 1.5
         // access sets: move_posvel writes Position and reads Velocity; drag writes Velocity
         let wp: u64 = wl.ecs.gensystems.sys_access_writes(wl.ecs.gensystems.SYS_move_posvel)
         let rd: u64 = wl.ecs.gensystems.sys_access_reads(wl.ecs.gensystems.SYS_move_posvel)
