@@ -2,44 +2,41 @@
 /// Source: kernel/ecs/components.toml [[query]] entries. Regenerate: node scripts/gen_ecs.mjs
 namespace wl.ecs.genqueries
 
+/// Query PosVel: reads [Velocity] writes [Position] with [] without []
 @inline
-fn slot_ok(w: [f32], cap: u64, slot: u64, mask_pos: u64, mask_neg: u64) -> bool {
+fn q_PosVel_ok(w: [f32], cap: u64, slot: u64) -> bool {
     if w[wl.ecs.world.alive_base(cap) + slot] < 0.5 { return false }
     let hb: u64 = wl.ecs.world.has_base(cap) + slot
-    if mask_pos != 0u64 {
-        let c: u64 = 0u64
-        while c < wl.ecs.gen.COMP_COUNT {
-            if (mask_pos & (1u64 << c)) != 0u64 { if w[hb + c * cap] < 0.5 { return false } }
-            c += 1u64
-        }
-    }
-    if mask_neg != 0u64 {
-        let c2: u64 = 0u64
-        while c2 < wl.ecs.gen.COMP_COUNT {
-            if (mask_neg & (1u64 << c2)) != 0u64 { if w[hb + c2 * cap] > 0.5 { return false } }
-            c2 += 1u64
-        }
-    }
+    if w[hb + 10u64 * cap] < 0.5 { return false }
+    if w[hb + 9u64 * cap] < 0.5 { return false }
     true
 }
-
 @inline
-fn first_ok(w: [f32], cap: u64, from: u64, mask_pos: u64, mask_neg: u64) -> u64 {
-    let s: u64 = from
+pub fn q_PosVel_first(w: [f32], cap: u64) -> u64 {
+    let s: u64 = 0u64
     while s < cap {
-        if slot_ok(w, cap, s, mask_pos, mask_neg) { return s }
+        if q_PosVel_ok(w, cap, s) { return s }
         s += 1u64
     }
     cap
 }
-
-/// Query PosVel: reads [Velocity] writes [Position] with [] without []
-@inline pub fn q_PosVel_first(w: [f32], cap: u64) -> u64 { first_ok(w, cap, 0u64, 1536u64, 0u64) }
-@inline pub fn q_PosVel_next(w: [f32], cap: u64, slot: u64) -> u64 { first_ok(w, cap, slot + 1u64, 1536u64, 0u64) }
-@inline pub fn q_PosVel_count(w: [f32], cap: u64) -> u64 {
+@inline
+pub fn q_PosVel_next(w: [f32], cap: u64, slot: u64) -> u64 {
+    let s: u64 = slot + 1u64
+    while s < cap {
+        if q_PosVel_ok(w, cap, s) { return s }
+        s += 1u64
+    }
+    cap
+}
+@inline
+pub fn q_PosVel_count(w: [f32], cap: u64) -> u64 {
     let n: u64 = 0u64
-    let s: u64 = q_PosVel_first(w, cap)
-    while s < cap { n += 1u64; s = q_PosVel_next(w, cap, s) }
+    let s: u64 = 0u64
+    while s < cap {
+        if q_PosVel_ok(w, cap, s) { n += 1u64 }
+        s += 1u64
+    }
     n
 }
 @inline pub fn q_PosVel_col_Velocity(cap: u64) -> u64 { wl.ecs.world.col_base(wl.ecs.gen.COMP_Velocity, cap) }
@@ -47,36 +44,69 @@ fn first_ok(w: [f32], cap: u64, from: u64, mask_pos: u64, mask_neg: u64) -> u64 
 /// Changed variant of PosVel: matches slots whose written component (Position) tick > since.
 @inline pub fn q_PosVel_changed_first(w: [f32], cap: u64, since: f32) -> u64 {
     let tickB: u64 = wl.ecs.world.tick_base(cap)
-    let s: u64 = q_PosVel_first(w, cap)
+    let s: u64 = 0u64
     while s < cap {
-        if (w[tickB + 9u64 * cap + s] > since) { return s }
-        s = q_PosVel_next(w, cap, s)
+        if q_PosVel_ok(w, cap, s) { if (w[tickB + 9u64 * cap + s] > since) { return s } }
+        s += 1u64
     }
     cap
 }
 @inline pub fn q_PosVel_changed_next(w: [f32], cap: u64, from: u64, since: f32) -> u64 {
     let tickB: u64 = wl.ecs.world.tick_base(cap)
-    let s: u64 = q_PosVel_next(w, cap, from)
+    let s: u64 = from + 1u64
     while s < cap {
-        if (w[tickB + 9u64 * cap + s] > since) { return s }
-        s = q_PosVel_next(w, cap, s)
+        if q_PosVel_ok(w, cap, s) { if (w[tickB + 9u64 * cap + s] > since) { return s } }
+        s += 1u64
     }
     cap
 }
 @inline pub fn q_PosVel_changed_count(w: [f32], cap: u64, since: f32) -> u64 {
+    let tickB: u64 = wl.ecs.world.tick_base(cap)
     let n: u64 = 0u64
-    let s: u64 = q_PosVel_changed_first(w, cap, since)
-    while s < cap { n += 1u64; s = q_PosVel_changed_next(w, cap, s, since) }
+    let s: u64 = 0u64
+    while s < cap {
+        if q_PosVel_ok(w, cap, s) { if (w[tickB + 9u64 * cap + s] > since) { n += 1u64 } }
+        s += 1u64
+    }
     n
 }
 
 /// Query HealthDecay: reads [Position] writes [Health] with [] without [Velocity]
-@inline pub fn q_HealthDecay_first(w: [f32], cap: u64) -> u64 { first_ok(w, cap, 0u64, 2560u64, 1024u64) }
-@inline pub fn q_HealthDecay_next(w: [f32], cap: u64, slot: u64) -> u64 { first_ok(w, cap, slot + 1u64, 2560u64, 1024u64) }
-@inline pub fn q_HealthDecay_count(w: [f32], cap: u64) -> u64 {
+@inline
+fn q_HealthDecay_ok(w: [f32], cap: u64, slot: u64) -> bool {
+    if w[wl.ecs.world.alive_base(cap) + slot] < 0.5 { return false }
+    let hb: u64 = wl.ecs.world.has_base(cap) + slot
+    if w[hb + 9u64 * cap] < 0.5 { return false }
+    if w[hb + 11u64 * cap] < 0.5 { return false }
+    if w[hb + 10u64 * cap] > 0.5 { return false }
+    true
+}
+@inline
+pub fn q_HealthDecay_first(w: [f32], cap: u64) -> u64 {
+    let s: u64 = 0u64
+    while s < cap {
+        if q_HealthDecay_ok(w, cap, s) { return s }
+        s += 1u64
+    }
+    cap
+}
+@inline
+pub fn q_HealthDecay_next(w: [f32], cap: u64, slot: u64) -> u64 {
+    let s: u64 = slot + 1u64
+    while s < cap {
+        if q_HealthDecay_ok(w, cap, s) { return s }
+        s += 1u64
+    }
+    cap
+}
+@inline
+pub fn q_HealthDecay_count(w: [f32], cap: u64) -> u64 {
     let n: u64 = 0u64
-    let s: u64 = q_HealthDecay_first(w, cap)
-    while s < cap { n += 1u64; s = q_HealthDecay_next(w, cap, s) }
+    let s: u64 = 0u64
+    while s < cap {
+        if q_HealthDecay_ok(w, cap, s) { n += 1u64 }
+        s += 1u64
+    }
     n
 }
 @inline pub fn q_HealthDecay_col_Position(cap: u64) -> u64 { wl.ecs.world.col_base(wl.ecs.gen.COMP_Position, cap) }
@@ -84,36 +114,69 @@ fn first_ok(w: [f32], cap: u64, from: u64, mask_pos: u64, mask_neg: u64) -> u64 
 /// Changed variant of HealthDecay: matches slots whose written component (Health) tick > since.
 @inline pub fn q_HealthDecay_changed_first(w: [f32], cap: u64, since: f32) -> u64 {
     let tickB: u64 = wl.ecs.world.tick_base(cap)
-    let s: u64 = q_HealthDecay_first(w, cap)
+    let s: u64 = 0u64
     while s < cap {
-        if (w[tickB + 11u64 * cap + s] > since) { return s }
-        s = q_HealthDecay_next(w, cap, s)
+        if q_HealthDecay_ok(w, cap, s) { if (w[tickB + 11u64 * cap + s] > since) { return s } }
+        s += 1u64
     }
     cap
 }
 @inline pub fn q_HealthDecay_changed_next(w: [f32], cap: u64, from: u64, since: f32) -> u64 {
     let tickB: u64 = wl.ecs.world.tick_base(cap)
-    let s: u64 = q_HealthDecay_next(w, cap, from)
+    let s: u64 = from + 1u64
     while s < cap {
-        if (w[tickB + 11u64 * cap + s] > since) { return s }
-        s = q_HealthDecay_next(w, cap, s)
+        if q_HealthDecay_ok(w, cap, s) { if (w[tickB + 11u64 * cap + s] > since) { return s } }
+        s += 1u64
     }
     cap
 }
 @inline pub fn q_HealthDecay_changed_count(w: [f32], cap: u64, since: f32) -> u64 {
+    let tickB: u64 = wl.ecs.world.tick_base(cap)
     let n: u64 = 0u64
-    let s: u64 = q_HealthDecay_changed_first(w, cap, since)
-    while s < cap { n += 1u64; s = q_HealthDecay_changed_next(w, cap, s, since) }
+    let s: u64 = 0u64
+    while s < cap {
+        if q_HealthDecay_ok(w, cap, s) { if (w[tickB + 11u64 * cap + s] > since) { n += 1u64 } }
+        s += 1u64
+    }
     n
 }
 
 /// Query VisibleMeshes: reads [Transform, MeshRef, Visibility] writes [] with [] without []
-@inline pub fn q_VisibleMeshes_first(w: [f32], cap: u64) -> u64 { first_ok(w, cap, 0u64, 21u64, 0u64) }
-@inline pub fn q_VisibleMeshes_next(w: [f32], cap: u64, slot: u64) -> u64 { first_ok(w, cap, slot + 1u64, 21u64, 0u64) }
-@inline pub fn q_VisibleMeshes_count(w: [f32], cap: u64) -> u64 {
+@inline
+fn q_VisibleMeshes_ok(w: [f32], cap: u64, slot: u64) -> bool {
+    if w[wl.ecs.world.alive_base(cap) + slot] < 0.5 { return false }
+    let hb: u64 = wl.ecs.world.has_base(cap) + slot
+    if w[hb + 0u64 * cap] < 0.5 { return false }
+    if w[hb + 2u64 * cap] < 0.5 { return false }
+    if w[hb + 4u64 * cap] < 0.5 { return false }
+    true
+}
+@inline
+pub fn q_VisibleMeshes_first(w: [f32], cap: u64) -> u64 {
+    let s: u64 = 0u64
+    while s < cap {
+        if q_VisibleMeshes_ok(w, cap, s) { return s }
+        s += 1u64
+    }
+    cap
+}
+@inline
+pub fn q_VisibleMeshes_next(w: [f32], cap: u64, slot: u64) -> u64 {
+    let s: u64 = slot + 1u64
+    while s < cap {
+        if q_VisibleMeshes_ok(w, cap, s) { return s }
+        s += 1u64
+    }
+    cap
+}
+@inline
+pub fn q_VisibleMeshes_count(w: [f32], cap: u64) -> u64 {
     let n: u64 = 0u64
-    let s: u64 = q_VisibleMeshes_first(w, cap)
-    while s < cap { n += 1u64; s = q_VisibleMeshes_next(w, cap, s) }
+    let s: u64 = 0u64
+    while s < cap {
+        if q_VisibleMeshes_ok(w, cap, s) { n += 1u64 }
+        s += 1u64
+    }
     n
 }
 @inline pub fn q_VisibleMeshes_col_Transform(cap: u64) -> u64 { wl.ecs.world.col_base(wl.ecs.gen.COMP_Transform, cap) }

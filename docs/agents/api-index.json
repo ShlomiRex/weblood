@@ -152,7 +152,7 @@
   ],
   "wasm": "host/web/wl.wasm",
   "zeroImports": true,
-  "sizeBytes": 84215
+  "sizeBytes": 84412
  },
  "host": {
   "module": "host/web/wl.js",
