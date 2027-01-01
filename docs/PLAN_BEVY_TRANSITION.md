@@ -1,0 +1,913 @@
+# weblood → Bevy-class ECS engine, faster than Bevy, shipping on WebGL2 + desktop
+
+**Goal:** turn the weblood kernel from a fixed-column scene engine into a Bevy-style
+data-oriented engine (ECS World, Queries, Systems, Schedule, Resources, Events, Commands,
+render extraction + explicit GPU phases) whose **public surface is the same family of
+concepts Bevy exposes**, while **beating Bevy on the matched benchmark suite** and
+**keeping every existing win over three.js r160** (25-scenario paired suite, campaign
+numbers, 5 shimmed games, external cubes ramp).
+
+**Architecture in one paragraph:** keep the zero-import Blood→wasm kernel as the single
+source of truth for the world and the simulation; add an `ecs` package group (world,
+component registry generated at build time, queries, schedule DAG, resources/events,
+command buffer) + a render-extraction boundary (`RenderExtract` memory packet) so every
+host (WebGL2, WebGPU, desktop) only sees flat render data; keep `three-compat` as an
+*importer* (Object3D tree → entities/components) so the existing games/benches remain the
+continuous parity gate; ship two desktop hosts (native Metal as perf oracle, wgpu host
+embedding the same wasm for Windows/Linux/macOS).
+
+**Tech stack:** Blood (zero-import wasm32 kernel), JS/WebGL2 host (`host/web/wl.js`),
+WGSL host (`host/web/wl_wgpu.js`), Objective-C Metal native (`native/main.m`), new Rust
+wgpu+winit desktop shell (embeds `wl.wasm` via wasmtime or wasm3), three r160 shim
+(`games/three-compat/three.module.js`), paired+drain bench harness.
+
+**Status:** planning only — nothing in this plan is implemented yet. **Part II (§12–§18) adds the
+performance technique catalog + hard budgets, the all-platforms strategy, the multi-engine benchmark
+program (B1–B8, including Bevy/Babylon/PlayCanvas), the end-to-end test program (L0–L12) and the
+release E2E checklist; phases P7/P8 are new. Part III (§19–§22) adds the two authoring paths:
+Blood-native game authoring with CLI/templates/inspector (W5) and three.js → weblood conversion at
+three levels B0/B1/B2 with scanner, codemods, shader/addon mapping and parity verification (W6).
+Part IV (§23–§26) adds AI-agent documentation: AGENTS.md, docs/agents/ (guide, generated API index,
+cookbook recipes as runnable fixtures, pitfalls, convert guide), llms.txt, skill pack, doctest harness,
+and an agent eval suite with automated grader (W7).** Baseline pins to
+protect throughout: kernel 63,500 B / 0 imports / ABI 24, checksum
+`16367279243278034440`, GL golden `0xd6939835f4fba2af`, native/WGSL golden
+`0x92cd3d0bb5ac71bd`, 55/55 tests, `ENT_CAP`/`MAX_INST` 524,288.
+
+---
+
+## 0. Current state (facts, 2027-01-02)
+
+| Area                        | Today                                                                                                                                                                                                                                                      |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kernel                      | Blood, zero-import wasm, 63.5 KB, ABI 24; packages `math/pool/scene/sim/cull/drawlist/gltf`; fixed-column SOA arrays sized literally in `kernel/scene/caps.blood`; 60 Hz fixed step with a pinned sim checksum                                             |
+| Entities                    | one flat `ENT_CAP = 524,288` table; transform columns live in a GPU static `TEXTURE_2D_ARRAY` store (quat/scale/tint, 3×16384×N); no components, no queries, no schedule — `wl_step` and the drawlist are hand-written                                     |
+| Hosts                       | WebGL2 `host/web/wl.js` (uber-FS by `u_kind`, cached VAOs/uniform signatures/replay drawlist, 524k instance capacity, 256 point lights on GL PBR), WebGPU `wl_wgpu.js`, native Metal `native/main.m`; sibling modules geo/loaders/anim/pick/controls       |
+| Compat                      | `three-compat` shim runs 5 unmodified three.js games through a service-worker import swap; 25-scenario paired suite + campaign + `webgl-engine-bench` external ramp                                                                                        |
+| Measured wins vs three r160 | capacity 320,000 max N @60fps (three-instanced 288k); dynamic 10k 0.3 ms / 0.16 MiB per frame; lights 256; draw-call CPU 4–10× lower; GPU 0.652 vs 1.076 ms (games-fps) / 0.35 vs 0.73 (cannon-fps); VRAM 0.15–0.23×; heap −58%; payload 79 vs 258 KB gzip |
+| Measured losses             | load/TTF (K8, deferred); games-fps per-frame CPU 1.24× slower (shim scene sync 0.35 ms + host 0.22 ms); cannon-fps CPU par; legacy-light paths capped at 4 (K9); no shadows/texture for games-fps                                                          |
+| Missing for “Bevy-like”     | ECS storage/queries, system schedule (ordering, parallel executor), resources/events, deferred commands, change detection, observers/hooks, plugins/app builder, states, asset handles/cooker, extraction + render phases/graph, desktop win/linux hosts   |
+
+---
+
+## 1. Non-goals (explicitly out)
+
+- Recreating Bevy's Rust type system/reflection, derive macros, or Rust ecosystem crates (bevy_ui, bevy_audio, bevy_physics, bevy_gizmos, hot reload, editor). We only define ECS + schedule + render-extraction + a minimal plugin/app model, and borrow the *concepts*.
+- Replacing WebGL2 with WebGPU-only on web. **WebGL2 is the required web baseline** (user requirement: web games); WebGPU and desktop are progressive enhancements with the same extract.
+- Breaking any existing public pin, shim game, bench scenario, or the three r160 compat surface.
+- WebAssembly threads on the public web (needs COOP/COEP); parallel scheduling is desktop-only until a later opt-in.
+- Rewriting the kernel language/toolchain (Blood stays).
+- Hot reload, editor UI, Bullet/physics engine vendoring, audio mixer.
+
+---
+
+## 2. Target architecture
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ App / Plugins (Blood, compiled into the kernel; JS host optional)          │
+│   App::new().add_plugin(Core::new()).add_system(Update, movement)…         │
+├────────────────────────────────────────────────────────────────────────────┤
+│ Schedule (generated DAG: FixedUpdate 60Hz → PostUpdate → Extract)           │
+│   build-time access sets: (reads, writes) per system → dependency edges     │
+├────────────────────────────────────────────────────────────────────────────┤
+│ ECS core (kernel/ecs)                                                      │
+│   World: entity slots + generations, component columns (typed SOA),        │
+│          resources, events, change ticks, command buffer                   │
+│   Queries: generated per-query iterators; `for_each` over the smallest col  │
+│   Components: id/stride/kind generated from components.toml by gen_ecs.mjs  │
+├────────────────────────────────────────────────────────────────────────────┤
+│ RenderExtract (ABI 25 boundary — flat memory packet, host never sees ECS)   │
+│   drawlist commands + instance records + material table + camera/lights     │
+│   + visibility lists (built by Extract systems from ECS queries)            │
+├──────────────┬──────────────────────┬──────────────────────────────────────┤
+│ WebGL2 host  │ WebGPU host          │ Desktop: Metal native + wgpu shell   │
+│ host/web/wl.js│ host/web/wl_wgpu.js │ native/main.m + crates/wl-desktop    │
+└──────────────┴──────────────────────┴──────────────────────────────────────┘
+```
+
+**Hard rules**
+1. The kernel still never calls the host; exports stay C-ABI slices; ABI version bump per change; all state is in wasm linear memory.
+2. Hosts only read `RenderExtract` + call exported control functions. No host code reaches into ECS arrays.
+3. Everything a system can touch is declared (component/resource access) in a manifest; codegen produces both the Blood access table and the JS side metadata → zero runtime type lookup.
+4. Default-off / opt-in new paths until the old path is replaced; goldens stay bit-identical while demos port.
+5. Every phase must keep: `scripts/build-kernel.sh`, `./scripts/check-pins.sh`, `scripts/check-game-unmodified.sh`, the 25-scenario paired suite, games soak ≥600 frames 0 errors, external cubes ramp within-run vs three-instanced.
+
+---
+
+## 3. “Bevy-like” parity map (what we will implement, in priority order)
+
+| Bevy concept                                        | weblood design (Blood)                                                                                                                                                                                                                                                                                            | Priority                         |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `App` + `Plugin`                                    | `app.blood` compile-time builder: `add_plugin(P)`, `add_system(Set)`, `add_resource`; plugins are Blood packages with an `install()` function                                                                                                                                                                     | P1                               |
+| `World` / `Entity` (generation ids)                 | `ecs/world.blood`: slot array + generation counter; 32-bit entity refs (index+gen) in SoA columns; ABI exports for host spawn/despawn/commands                                                                                                                                                                    | P0                               |
+| `Component`                                         | registry generated from `kernel/ecs/components.toml` → `comp_ids.blood` (pod ids, strides, align), columns as flat `f32`/`i32` arrays; bundles = generated `spawn_bundle` functions                                                                                                                               | P0                               |
+| `Query` (`Query<&A, &mut B, With<C>, Without<D>>`)  | codegen per query: `Query_<id>` struct with dense pointers + entity-slot list; iteration = smallest column, sparse-set index for the rest; no per-row allocation; change-tick filtered variant (`Changed<T>`, `Added<T>`)                                                                                         | P0 (basic) / P1 (filters, ticks) |
+| `Schedule` / system sets / `.before/.after`         | `ecs/schedule.blood`: DAG in a static table generated from manifests; execution order deterministic; conflict detection **at build time** (writes∩reads), runtime is a flat loop over system function pointers by index                                                                                           | P0 basic / P1 sets               |
+| `Commands` (deferred spawn/despawn/insert)          | `ecs/commands.blood`: fixed-size command queue (struct-of-arrays), apply at schedule barrier (`ApplyDeferred`)                                                                                                                                                                                                    | P0                               |
+| `Resource`                                          | typed resources region with generation-checked handles; registered in manifest; `Time`, `Input`, `Window`, `AssetServer` are built-in resources                                                                                                                                                                   | P0                               |
+| `Event` / `EventReader/Writer`                      | per-event-type ring buffer (double-buffered per frame, like Bevy's update) + readers with cursor                                                                                                                                                                                                                  | P1                               |
+| Change detection (ticks)                            | per-component-column tick arrays (u32 frame id) written by `Mut<T>` accessors; `Changed<T>`/`Added<T>` filters read them                                                                                                                                                                                          | P1                               |
+| Observers / hooks (`Added`, `Removed`, `on_insert`) | per-component hook fn pointer table invoked from insert/remove sites; observers P2                                                                                                                                                                                                                                | P1                               |
+| States / `OnEnter` sets                             | simple `Res<State<S>>` + state-change events, system run conditions                                                                                                                                                                                                                                               | P2                               |
+| Asset handles / `AssetServer`                       | existing host loaders (glTF/GLB/OBJ/STL/PLY/textures/audio) exposed as `AssetId` handles in an ECS `Assets<T>` resource; cooked binary assets (packed arena files) to remove runtime JSON parse                                                                                                                   | P1/P2                            |
+| `RenderExtract` + render phases                     | Extract systems write `RenderExtract` packet: drawlist commands, instance records (reuse current 16 B/instance layout), material table, camera, lights, visibility; hosts execute **phases** (shadow → opaque → transparent → overlays → post chain) with ping-pong RTs (existing renderPost/renderChain engines) | P0/P2                            |
+| Render graph / transient targets                    | Phase table with declared (reads, writes) targets; WebGL2 executor = ordered passes with target cache; WebGPU/Metal = render passes; start with linear phase list, graph only for ordering + target lifetime                                                                                                      | P2                               |
+| Parallel system executor                            | Phase 3 (desktop): wasm threads in wl-desktop host; systems run by a fixed worker-pool schedule built from the DAG; web = single-thread fallback (same ordering). Requires `--features threads` build and a deterministic merge barrier                                                                           | P3                               |
+| Gizmos / UI / audio / physics plugins               | **Not core**; ship as optional plugins later (audio exists as host service; picking exists in `wl_pick.js`)                                                                                                                                                                                                       | P6                               |
+
+---
+
+## 4. Why this can be faster than Bevy (design levers, each measurable)
+
+1. **Static everything.** Component ids, query layouts, system order and access sets are generated at build time (`scripts/gen_ecs.mjs` → Blood). No `TypeId`, no strings, no HashMap lookups, no dynamic dispatch in hot loops (Bevy resolves `ComponentId`/archetype edges at runtime; its `fetch`/`Changed` path has runtime bookkeeping).
+2. **Fixed memory, no allocator.** Columns are pre-sized arenas (same discipline as today's literal caps); spawning/despawning is slot reuse + generation bump; zero malloc/GC in the frame loop. Bevy allocates archetype tables/blobs on structural change and stores `Box<dyn …>`-shaped commands/observers; ours is a flat byte image.
+3. **One memory image -> zero-copy extract.** ECS columns, render extract and the GPU static transform store all live in wasm linear memory; the host uploads with `texSubImage3D` bands (already 0.3 ms at 10k dynamic instances; 0.16 MiB/frame). Bevy copies extract data between storage, `Extract` buffers and wgpu staging.
+4. **Instancing + persistent GPU transform store already beats Bevy's per-entity draw model** on the matched scenes: our 100k-cube path is one instanced draw with a texture-array transform store; Bevy renders meshes through its material/pipeline cache, batching dependent on `MeshUniform`/`Draw` sorting (Bevy is good, but ours is a single command with zero per-entity CPU work).
+5. **Direct Metal backend on macOS desktop** (no wgpu abstraction layer) — wgpu adds validation/recording indirection per draw/pass; our native oracle already matches the WebGPU golden bit-for-bit. wgpu only on Windows/Linux (and as an alternative backend on macOS for vite-style dev).
+6. **Small shell.** 63.5 KB kernel + ~0.5–1 MB JS host vs a multi-MB Bevy binary with bevy_render/bevy_ecs/bevy_window/bevy_asset; load/TTF matters on web and is already measured.
+7. **Scheduler built from the manifest** (no runtime `SystemParam` fetch, no `Ambiguity` checks at runtime; done at codegen). Desktop parallel executor = static partition of the DAG; workers touch disjoint component columns (build-time proven), so no locks, just a barrier.
+8. **Determinism is free**: fixed 60 Hz, integer-ish math, pinned checksum. Bevy's schedule with parallel systems is nondeterministic unless configured; our tests can assert checksums.
+9. **Single uber-shader by material kind on WebGL2** keeps program switches near zero per frame (measured cost: `_bindMaterial` caching cut ~90 GL calls → ~10 in small scenes). Optimization K8 (load) is addressed in P2 by splitting material *families* into lazily compiled program variants while keeping the golden path byte-identical.
+10. **Bench targets are gated, not aspirational**: every phase re-runs the same paired+drain suite; a regression fails the gate (table in §6).
+
+Honesty constraint: Bevy is a mature engine with more features and a real GPU scheduler; we do not claim across-the-board superiority. We claim and will measure: **for the matched scene suite (ECS transform/iteration micro, 10k–500k instanced render, lights, shadows, physics-ish step, post), weblood ≤ Bevy on CPU frame time and GPU frame time on the same machine/GPU, and ≥ on memory/load.** Where Bevy wins (feature breadth, tooling, ecosystem), say so in docs.
+
+---
+
+## 5. Phases, tasks, gates
+
+Effort sizes: S ≤ 1 day, M 2–4 days, L 1–2 weeks. Each task ends with a commit + the standard gate run unless stated. **TDD where Blood `blood test` applies** (kernel pure functions): write the failing test in the package's `tests` block, run `blood test`, implement, re-run.
+
+### Phase P0 — ECS core + RenderExtract skeleton (the transition foundation)
+
+Exit gate: a demo (`examples/28-ecs-world/`) spawns 10k entities through generated ECS APIs, systems move them in a schedule, Extract draws them; the old scene path still exists untouched (default backend paths bit-identical); checksum/golden pins unchanged (new ABI 25 state region is *additive*, appended after the existing regions so old checksum region stays byte-identical).
+
+| #        | Task                                                                                                                                                                                                                                                                                                                                 | Files                                                                                                                                    | Verify                                                                                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P0.1 (S) | **Component registry manifest + codegen** — `kernel/ecs/components.toml` lists components for core (`Transform`, `GlobalTransform`, `MeshRef`, `MaterialRef`, `Visibility`, `Light`, plus test `Position`, `Velocity`, `Health`); script emits `kernel/ecs/comp_ids.blood` (const ids, strides, kind) and `kernel/ecs/gen/queries/…` | `kernel/ecs/components.toml`, `scripts/gen_ecs.mjs`, `kernel/ecs/*.blood`                                                                | `node scripts/gen_ecs.mjs --check` exits 0 in CI; `blood check` passes                                                                                       |
+| P0.2 (M) | **World + entity table with generations** — slot pool (free list LIFO), `spawn()`/`despawn()`/`is_alive()`, per-component dense columns + sparse entity index; tests: spawn/despawn/reuse generation, column write/read                                                                                                              | `kernel/ecs/world.blood`, `kernel/ecs/column.blood`                                                                                      | `blood test` new tests green; old 55 still green                                                                                                             |
+| P0.3 (M) | **Query iterators (generated)** — `for_each` over `(&Position, &mut Velocity)`; iterate smallest column, skip dead/absent; no allocation; access declaration per query                                                                                                                                                               | `kernel/ecs/query.blood`, generated `kernel/ecs/gen/queries.blood`                                                                       | unit test: 10k entities, filter `With/Without`; benchmark micro `bench/ecs.js` vs a JS naive loop (sanity)                                                   |
+| P0.4 (M) | **Command buffer** — SOA command queue (spawn/despawn/insert/remove), `apply_deferred()`; flush at explicit barrier                                                                                                                                                                                                                  | `kernel/ecs/commands.blood`                                                                                                              | test: spawn in system visible after `ApplyDeferred`, not before                                                                                              |
+| P0.5 (M) | **Resources + events (basic)** — resource table by generated id; double-buffered event ring with readers/cursors                                                                                                                                                                                                                     | `kernel/ecs/resources.blood`, `kernel/ecs/events.blood`                                                                                  | tests for event ordering and reader cursor reset                                                                                                             |
+| P0.6 (M) | **Schedule** — generated system table (fn index, access sets), static topological order from manifest `.before/.after`; run in `wl_step` fixed phase; build-time conflict check fails codegen on write/write or read/write overlap without edge                                                                                      | `kernel/ecs/schedule.blood`, manifest `[[system]]` blocks, `scripts/gen_ecs.mjs`                                                         | codegen negative test (conflict → non-zero); determinism test: two runs identical state checksum                                                             |
+| P0.7 (M) | **ABI 25 additive exports** — `wl_ecs_init(ptr,len)`, `wl_world_spawn_bundle(...)`, `wl_world_despawn(e)`, `wl_schedule_run()`, `wl_extract(ptr,len)`, `wl_extract_len()`; `host/web/wl.js` ABI consts; `docs/ABI.md`; native/wgpu mirror stubs                                                                                      | `kernel/root.blood`, `host/web/wl.js`, `host/web/wl_wgpu.js`, `native/main.m`, `docs/ABI.md`, `bench/hash.mjs`, `bench/replay-check.mjs` | `scripts/build-kernel.sh` (≤64 KB — expect to need `--features ecs` size management, see risks), `./scripts/check-pins.sh` green with old checksum unchanged |
+| P0.8 (M) | **RenderExtract packet v1** — Extract systems write the *existing* kernel drawlist format into the extract region; host reads extract instead of scene arrays when `WL_EXTRACT=1`; old path default                                                                                                                                  | `kernel/ecs/extract.blood`, `kernel/drawlist/emit.blood`, `host/web/wl.js`                                                               | A/B: same scene rendered via old path vs extract → GL golden identical; paired bench within noise                                                            |
+| P0.9 (S) | **Demo + docs** — `examples/28-ecs-world/index.html` (10k agents, system schedule, orbit camera, `__demo` probe)                                                                                                                                                                                                                     | `examples/28-ecs-world/*`, `docs/FEATURES.md`, `docs/STATUS.md`                                                                          | browser probe: ≥600 frames, 0 errors, calls ≤ 4                                                                                                              |
+
+### Phase P1 — Bevy ergonomics on top of P0
+
+Exit gate: a demo written only with `App/Plugin/System/Query/Resource/Event/Commands` + change detection; the three-compat shim is ported to spawn ECS entities/components (importer) and **all 5 shim games + 25 bench scenarios stay green with identical goldens**.
+
+| #        | Task                                                                                                                                                                                                                                                   | Files                                                            | Verify                                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| P1.1 (M) | App/Plugin builder + `install()` convention; core plugin registers Time/Input/Window resources and the default sets (`First/FixedUpdate/Update/PostUpdate/Extract`)                                                                                    | `kernel/ecs/app.blood`, `kernel/ecs/plugins/core.blood`          | demo uses `App::new().add_plugin(Core)`                                                                                |
+| P1.2 (M) | Change detection ticks (`Added<T>`, `Changed<T>` filters; `Mut<T>` writes tick)                                                                                                                                                                        | `kernel/ecs/ticks.blood`, query generator                        | unit tests; micro bench overhead < 5% on 10k iterate                                                                   |
+| P1.3 (S) | Hooks (`on_add`, `on_remove` per component) + observer table (basic trigger by component id)                                                                                                                                                           | `kernel/ecs/hooks.blood`                                         | test: spawn dispatches on_add once                                                                                     |
+| P1.4 (M) | States + run conditions (e.g. `in_state(Playing)`)                                                                                                                                                                                                     | `kernel/ecs/state.blood`                                         | demo state machine test                                                                                                |
+| P1.5 (M) | Asset handles: `AssetId` + `Assets<T>` resource adapter over host loaders; loader calls stay host-side but register into the resource                                                                                                                  | `kernel/ecs/assets.blood`, `host/web/wl_loaders.js`              | demo loads glTF through `Res<Assets<Mesh>>`;                                                                           |
+| P1.6 (L) | **three-compat → ECS importer**: shim sync creates/updates ECS entities (`Transform`, `MeshRef`, `MaterialRef`, `Camera`, `Light`, `InstancedBatch`), Extract produces drawlist; remove per-object host `setPos` path once A/B shows identical goldens | `games/three-compat/three.module.js`, `kernel/ecs/extract.blood` | games soak 600+ frames 0 errors; goldens identical; games-fps CPU bench must **not regress** (target: parity — see §6) |
+| P1.7 (S) | Port `examples/28` to full Bevy-style API; add `examples/29-ecs-render` (two material families, lights, shadows through Extract)                                                                                                                       | examples                                                         | probes                                                                                                                 |
+
+### Phase P2 — Render graph / phases + load (K8) + material families
+
+Exit gate: renders through explicit phases on GL + WGSL + Metal; K8 load measured and reduced in headed Chrome; goldens per backend unchanged for the default path; parallel compile optional.
+
+| #        | Task                                                                                                                                                                                                                                                    | Files                                       | Verify                                                                                      |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| P2.1 (M) | Phase list in Extract (`shadow, opaque, transparent, overlay, post[]`) with declared target read/writes; host executes phases (merge existing passes: `_ensureCmdVao`, `_drawTransparent`, `_drawOverlays`, `renderPost`, `renderChain`, `renderBloom`) | `kernel/ecs/phases.blood`, `host/web/wl.js` | paired suite identical; GPU timer unchanged or better                                       |
+| P2.2 (L) | **Material-family shader split** (K8): compile base PBR/legacy families lazily by `u_kind` group with shared chunks; keep default golden path byte-identical                                                                                            | `host/web/wl.js` shader assembly            | headed load/TTF: target load ≤ three+10 ms (from 54–58 vs 10–17), TTF ≤ 60; GL golden holds |
+| P2.3 (M) | WebGPU host consumes same Extract/phases; keep parity matrix rows current                                                                                                                                                                               | `host/web/wl_wgpu.js`                       | `check-pins` native==webgpu golden; in-browser `w.golden()` probe                           |
+| P2.4 (M) | Native Metal host consumes Extract (oracle parity)                                                                                                                                                                                                      | `native/main.m`                             | native golden match=YES                                                                     |
+
+### Phase P3 — Desktop product (macOS native + Windows/Linux via wgpu shell)
+
+Exit gate: `examples/28` and a ported shim game run standalone on macOS (native Metal) and at least one of Linux/Windows (wgpu); same wasm, same checksum, same goldens; a `wl-desktop` binary ships with winit input + audio (existing host audio protocol) + asset loading from disk.
+
+| #        | Task                                                                                                                                                                                       | Files                                            | Verify                                                                        |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ | ----------------------------------------------------------------------------- |
+| P3.1 (M) | Define desktop host contract: embed `wl.wasm` (wasmtime or wasm3, AOT cache), implement `RenderExtract` reader + GPU backend; window/input events → event ring; `Time` resource fixed-step | `crates/wl-desktop/` (Rust)                      | `cargo run --example 28` on macOS/Linux                                       |
+| P3.2 (L) | wgpu backend parity: implement phases/shadow/uber-FS in WGSL or reuse the WGSL host shader sources; goldens compare to native on matching GPU                                              | `crates/wl-desktop/src/render/*`                 | golden hash equals native pin on the same machine/GPU family where applicable |
+| P3.3 (M) | macOS: native Metal host elevated to a real app (window, input, audio, vsync, frame pacing) with the same Extract reader                                                                   | `native/main.m` + `native/app/`                  | 60 s soak, no stalls, checksum stable                                         |
+| P3.4 (M) | Packaging: `wl-bundle` produce per-platform binaries; asset cooker (`scripts/cook-assets.mjs` → packed arenas, no runtime JSON for glTF)                                                   | `scripts/*`, `crates/wl-meta` optional           | run shipped binary on clean machine; load time measured                       |
+| P3.5 (M) | Parallel scheduler (desktop): wasm threads or native worker pool calling exported system functions; deterministic merge; opt-in flag; web fallback unchanged                               | `kernel/ecs/executor.blood`, `crates/wl-desktop` | determinism checksum equal with 1 vs 4 threads                                |
+
+### Phase P4 — Bevy benchmark suite and "faster than Bevy" proof
+
+Exit gate: `bench/bevy/` harness comparing Bevy (latest release, `--release`, wgpu/Metal on macOS) and weblood on the same scenes/data; paired+drain protocol; honest report in `bench/BENCHMARKS.md` + `docs/BEVY_COMPARISON.md`.
+
+| #        | Task                                                                                                                                                                                                                                           | Files                                                               | Verify                                                      |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------- |
+| P4.1 (M) | Mirror scenes in both engines: transform propagation 100k, iterate 10k/100k/1M components, spawn/despawn churn, 100k instanced cubes (static), 10k dynamic cubes, 256 point lights, directional shadow scene, decode/post pass, startup+TTF    | `bench/bevy/` (Bevy crate + JS/Blood runner), `bench/bevy/scenes/*` | each side reports identical entity counts, draw calls, tris |
+| P4.2 (M) | Runner: same machine, order-balanced blocks, `gl.finish()`/`device.poll()` + readback drain, CPU med/p95 (frame), GPU timestamp where available, RSS/heap, VRAM/wgpu memory, binary size, load/TTF; archive JSON `bench/results/*-bevy-*.json` | `bench/bevy/run.mjs`                                                | reproducible R≥5; table with protocol + GPU string          |
+| P4.3 (S) | Regression gate script: rerun three suite (3 representative scenarios), campaign quick probes, games R=3 paired, bevy micro set                                                                                                                | `scripts/perf-gate.sh`                                              | fails on >10% regression vs stored baselines                |
+
+### Phase P5 — three.js compat on ECS + closing the CPU losses
+
+Exit gate: games-fps per-frame CPU ≤ three r160 (currently 1.24× slower) and cannon-fps stays par or better; all existing wins hold; K9 legacy lights closed if cheap; docs reconciled.
+
+| #        | Task                                                                                                                                                                                        | Files                                                              | Verify                                                                        |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| P5.1 (M) | ECS importer hot path replaces shim sync for shim games (P1.6 follow-through): engine gets `spawn_batch`/`set_batch_transforms` from change-detected ticks instead of per-object host calls | `games/three-compat/three.module.js`, `host/web/wl.js`             | games-fps R=3: CPU ≤ 3.4 ms med (ratio ≤ 1.0) or documented remaining blocker |
+| P5.2 (M) | Legacy `u_ld` kinds light cap (K9) → 16/64 via kernel view layout change (ABI bump, checksum re-pin) or document why deferred                                                               | `kernel/scene/caps.blood`, `host/web/wl.js`, `host/web/wl_wgpu.js` | probe 8/64 lights on legacy kind; goldens hold (default off)                  |
+| P5.3 (S) | Multi-light shadows / texture on games-fps if cheap; else leave documented approximations                                                                                                   | shim/host                                                          | A/B screenshots                                                               |
+| P5.4 (S) | Docs audit: GAPS rows, STATUS, FEATURES, BENCHMARKS, ABI.md, README; append K-entries for anything deferred                                                                                 | docs                                                               | grep for stale numbers; commit docs separately                                |
+
+### Phase P6 — Ecosystem hardening (optional, after P0–P5)
+
+- P6.1 Audio mixing plugin (WebAudio + desktop), P6.2 physics adapter (interface for cannon-es/Rapier-like backends via ECS resources; no vendoring), P6.3 cooked scene format + serialization of ECS worlds (snapshot/restore), P6.4 WebXR opt-in, P6.5 editor/debug HUD (entity inspector over Extract, like a minimal Bevy inspector), P6.6 publish `packages/core` on npm with stable ABI shims.
+
+---
+
+## 6. Performance gates & targets (every phase reruns these)
+
+Protocol rules (from the prior campaigns, binding):
+- Paired+drain only: order-balanced blocks of 200 frames, R≥3 (R≥5 for final claims), `gl.finish()` + 1×1 `readPixels` per block, medians; never quote a sub-ms verdict from an undrained run; same machine/same page/GPU string recorded.
+- Apples-to-apples: identical scenes/data, three side runs three's own setup/animate; Bevy side runs Bevy's own idiomatic code. No scenario tuned for us; if we add a capability Bevy lacks, say so.
+- State the losses in the table (currently: games-fps CPU 1.24×, K8 load, K9 legacy lights).
+
+| Gate                           | Target                                                                                                                                                                                                                                | Where measured                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Pins                           | `scripts/build-kernel.sh` 0 imports/≤64 KB (ABI bump allowed only with doc + re-pin); `check-pins.sh` 55/55; goldens unchanged unless intentionally re-pinned; `check-game-unmodified.sh` PASS                                        | every commit                                                         |
+| three 25-scenario paired suite | no scenario worse than baseline; aggregate CPU median ratio ≤ current                                                                                                                                                                 | `bench/examples.html?proto=paired`                                   |
+| Campaign                       | capacity ≥ 320,000 max N @60fps; dynamic 10k ≤ 0.3 ms / ≤ 0.16 MiB per frame; lights 256 GL; GPU ≤ baseline; VRAM ≤ baseline; heap ≤ baseline; payload ≤ 79 KB gzip                                                                   | `bench/campaign.html`, `bench/results/`                              |
+| Games (shim)                   | games-fps CPU ≤ 3.4 ms (ratio ≤ 1.0 — **from 1.24×**) or documented blocker; cannon par; both GPU ≤ 0.65 / 0.35 ms; ≥600 frames 0 errors                                                                                              | `bench/game-frame.html` R≥3                                          |
+| External cubes ramp            | weblood ≥ three-instanced within-run, ≥ 288k, runs ≥3 times                                                                                                                                                                           | `/tmp/webgl-engine-bench` `node tools/run.mjs --quick --tests cubes` |
+| **Bevy suite (new)**           | For each mirrored scene: weblood CPU frame median ≤ Bevy's; GPU ≤ Bevy's where timestamp available; RSS+wasm heap ≤ Bevy RSS; binary+payload ≤ Bevy's; load/TTF ≤ Bevy's. Any scene lost → documented with reason, no scenario tuning | `bench/bevy/run.mjs`                                                 |
+| Load/TTF (K8)                  | headed Chrome warm load ≤ three + 10 ms; TTF ≤ 60 ms (from 54–58 / 74–81)                                                                                                                                                             | `tools/run_load2.mjs` in bench clone                                 |
+| Determinism                    | fixed-step checksum identical wasm vs native vs webgpu; ECS schedule deterministic with 1 thread and with N threads (desktop)                                                                                                         | `bench/hash.mjs`, `bench/replay-check.mjs`, new schedule test        |
+
+---
+
+## 7. Files likely to change / be created
+
+New:
+```
+kernel/ecs/package.blood
+kernel/ecs/world.blood            entity slots + generations + column storage
+kernel/ecs/column.blood           typed SoA columns + sparse index
+kernel/ecs/query.blood            query trait/iterator core (generated per query)
+kernel/ecs/schedule.blood         static DAG + system table
+kernel/ecs/commands.blood         deferred command buffer
+kernel/ecs/resources.blood        typed resources
+kernel/ecs/events.blood           double-buffered event rings
+kernel/ecs/ticks.blood            change detection
+kernel/ecs/hooks.blood            on_add/on_remove + observers
+kernel/ecs/state.blood            states + run conditions
+kernel/ecs/assets.blood           AssetId/Assets<T>
+kernel/ecs/extract.blood          RenderExtract builder (drawlist packet)
+kernel/ecs/phases.blood           render phase descriptors
+kernel/ecs/app.blood              App/Plugin builder
+kernel/ecs/components.toml        component/system/query manifest
+kernel/ecs/gen/*.blood            generated (checked in; `--check` in CI)
+scripts/gen_ecs.mjs               codegen + access-conflict checker
+bench/bevy/                      Bevy comparison crate + runner + scenes
+crates/wl-desktop/               wgpu+winit desktop shell embedding wl.wasm
+examples/28-ecs-world/, 29-ecs-render/
+docs/PLAN_BEVY_TRANSITION.md     (this plan — living copy), docs/BEVY_COMPARISON.md
+```
+Modified: `kernel/root.blood` (exports, version), `kernel/scene/caps.blood`,
+`host/web/wl.js`, `host/web/wl_wgpu.js`, `native/main.m`, `games/three-compat/three.module.js`,
+`bench/hash.mjs`, `bench/replay-check.mjs`, `bench/examples.js` (STATE_FLOATS copies),
+`scripts/check-pins.sh`, `docs/{ABI,GAPS,STATUS,FEATURES,ARCHITECTURE,GOAL}.md`,
+`bench/BENCHMARKS.md`, `README.md`, `scripts/pack-core.mjs`.
+
+---
+
+## 8. Risks & mitigations
+
+| Risk                                                                                                          | Mitigation                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Blood expressiveness** (no generics/closures/traits with dynamic dispatch; `let` only; literal array sizes) | Codegen generates every typed query/bundle/schedule as plain functions over ids — avoids language gaps. Prototype P0.1–P0.3 first; if Blood fights the design, fall back to a fixed-width “component slot” runtime (ids not types) generated the same way.                                 |
+| **64 KB kernel gate**                                                                                         | ECS core must be lean: P0 code budget ≤ +10 KB generated (total ≤ 73.5 KB) → raise gate explicitly with documented justification, or gate ECS behind `--features ecs` build; keep old kernel export list stable. Decide in P0.1 by measuring codegen output size; record decision in docs. |
+| **Checksum/pin churn**                                                                                        | ABI 25 ECS state is appended after existing state region; old checksum region bytes must not move. Each ABI/state change follows the 7-step checklist in the skill; goldens must stay identical; default backend paths bit-identical (features behind flags).                              |
+| **Parallel scheduling** nondeterminism / wasm threads unavailable on web                                      | Deterministic schedule order with single-thread default; desktop opt-in; checksum test 1 vs N threads; never expose threads on web.                                                                                                                                                        |
+| **Load/TTF (K8)**                                                                                             | P2.2 material-family split; measure in headed Chrome only (headless timing is noisy); accept partial win; report honestly.                                                                                                                                                                 |
+| **Desktop scope creep**                                                                                       | Two hosts is intentional: native Metal oracle (already exists) + one Rust wgpu shell (win/linux/mac dev). No platform-specific feature work beyond window/input/audio/vsync; no editor.                                                                                                    |
+| **Bevy is faster in some scene**                                                                              | Publish the full table with wins AND losses; if a scene loses, list the measured bottleneck and leave it (no scenario tuning). Re-check whether a fix is a general engine improvement (allowed) or benchmark-specific (forbidden).                                                         |
+| **Regressions during migration**                                                                              | Old path stays default until A/B proves identical goldens; `scripts/perf-gate.sh` reruns the key suites before every phase exit; pins green; shim games soak ≥600 frames.                                                                                                                  |
+| **Sub-agent/context risk on L tasks**                                                                         | Each task is commit-sized with explicit files/commands; never start a phase without its exit gate command list; land verified slices only (skill rule).                                                                                                                                    |
+
+---
+
+## 9. Open questions (answer before P0 or early P0)
+
+1. **Desktop embedding runtime**: wasmtime (fast AOT, bigger binary, great for dev) vs wasm3 (tiny, slower) — pick by P3.1 bench; if native Metal host can run the ECS directly in Obj-C/Blood→native (blood can target native? confirm toolchain) reconsider. **Draft:** wasmtime with AOT cache for release, wasm3 only if binary size matters.
+2. **Kernel size gate**: is raising the 64 KB gate acceptable for the ECS build (e.g. ≤ 96 KB) or must ECS be a separate feature build? User decision before P0.7.
+3. **Wasm threads in desktop**: allowed? If not, parallel executor = native host worker pool calling pure exported system functions (possible only if kernel exposes them individually) — check in P0.7.
+4. **Bevy version/ecosystem pin** for the comparison (latest stable at execution time) and whether the Bevy side should use standard Material + `MeshUniform` instancing (default) — yes, idiomatic.
+5. **Scope of shim games after migration**: ECS importer must keep 5 games working; do we accept dropping shim-only approximations in favour of ECS-native features once parity is proven? Keep until Parity matrix says otherwise.
+6. **Desktop renderer**: is a WebGPU-based desktop window (wgpu) acceptable as "desktop", or must it also support macOS Metal native as the primary? Current plan: both, native Metal as oracle/primary on macOS.
+
+---
+
+## 10. Suggested execution order (first 12 commits)
+
+1. `docs: add Bevy-transition plan` (this file is the living plan at `docs/PLAN_BEVY_TRANSITION.md`)
+2. `kernel/ecs/components.toml` + `scripts/gen_ecs.mjs` skeleton emitting `comp_ids.blood` (P0.1)
+3. `kernel/ecs/world.blood` slot/generation + `blood test` (P0.2)
+4. columns + sparse index + tests (P0.2)
+5. generated query `for_each` + `With/Without` + tests (P0.3)
+6. commands buffer + `apply_deferred` + tests (P0.4)
+7. resources + events + tests (P0.5)
+8. schedule table + static order + conflict test (P0.6)
+9. `wl_ecs_*` exports + ABI 25 constants in hosts + `docs/ABI.md` (P0.7) — pins
+10. extract v1 + `examples/28-ecs-world` (P0.8–P0.9) — GL golden A/B
+11. shim importer behind flag (P1.6 start) — games soak + goldens
+12. begin P2.2 shader-family split (K8) — load bench
+ 
+(After each commit: `--gates`: `blood test` if available else `./scripts/check-pins.sh`; `scripts/build-kernel.sh`; `scripts/check-game-unmodified.sh`; targeted benchmark for the touched subsystem; commit + push; update FEATURES/STATUS docs.)
+
+---
+
+## 11. Completion criteria for the overall transition
+
+- [ ] An app can be written in the Bevy mental model: App/Plugin, spawn/despawn entities with generated components, query with `&`/`&mut`/`With`/`Without`, order systems in a schedule with resources/events/commands/change-detection, run systems in a fixed step, and render via Extract phases.
+- [ ] Same kernel/wasm runs on WebGL2 (web), WebGPU (web), Metal (macOS desktop), wgpu (Windows/Linux desktop), with per-backend goldens green.
+- [ ] `bench/BEVY_COMPARISON.md` shows the matched-suite table with wins and losses and states weblood is faster (or equal) on the agreed headline metrics: CPU frame time, GPU frame time, memory, load; three.js suite still at ≥ current wins and games-fps CPU at parity/better.
+- [ ] Pins green, all 5 shim games unmodified & soak clean, 25-scenario suite and campaign intact, external cubes ramp intact, docs reconciled with no stale claims.
+- [ ] Deferred items (bevy_ui/audio/physics/editor/reflection) are explicitly listed with reasons in docs/STATUS.md, not silently missing.
+
+---
+
+# Part II — Performance, platforms, multi-engine benchmarks, end-to-end testing (additions)
+
+These sections extend Parts I: they are binding workstreams (W1–W4) that run **across** phases P0–P6
+and add new phases P7 (scale/GPU-driven) and P8 (release hardening). They exist because “Bevy-like and
+faster than Bevy/three.js, on every platform, proven end-to-end” needs explicit engineering budgets and
+test machinery, not only a feature list.
+
+Cross-reference: Part I §5 phases keep their names; new tasks are listed as W*/P7/P8 below. **Every
+phase exit gate now also includes the W4 E2E smoke (headless browser + desktop where available) and
+the W3 regression comparison.**
+
+---
+
+## 12. Performance program — how we out-engineer Bevy and three.js
+
+### 12.1 Budgets (hard numbers, checked every phase exit)
+
+| Budget | Budget value | Current baseline | Measured by |
+|---|---|---|---|
+| Fixed-step sim (10k entities, 1 system move + transform propagation) | ≤ 0.35 ms/frame CPU | new (not yet) | `bench/ecs.js` micro |
+| ECS query iterate 100k (read 2 components, write 1) | ≤ 0.25 ms/frame | new | `bench/ecs.js` |
+| Dynamic instancing 10k transforms | ≤ 0.3 ms, ≤ 0.16 MiB/frame | 0.3 ms / 0.16 MiB (at target) | `bench/campaign.html?only=be10` |
+| Capacity | ≥ 320k instances @60 fps; stretch 500k | 320k | external cubes ramp |
+| Frame CPU, games-fps | ≤ 3.4 ms (ratio ≤ 1.0 vs three r160) | 4.2 (1.24× slower) | `bench/game-frame.html` R≥3 |
+| GPU frame, games-fps / cannon-fps | ≤ 0.64 ms / ≤ 0.35 ms (keep ratio ≤ 0.7×) | 0.64 / 0.35 | same, GPU timer |
+| VRAM / heap | ≤ 0.25× / ≤ 0.75× of three on the same scenes | 0.23× / 0.74× | webgl-memory + performance.memory |
+| Load / TTF headed Chrome | warm load ≤ three + 10 ms; TTF ≤ 60 ms | 54–58 vs 10–17; 74–81 | `tools/run_load2.mjs` |
+| Binary size | kernel ≤ 96 KB (WASM, gzip ≤ 32 KB); JS host total ≤ 500 KB raw / ≤ 140 KB gzip | 63.5 KB kernel; 79 KB gzip payload | build script + gzip |
+| Zero-allocation frame loop | 0 heap allocations per frame in steady state (wasm: 0 `blood_alloc` after init; JS: 0 arrays in `_sync`/`_bindMaterial`) | partly | Chrome heap timeline + allocation counters |
+| Determinism | identical checksum across wasm/native/webgpu and 1 vs N threads | pinned | `bench/hash.mjs`, `bench/replay-check.mjs` |
+| Bevy matched scenes (see §14) | weblood CPU median ≤ Bevy; GPU ≤ Bevy where timestamps exist; RSS+heap ≤ Bevy; binary ≤ Bevy's | TBD (P4) | `bench/bevy/run.mjs` |
+
+### 12.2 Technique catalog (ranked by expected payoff; * = must-not-regress gate)
+
+| # | Technique | Where it applies | Expected payoff | Phase | Verification |
+|---|---|---|---|---|---|
+| T1 * | Static codegen ECS (ids, queries, schedule, access sets) — no runtime TypeId/reflection | all platforms | removes runtime dispatch; 2–5× faster iterate vs dynamic ECS | P0–P1 | `bench/ecs.js` vs Bevy `iter` |
+| T2 * | Fixed arenas + free-list + generation reuse; zero allocator calls in steady state | all | removes GC/free stalls; predictable frame times | P0 | allocation counter == 0; 24 h soak RSS flat |
+| T3 * | One memory image: ECS columns ↔ extract ↔ GPU static texture-array store; `texSubImage3D` dirty bands | web+desktop | 0.3 ms/10k dynamic instancing; 0.16 MiB/frame | existing; keep | campaign dyn probes |
+| T4 * | Instanced drawlist as the primary draw path (held in GPU memory; replay when unchanged) | WebGL2/WebGPU/Metal | 1–2 GL calls per material family; 4–10× lower draw-call CPU than three | existing; keep | 25-scenario suite |
+| T5 | Build-time schedule DAG + access-set conflict proof; desktop parallel executor on disjoint columns (threads opt-in) | desktop first | 2–4× sim throughput on multi-system frames | P3.5 | determinism checksum 1 vs N threads; `bench/ecs.js` multi-system |
+| T6 | SIMD (`wasm simd128`) for math/transform/query kernels (transform propagation, frustum test, batch packing); fallback scalar build | web (baseline in modern browsers) + desktop | 1.5–3× on packed math | P7.1 | wasm-opt simd vs scalar micro; Safari/Firefox feature detect |
+| T7 | GPU-driven rendering (WebGPU + desktop): compute frustum/LOD culling writing indirect draw args + meshlet/cluster pipeline; WebGL2 falls back to CPU cull (already in kernel) | WebGPU, Metal, wgpu | 2–5× draw submission reduction at 100k+ | P7.2 | 100k cube + 1M tri scene: GPU timer, CPU median |
+| T8 | Bindless texture/material arrays on WebGPU/desktop; WebGL2 keeps fixed unit map + caching | WebGPU/desktop | fewer binds; more materials per draw | P7.3 | material-switch microbench |
+| T9 | `WEBGL_multi_draw` / `WEBGL_draw_instanced_base_vertex_base_instance` when available; otherwise batched indirect emulation | WebGL2 | fewer JS/GL calls | P7.4 | draw-call counter on suite |
+| T10 | Material-family shader split + parallel compile (`KHR_parallel_shader_compile`) + pipeline cache (WebGPU `createRenderPipelineAsync`, Metal binary archive) | all | fixes load/TTF (K8): load 54→≤25 ms, TTF 74→≤60 ms | P2.2 | headed load bench |
+| T11 | Clustered/forward+ lighting for 64–1024 lights; shadow atlas + cached shadow maps (autoUpdate=false already); instanced shadow pass | WebGL2+WebGPU+Metal | 256 lights at ~flat cost; fewer shadow passes | P7.5 | lights benchmark table |
+| T12 | Cooked binary asset pipeline (mesh/geometry/anim/texture) + GPU-compressed textures (KTX2/Basis → BC/ETC/ASTC by platform) + range-request streaming; no runtime JSON parse in release | all | 5–20× faster asset load, smaller payload; lower VRAM | P3.4, P7.6 | load bench + payload size gzip |
+| T13 | OffscreenCanvas + Worker render loop (web) with SharedArrayBuffer extract when cross-origin isolation is available; main thread only does input | web | no jank when main thread is busy; 1.2–1.8× frame pacing headroom in games | P7.7 | games soak under synthetic main-thread load |
+| T14 | Software occlusion culling (rasterized occluder boxes at reduced res) + PVS/portal support + LOD system with hysteresis; culling earlier in the pipeline | all | 1.5–3× less GPU work in dense scenes | P7.8 | occlusion benchmark (city/interior scene) |
+| T15 | Frame pacing: triple-buffer safety, vsync-aware scheduler, fixed-step interpolation/rollback snapshot ring | all | stable 60 Hz under drops; determinism preserved | P7.9 | frame-time p99 histogram |
+| T16 | Host hot-path discipline: cached VAOs, uniform signatures, cached texture binds, zero `localStorage`/regex/Set churn in `_sync`; property-based lint in CI | web hosts | games-fps sync 0.35 → ≤ 0.15 ms | P5.1 | games R≥3 bench |
+| T17 | Native Metal path on macOS (no wgpu layer); wgpu on Windows/Linux | desktop | 1–2 ms lower frame overhead vs wgpu-bound stacks at 60 Hz | P3.3 | matched native vs wgpu bench |
+| T18 | Kernel AOT variant on desktop (if Blood native codegen exists → native binary; else wasmtime AOT with cached module + SIMD) | desktop | remove wasm startup + 1.5–2× math vs interpreter | P3.1 | load/startup + micro bench |
+
+Rule: each technique is measured with the campaign protocol before/after; any technique that does not
+beat its budget or regresses another gate is reverted (precedent: `wl_batch_euler`, `_syncWorld`
+rewrite, `KHR_parallel_shader_compile`). Do not add a technique just because Bevy has an analogue.
+
+### 12.3 Where we deliberately won't compete on features
+
+Bevy has UI, audio, reflection, ECS ecosystem, editor-adjacent tooling and a large plugin community. We
+match/beat its **runtime performance on matched scenes** and **web/desktop footprint**, and explicitly
+list feature gaps in `docs/STATUS.md` (not hidden). Feature breadth is a P6/P9 roadmap question, not a
+gate.
+
+---
+
+## 13. Platform support strategy (“all platforms”)
+
+### 13.1 Support matrix (target end-state)
+
+| Platform | Runtime | Renderer | Input | Status | Milestone |
+|---|---|---|---|---|---|
+| Web — Chrome/Edge/Firefox/Safari (desktop) | wasm + JS | **WebGL2 baseline**; WebGPU progressive (Chrome/Edge/Safari 26+) | pointer/keyboard/gamepad | shipped today | keep green; P7.7 workers |
+| Web — mobile (iOS Safari, Android Chrome) | wasm + JS | WebGL2 (ES3) only; texture formats ETC2/ASTC; low memory tier | touch/pointer | new: tests + device presets | P7.10 |
+| macOS desktop | wasm embedded (wasmtime) + native host | Metal (native oracle) + wgpu option | winit/AppKit | native oracle exists | P3.1–P3.3 |
+| Windows 10/11 desktop | wasm embedded | wgpu → DX12 (default) / Vulkan | winit | new | P3.1–P3.4 |
+| Linux desktop (X11/Wayland, Steam Deck) | wasm embedded | wgpu → Vulkan | winit | new | P3.1–P3.4 |
+| Android / iOS native (optional, stretch) | wasm embedded via JNI/Swift glue, or wgpu winit mobile | wgpu → Vulkan / Metal | native touch | P8 stretch | P8.3 |
+| Consoles (stretch, explicit non-goal until licensed) | — | — | — | excluded | — |
+| Headless CI/bench | wasm + JS or native CLI | GL via SwiftShader/ANGLE or Metal | none | exists (native/main.m, browser probes) | keep green; CI §15 |
+
+Limits per platform to encode in tests/profiles: WebGL2 = no compute shaders, no indirect draw, max
+uniform vectors (ANGLE Metal 512 vec4 — already near the 256-light ceiling), no bindless; iOS Safari =
+memory ceilings, aggressive tab eviction, `OffscreenCanvas` support is partial; Windows = DX12 vs Vulkan
+driver variance; Linux = Wayland scaling. WebGPU availability is an enhancement, never required.
+
+### 13.2 Platform workstream (W2)
+
+| # | Task | Files | Verify |
+|---|---|---|---|
+| W2.1 (M) | Platform profile table checked into code (`host/web/wl_profiles.js`: web-desktop, web-mobile, native-metal, desktop-wgpu) with caps (max instances, max textures, texture format preference, max lights) chosen at init | new file + hosts | mobile profile runs 10k scene ≥30 fps in throttled emulation; desktop unchanged |
+| W2.2 (M) | **Mobile web tier**: texture-format negotiation (ASTC/ETC2/BC), KTX2 upload path check, DPR clamp option, memory caps; Playwright WebKit + Android Chrome emulation tests | `host/web/wl.js`, tests | pixel-hash tolerance + soak on emulated mobile; no OOM in 500k-tri scene |
+| W2.3 (M) | OffscreenCanvas/Worker loop (T13) with feature detect + main-thread fallback; input via SharedArrayBuffer/Atomics or postMessage | `host/web/wl_worker.js` | games run in worker, 600 frames 0 errors; fallback parity |
+| W2.4 (L) | Windows/Linux wgpu desktop build + CI matrix (GitHub Actions ubuntu/windows/macos runners; GPU-less runners use llvmpipe/SwiftShader for smoke, self-hosted Mac for perf) | `crates/wl-desktop`, `.github/workflows/*` | `cargo test` + smoke binary in CI on 3 OSes |
+| W2.5 (S) | Release packaging + signing config docs; versioned artifact names; install smoke on clean VM | `scripts/package.*`, docs | artifact runs and reports golden |
+| W2.6 (M, stretch) | Native mobile shell (iOS Metal via Swift/Metal or wgpu metal; Android via wgpu Vulkan + NativeActivity) — optional P8.3 | `crates/wl-mobile/*` | smoke demo on emulator/device |
+
+---
+
+## 14. Multi-engine benchmark program
+
+### 14.1 Suites (all use the same core rules: identical scenes/data, order-balanced blocks, drain, medians, GPU string recorded, JSON archived, losses printed)
+
+| ID | Suite | Engines compared | Scenarios | Harness | Cadence |
+|---|---|---|---|---|---|
+| B1 | Official three.js paired suite (existing) | weblood vs three r160 | 25 scenarios | `bench/examples.html?proto=paired` (R rounds, 200-frame blocks) | every commit to hosts/kernel; full suite per phase |
+| B2 | Campaign suite (existing) | weblood vs three | capacity ramp, dynamic instancing, lights 8/64/256, VRAM, heap, GPU, load/TTF, dispose loop, batch micro (be10/be100) | `bench/campaign.html`, `tools/run_load2.mjs`, external `webgl-engine-bench` | phase exit + quick probes per commit |
+| B3 | Games suite (existing) | weblood vs three (5 unmodified games) | games-fps, cannon-fps, turbo-tour, catapult-blade, sunny-meadow: CPU/GPU med+p95, calls, tris, heap, VRAM, load, soak frames | `bench/game-frame.html` + `bench/games.html` protocol | each shim/host change; phase exit |
+| B4 | **Bevy matched suite (new)** | weblood vs Bevy (latest stable, `--release`) on macOS Metal (and Windows/Linux wgpu where available) | see list below | `bench/bevy/run.mjs` + `bench/bevy/` crate | P4, then phase exit |
+| B5 | **Cross-engine OSS suite (new)** | weblood vs three.js vs Babylon.js vs PlayCanvas (all local copies, pinned versions) | cubes ramp (max N @60fps), dynamic instancing 10k, many lights 256, shadow scene, textured grid, post bloom, glTF helmet, payload+heap+VRAM+load | `bench/oss/` unified runner; adapters per engine | per phase; release |
+| B6 | **ECS/engine micro suite (new)** | weblood ECS vs Bevy ECS vs plain JS arrays (reference ceiling) | iterate 10k/100k/1M, spawn/despawn churn, query filters + change detection, schedule 8 systems, transform propagation 100k, event ring, command buffer flush | `bench/ecs.js` + `bench/bevy/ecs_micro` | every ECS phase |
+| B7 | Stress/soak & leak | weblood (all platforms) | 30 min + 24 h soak (keys: flat RSS/wasm heap, flat VRAM, stable p99 frame time, checksum over 60 Hz steps), context loss/restore, resize/DPR churn, tab background | `bench/soak.mjs`, CI nightly | nightly |
+| B8 | Release artifact bench | weblood artifacts vs published engine bundles | kernel gzip, JS gzip, wasm+JS load, cold start; desktop binary size + startup | `bench/size.mjs` | each release |
+
+### 14.2 Bevy matched scenario list (B4) — precise, fair, both sides idiomatic
+
+| Scenario | What runs | weblood side | Bevy side | Headline metric |
+|---|---|---|---|---|
+| `iter_100k`, `iter_1m` | 100k/1M entities with Pos+Vel, one system adds Vel*dt | ECS query `for_each` | `Query<(&mut Pos, &Vel)>` + `par_iter`/single | CPU/frame |
+| `transform_100k` | parent→child hierarchy 100k nodes; rotate root each frame | ECS GlobalTransform system | Bevy `Transform` propagation | CPU/frame |
+| `spawn_churn` | spawn 1k + despawn 1k per frame, 60 frames | commands buffer + apply | `Commands` | CPU/frame |
+| `instanced_static_100k` | 100k instanced cubes, 1 draw, static | drawlist (1 instanced command) | `Mesh3d` + `InstancedMesh`/custom | CPU+GPU |
+| `instanced_dynamic_10k` | 10k cubes, transforms rewritten per frame | `setBatchTransforms`/ECS ticks → static store | per-entity transform → `MeshUniform` upload | CPU+GPU, MiB/frame |
+| `lights_256` | 256 point lights, PBR spheres | GL standard (u_pointPos[256]) | Bevy clustered forward | CPU+GPU |
+| `shadow_dir` | 200 objs + directional shadow 2048² | shadow pass | Bevy shadow | CPU+GPU |
+| `post_bloom` | HDR bloom chain | `renderBloom` | bevy post-process | GPU |
+| `gltf_world` | 24k-tri world + physics-like loop (Octree-equivalent JS/cannon-es?) | extract+phase render | Bevy glTF scene | load+CPU+GPU |
+| `startup_load` | cold process/page start → first frame | wasm+JS | Bevy binary startup | ms, MB |
+
+Fairness rules: same GPU & machine, Bevy release profile, Bevy runs idiomatic bevy code (no hand-rolled
+instancing tricks on the Bevy side, no scenario tuned for weblood), same resolution/clear/tonemapping,
+same entity counts verified (query counts printed), order-balanced R≥5, drain with `gl.finish()` +
+readback (Bevy: `gpu_context.poll`/timestamp readback), publish per-scenario table with ratio and
+explicit win/loss column. If Bevy lacks a comparable API, record “n/a” and say why.
+
+### 14.3 Unified harness design (new under `bench/`)
+
+`bench/matrix/`:
+- `scenario.js` — scenario registry: `{id, title, engine: 'weblood'|'three'|'bevy'|'babylon'|'playcanvas'|'js', setup(), frame(), verify()}`; scenarios shared where engines allow (B1/B2/B3 adapters stay as-is; B5/B6 written in this schema).
+- `runner.mjs` — launches per-engine pages/binaries (separate top-level navigations for web engines like the game protocol — no two-GL-context pages), 200-frame blocks after warmup, order-balanced rounds, drain, collects `{cpuMs[], gpuMs[], calls, tris, heapMB, vramMB, loadMs, ttfMs, gpuString, fps?}`, writes `bench/results/YYYY-MM-DD-<suite>-<engine>-<scenario>.json`.
+- `stats.mjs` — median, p95, trimmed mean, Mann-Whitney/U to flag non-significance when deltas are within noise, ratio vs baseline, pass/fail vs budgets (§12.1).
+- `report.mjs` — generates `bench/BENCHMARKS.md` tables (sortable, terminal-friendly) and a machine-readable `bench/results/summary.json`; CI compares against `bench/baselines/*.json` and fails on >10% regression.
+- `adapters/`: `three`, `bevy` (spawns the Rust bench binary, parses its JSON + Metal/wgpu timing), `babylon`, `playcanvas`, `js`.
+- `scripts/perf-gate.sh` — runs quick subset (B1 3 scenarios, B2 be10, B3 R=3 one game, B6 4 micros) under 10 min for commit hooks/CI PR; full suites nightly.
+
+### 14.4 Perf workstream (W3) tasks
+
+| # | Task | Files | Verify |
+|---|---|---|---|
+| W3.1 (S) | `bench/matrix/stats.mjs` + JSON schema + baseline store | new | unit tests on synthetic samples (median/p95/noise flag) |
+| W3.2 (M) | Unified runner for web engines (three, babylon, playcanvas) + adapters; port 2 scenarios from B1 to validate parity | `bench/matrix/*` | runner numbers match `bench/examples.html` within noise |
+| W3.3 (M) | Bevy bench crate: scenes `iter_100k`, `transform_100k`, `instanced_dynamic_10k`, `lights_256`, `shadow_dir`, `startup_load` first | `bench/bevy/` | Bevy side reports entity count + frame ms; runs on macOS |
+| W3.4 (M) | weblood side ECS micro runner + B6 scenarios | `bench/ecs.js`, `bench/matrix/adapters/weblood.js` | numbers + budgets table |
+| W3.5 (S) | Report generator + `bench/results/summary.json` + CI regression gate | `bench/matrix/report.mjs`, `.github/workflows/perf.yml` | a synthetic regression fails the gate |
+| W3.6 (M) | B5 cross-engine full scenario set + B7 soak harness + B8 size bench | `bench/oss/*`, `bench/soak.mjs`, `bench/size.mjs` | nightly job produces tables; soak 30 min flat memory |
+| W3.7 (S) | Docs: `docs/BENCHMARK_AUDIT.md` / `bench/BENCHMARKS.md` sections for each suite; method + GPU string + honest losses | docs | stale-number grep clean |
+
+---
+
+## 15. End-to-end testing program (W4)
+
+### 15.1 Test pyramid & layers
+
+| Layer | What | Tooling / command | Gate |
+|---|---|---|---|
+| L0 Kernel unit tests | pure Blood functions: ECS world/columns/queries/commands/schedule/events/ticks, math, pool, gltf parser | `blood test` (55 → target 150+ tests) | every commit |
+| L1 Determinism & replay | fixed-step checksum wasm==native==webgpu; replay from seed; 1 vs N thread schedule checksum (desktop) | `bench/hash.mjs`, `bench/replay-check.mjs`, `scripts/check-pins.sh` | every commit |
+| L2 ABI contract tests | every export: signature, version bits, buffer bounds, null/edge inputs; host-side conformance harness calling every export in order; kernel never traps on malformed slices | new `tests/abi/` (JS harness + Blood test entry) | every ABI change |
+| L3 Generated-code tests | codegen snapshot tests (`gen_ecs.mjs --check`), conflict-detector negative tests, query/bundle compile checks | `node scripts/gen_ecs.mjs --check`, `blood test` | every manifest change |
+| L4 Host integration (headless browser) | feature probes per capability (materials/textures/lights/shadows/post/geo/gltf/anim/pick/overlay/background/helpers) — existing `__demo` probes; pixel reads/two-color textures; `__threeCompat.errors == []`, `gaps == []`, GL `getError()==0` | CDP Playwright probes (`bench/examples.html`, `examples/*`) | phase exit |
+| L5 Visual goldens | per-backend framebuffer hashes: GL `0xd6939835f4fba2ab`, native/WGSL `0x92cd3d0bb5ac71bd`; ECS path A/B identical; new scene goldens with tolerance for cross-GPU (perceptual SSIM ≥ 0.99 or exact hash per backend) | `bench/hash.mjs`, `bench/goldens.tsv`, screenshot diff tool `scripts/imgdiff.mjs` | every shader/render change |
+| L6 Unmodified game soak | 5 shim games: fresh tab, `/sw-helper.html`, ≥600 frames, 0 console errors, 0 `__threeCompat.errors`, 0 gaps, GL error 0, screenshot + `__threeCompat.cam` A/B vs HEAD, manifests PASS | `bench/game-frame.html`, `scripts/check-game-unmodified.sh` | every shim/host change; nightly long soak |
+| L7 Cross-browser | Chrome (primary), Firefox, WebKit/Safari (Playwright), Android Chrome + iOS WebKit emulation: L4 probes + B1 quick + one game each; WebGPU tests skipped where unsupported | `.github/workflows/browser.yml`, Playwright projects | PR + nightly |
+| L8 Cross-platform desktop | macOS native Metal app + wgpu Windows/Linux binaries: startup, 300-frame smoke, input injection, resize, audio device mock, checksum, golden; packaging run on clean VM | `cargo test`, `scripts/e2e-desktop.sh` in CI matrix | PR for `crates/`, nightly full |
+| L9 Asset pipeline E2E | cook glTF→packed arena→load→render→golden; texture compression per platform; malformed asset fuzz (no crash, clear error) | `scripts/cook-assets.mjs` + tests | per asset change |
+| L10 Performance E2E | B1/B2/B3/B4/B6 quick gate per PR; nightly full; budgets §12.1 enforced; regression >10% fails | `scripts/perf-gate.sh`, `bench/matrix/report.mjs` | PR + nightly |
+| L11 Robustness | context loss/restore (`WEBGL_lose_context`), resize/DPR 1→2→1, tab hidden/visible, two engines one page limit, SW update, offline load, 24 h soak (flat RSS/heap/VRAM), fuzz command/event/asset inputs | `bench/robustness.mjs`, CI nightly | nightly |
+| L12 Release E2E | from clean checkout: build kernel → pins → full suites → package artifacts → run packaged desktop app + serve web build → smoke all play pages → sign-off checklist auto-generated | `scripts/release-e2e.sh` | every release |
+
+### 15.2 E2E mechanics
+
+- **Fake clock / determinism in hosts**: tests drive `wl_step` with a fixed dt and compare checksums after N steps; browser tests never assert on fps (rAF throttling), only on frames advanced + CPU/GPU medians.
+- **Probe contract**: every demo exposes `window.__demo = {frames, err, info, cam?}`; every play page exposes `__threeCompat` (`frames/errors/gaps/stats/cam`); the E2E runner asserts on these, never on screenshots alone (screenshot attached to failure artifacts).
+- **Artifacts on failure**: screenshot PNG, console log, `__demo`/`__threeCompat` JSON, last 200 frame timings, GL error, GPU string → `test-artifacts/<run>/`. CI uploads on failure.
+- **Pixel assertions**: use unambiguous two-color textures/data images (existing rule), not mostly-white fixtures; post-effects use histograms of distinct hues.
+- **Test data**: small fixtures under `examples/06-geometries/`, glTF helmet/world, generated scenes for ECS (no external downloads; offline test run possible).
+- **Browser matrix automation**: Playwright projects `chromium`, `firefox`, `webkit`, plus emulated devices (`iPhone 15`, `Pixel 8`) for L7; headless for logic, headed Chrome for load/TTF timing (headless timing is noisy — existing rule).
+- **CI layout**: `.github/workflows/ci.yml` (L0–L3, fast), `browser.yml` (L4–L7 on ubuntu + macos runners), `desktop.yml` (L8 matrix macos/windows/ubuntu), `perf.yml` (nightly full suites + report), `soak.yml` (nightly 30 min, weekly 24 h), `release.yml` (L12 on tag). Self-hosted macOS runner for perf (GPU timing needs real Metal). Local equivalents: `scripts/e2e.sh --fast|--full`, `scripts/perf-gate.sh`, `scripts/release-e2e.sh`.
+- **Flake policy**: perf and browser probes are timed-stable by protocol (medians, R≥3, drain); any retried test records retry count; a test that needs >1 retry is marked flaky and quarantined with an issue (never silently green).
+
+### 15.3 E2E workstream tasks
+
+| # | Task | Files | Verify |
+|---|---|---|---|
+| W4.1 (S) | ABI contract harness: enumerate exports from `scripts/wasm-names.cjs` allow-list, call each with valid/edge inputs on a fresh engine, assert no trap and documented return | `tests/abi/*.mjs` | all exports covered; new export fails until added |
+| W4.2 (M) | Playwright browser matrix for existing probes: L4 prompt suite + L6 game soak + L7 firefox/webkit/mobile emulation; shared `scripts/e2e-browser.mjs` | `tests/e2e/*`, workflows | green on chromium; firefox/webkit known-gap list explicit |
+| W4.3 (S) | Golden screenshot diff tool (`scripts/imgdiff.mjs`, SSIM + per-pixel hash) and stored baseline screenshots per backend/scene | `bench/baselines/img/*` | A/B identical scene passes; injected 1% pixel change fails |
+| W4.4 (M) | Desktop E2E script + CI matrix; packed-artifact smoke (launch binary, run 300 frames, emit checksum+golden) | `scripts/e2e-desktop.sh`, workflows | passes on 3 OSes with software GPU on linux runner |
+| W4.5 (M) | Robustness suite L11 (context loss/restore, resize/DPR, hidden tab, offline SW, 30 min soak) | `bench/robustness.mjs`, `bench/soak.mjs` | all green; leak flatness numbers recorded |
+| W4.6 (S) | `scripts/release-e2e.sh` + generated release sign-off report (all gates + suite summaries + artifact hashes) | `scripts/release-e2e.sh` | dry-run on HEAD produces report and exits 0 only when all gates pass |
+| W4.7 (S) | Fuzz/malformed-input tests for loaders, command buffer, event ring, query/entity handles (out-of-range/generation mismatch → deterministic error, no trap) | `tests/fuzz/*` | 1000 random cases per input, 0 traps |
+
+---
+
+## 16. Updated roadmap (sequencing with workstreams)
+
+| Phase | Part I scope | W1 perf | W2 platforms | W3 benchmarks | W4 E2E |
+|---|---|---|---|---|---|
+| P0 (core ECS + Extract) | §5 P0.1–P0.9 | T1–T3 budgets; `bench/ecs.js` micro | profile file W2.1 start | W3.1 – W3.2 (stats+runner skeleton) | L0–L3 + W4.1 ABI harness; L4/L6 keep green |
+| P1 (ergonomics + importer) | §5 P1.1–P1.7 | ECS micro meets §12.1 budgets; games importer hot path prep | mobile profile W2.1 done | W3.4 ECS micro runner | W4.2 browser matrix (chromium first); L5 ECS A/B |
+| P2 (phases + K8 + GPU backends) | §5 P2.1–P2.4 | T10 shader split → load/TTF targets | W2.3 OffscreenCanvas/Worker | B1/B2/B3 regression gate per PR | W4.3 image diff; L5 goldens per backend |
+| P3 (desktop hosts + packaging) | §5 P3.1–P3.5 | T17/T18 native vs wgpu; T5 parallel executor | W2.4–W2.5 desktop CI/package | B8 size bench; B4 Bevy crate start | W4.4 desktop E2E; L8 |
+| P4 (Bevy comparison) | §5 P4.1–P4.3 | T6/T11/T14 selected by measured gaps from P4.1 | — | **W3.3/W3.5/W3.6 full B4/B5/B6/B7/B8 + report + CI perf gate** | L10 perf gate; L11 nightly soak |
+| P5 (three compat on ECS + CPU parity) | §5 P5.1–P5.4 | T16 host discipline; games CPU ≤1.0× | mobile web W2.2 | B3 games suite extended to all 5 | L6 all games full soak; W4.5 robustness |
+| P7 (scale / GPU-driven, new) | — | T6 SIMD, T7 GPU-driven compute culling, T8 bindless, T9 multi-draw, T11 clustered lights, T14 occlusion/LOD, T15 pacing | W2.4 stretch (Windows/Linux features), W2.6 stretch mobile native | B5 full cross-engine; B7 24 h soak | W4.7 fuzz; cross-browser full |
+| P8 (release hardening, new) | — | T12 cooked assets/streaming finish; final budgets review | W2.5 signed packages all OS; mobile native stretch | B8 + final report refresh | W4.6 release E2E; all gates in one run |
+
+Dependency rule: P7 performance techniques land only after the matching benchmark exists (B4/B5/B6) so
+each proves its budget; P8 release E2E only after W4.1–W4.6 exist.
+
+---
+
+## 17. Additional risks & open questions (Part II)
+
+| Risk | Mitigation |
+|---|---|
+| SIMD unsupported/immature in Blood toolchain (T6) | P7.1 spike: verify `wasm simd128` emission (blood flags/wasm-opt); if unavailable, use `wasm-opt --enable-simd` post-pass on linear math functions or drop T6 and record |
+| GPU-driven (T7) only on WebGPU/desktop → feature divergence | WebGL2 path = CPU cull (existing vector culler) + instanced draws; parity matrix marks backend-specific features; no gameplay depends on compute |
+| Cross-engine benchmark fairness (B5/B6) | identical scene code where possible (shared scenario descriptors), same resolutions/timing, idiomatic Bevy/Babylon/PlayCanvas adapters, publish loss rows, fail CI only on regressions vs our baseline, never on “we lost to X” |
+| CI cost / GPU runners | software GPU for smoke; self-hosted Apple Silicon runner for perf; nightly full, PR quick gate <10 min; perf gate tolerates 10% noise |
+| Mobile web memory/context limits | W2.1 profiles, DPR clamp, texture compression, KTX2 lower tiers, explicit low-memory tests; iOS/Android emulation in L7 |
+| E2E flake | probe contracts + medians + retries recorded; quarantine policy in §15.2 |
+| Scope explosion (W2 native mobile, P7 GPU-driven) | they are explicit stretch/P7 items; P0–P5 and P8 web+desktop+native are the committed path; mobile native only after desktop wgpu is stable |
+| wasm threads (desktop) + SharedArrayBuffer (web) availability | T5/T13 opt-in with feature detect; single-thread is always the reference path; determinism tests cover both |
+
+Open questions to decide before their phase:
+
+1. Desktop embedding runtime: wasmtime vs wasm3 (P3.1 bench) — default wasmtime AOT.
+2. Whether Blood can compile native (T18) — provider/toolchain check in P3.0 spike.
+3. Kernel size gate for ECS build: raise 64 KB → ≤96 KB vs feature build flag (P0.1 measurement).
+4. Whether wasm threads are allowed on desktop builds (T5) or worker-pool-in-host only.
+5. B5 engine pins: Babylon.js and PlayCanvas versions to freeze; how many scenarios in the cross-engine set (proposal: 8).
+6. Whether P7 GPU-driven WebGPU path is a release gate or experimental (proposal: experimental until it beats the CPU-cull path by ≥1.5× GPU on 100k+ scenes on two GPU vendors).
+7. Mobile web browser floor: minimum iOS Safari / Android Chrome versions (proposal: iOS 16+, Chrome 110+).
+
+---
+
+## 18. Master exit checklist (superset of §11)
+
+- [ ] P0–P5 exit gates met; P7/P8 tasks landed or explicitly deferred in docs/STATUS.md with reasons.
+- [ ] All §12.1 budgets met or documented losses; `scripts/perf-gate.sh` green; nightly suites green.
+- [ ] B1–B8 all exist, run in CI, results archived, report generated; Bevy comparison includes wins and losses and at least states parity-or-better on the agreed headline metrics.
+- [ ] Platform matrix §13.1 verified: WebGL2 desktop browsers, mobile web tier, macOS native + wgpu, Windows, Linux; stretch items marked.
+- [ ] E2E layers L0–L12 implemented and runnable via `scripts/e2e.sh --fast|--full` and `scripts/release-e2e.sh`; release report generated from a clean checkout.
+- [ ] Pins green (kernel size gate documented, checksum, goldens, 55+→150+ tests, manifests PASS) and the 5 shim games soak clean on the final build.
+- [ ] Docs reconciled: README, GOAL, STATUS, FEATURES, GAPS, ABI, ARCHITECTURE, BENCHMARKS, BENCHMARK_AUDIT, BEVY_COMPARISON, BEVY_TRANSITION; no stale numbers; deferred items listed, not hidden.
+
+---
+
+# Part III — Dual authoring paths: (A) Blood-native weblood games, (B) three.js → weblood conversion
+
+The engine must be usable two ways, both first-class and both gated:
+
+- **Path A — Blood-native:** a developer writes a new game in Blood with the weblood ECS/App/Schedule
+  API (Bevy mental model), targets web (WebGL2/WebGPU) and desktop, keeps full determinism and the
+  performance budgets of §12.
+- **Path B — three.js conversion:** a developer brings an existing three.js codebase and gets it running
+  on weblood. Three conversion levels, honest about what is automatic and what is manual:
+  - **B0 runtime compat (exists today, productize):** unmodified three.js page/project runs through
+    `@weblood/three-compat` (service-worker import swap or bundler alias) on the weblood engine.
+  - **B1 ECS-native JS/TS (new):** the three.js scene graph/materials/loaders are converted to weblood's
+    ECS via an AST codemod + JS/TS SDK while keeping the developer's JS gameplay logic.
+  - **B2 Blood-native (new, assisted):** the converter emits a weblood Blood project scaffold (components,
+    systems, schedule, assets, custom passes) plus a conversion report; anything non-convertible is
+    flagged with file:line and a manual task, never silently dropped.
+
+Both paths share the same engine internals (ECS → Extract → GPU phases), the same platforms (§13), the
+same benchmarks (§14) and the same E2E layers (§15). A game produced by either path must be provable by
+the same harness: 600-frame soak, 0 console/GL errors, golden parity, paired benchmark vs three.js.
+
+---
+
+## 19. Path A — Blood-native authoring (workstream W5)
+
+### 19.1 Developer surface (what a Blood game author writes)
+
+```blood
+// main.blood — a weblood-native game (Bevy mental model, Blood syntax)
+needs { weblood.ecs.app, weblood.ecs.query, weblood.ecs.schedule, weblood.render.components }
+
+fn move_agents(dt: f32) { for_each(&mut Position, &Velocity) { p.x += v.x * dt; p.y += v.y * dt } }
+
+fn main() {
+  App.new()
+    .add_plugin(Core::new())            // Time, Input, Window, Assets, default sets
+    .add_system(FixedUpdate, move_agents)
+    .add_system(Update, camera_follow)  // camera: Transform + Camera3d components
+    .add_plugin(MyGame::new())
+    .run()                               // host drives: wl_step (60 Hz) → Extract → GPU phases
+}
+```
+
+Authoring surface is exactly the Part I P0/P1 list: `App`, `Plugin`, `World` (spawn/despawn bundles),
+generated components (from `kernel/ecs/components.toml` or the project's own `game_components.toml`),
+queries (`&T`, `&mut T`, `With<T>`, `Without<T>`, `Added/Changed`), `Schedule` sets
+(`First/FixedUpdate/Update/PostUpdate/Extract`) with `.before/.after`, `Res<T>`, `EventWriter/Reader`,
+`Commands` (deferred spawn/insert), states + run conditions, `AssetId` handles, and render components
+(`Mesh3d`, `Material3d`, `Camera3d`, `Light3d`, `Shadow3d`, `Batch3d`, `Line3d`, `Sky3d`, `PostChain3d`)
+that Extract converts to drawlist commands/phases (no manual drawlist code in gameplay).
+
+Project layout produced by the CLI (Blood workspace member + web/desktop packaging):
+
+```
+mygame/
+  game_components.toml        # components, resources, events, systems, access sets (single manifest)
+  src/main.blood              # app + systems
+  src/plugins/*.blood         # optional Blood plugin packages
+  assets/                     # source assets (glTF, png, ogg) → cooked on build
+  weblood.toml                # targets (web, desktop), profiles, budgets
+```
+
+### 19.2 Tooling (CLI, all JS/Node — no new ecosystem to install)
+
+| Command | What it does | Phase |
+|---|---|---|
+| `weblood new <name> [--template blank|3d|fps|platformer]` | scaffolds project above; copies working template from `templates/` | W5.1 |
+| `node scripts/gen_ecs.mjs --project <dir>` | runs component/query/schedule codegen for the project manifest (also on every build) | P0.1/W5.1 |
+| `weblood dev` | builds kernel with the project package, caches wasm, serves static site on local port, rebuilds on manifest/source change; opens the game page with the profile picker (web-desktop/web-mobile) | W5.2 |
+| `weblood build [--target web|desktop]` | compiles kernel + host bundle; cooks assets (`scripts/cook-assets.mjs` → packed arenas, texture compression per profile); emits size report vs §12.1 budgets | W5.2/P3.4 |
+| `weblood test` | `blood test` for the project + headless E2E probe (L4/L5: frames, errors, screenshot, checksum) | W5.3 |
+| `weblood run --desktop` | launches the wgpu/native host with the built kernel | W5.3 (P3) |
+| `weblood inspect` | opens the Inspector HUD overlay (entity/component/resource viewer over Extract, frame timings, GPU timer, drawlist inspect, schedule timings) | W5.4 |
+| `weblood bench [--vs three] [--vs bevy]` | runs B3/B4/B6 for the project's scenes and prints the table | W5.5 (with W3) |
+
+### 19.3 Developer experience details the plan commits to
+
+- **Compile errors with context:** `blood check` errors print file:line in project Blood sources; codegen errors print the manifest path + component/system name. Any gap that needs a host feature fails at codegen/build (not at runtime with a black screen).
+- **Prefabs/bundles:** manifest supports `[[prefab]]` name → default component values (e.g. `Player`, `Crate`, `Light`) used from Blood (`spawn_prefab(Player, x, y, z)`), so gameplay does not repeat 8-component bundles; prefabs export to the JS side too so tools/tests can spawn them.
+- **Deterministic replay for free:** every project gets a replay file (`seed + input events`) and a checksum test; `weblood test` runs 600 fixed steps twice and compares the checksum.
+- **Templates are the docs:** `--template 3d` is a small playable ECS scene (moving instanced crowd + orbit camera + one light/shadow) that doubles as the Path A example; `--template fps` (capsule/world collision analog without physics engine) and `--template platformer` exercise 2D-ish sprites/lines overlays.
+- **Escape hatches:** a Blood system can call host services (audio/loaders via `AssetId` handles; raw GL hook only through explicit `Extract` custom passes — not inside gameplay systems) and can use `CustomPass3d` for post shaders; all other rendering goes through components.
+- **Optional TS/JS SDK (`@weblood/engine`) shares the same ECS via kernel exports** (Level B1 API): JS can be used for gameplay logic where a developer refuses Blood; components/resources declared in the same manifest with generated TS types. Not a separate engine — same world, same Extract; performance-critical systems are expected in Blood and the SDK documents which calls are cheap vs host-bridge (a `perf-lint` test flags per-frame host calls over budget).
+
+### 19.4 W5 tasks
+
+| # | Task | Files | Verify |
+|---|---|---|---|
+| W5.1 (M) | CLI skeleton `tools/weblood-cli.mjs` + templates (blank/3d) + `weblood new/build/dev/test` wired to existing scripts; project manifest extends codegen (project-local components/systems) | `tools/weblood-cli.mjs`, `templates/`, `scripts/gen_ecs.mjs` | `weblood new demo && weblood build --target web` produces runnable page; E2E probe green |
+| W5.2 (M) | `weblood dev` rebuild/watch + asset cook pipeline hook + profile picker; `weblood build --target desktop` wired after P3 | CLI + `scripts/cook-assets.mjs` | edit → save → rebuild < 3 s for template; cooked load faster than JSON path |
+| W5.3 (M) | Templates `3d`, `fps`, `platformer` with gameplay systems (queries, commands, events, state), prefabs, replay+checksum test; `weblood test` runs them | `templates/*`, `examples/30-blood-game-*` | each template: ≥600 frames 0 errors; 2× fixed-step checksum equal; web+desktop |
+| W5.4 (M) | Inspector HUD over Extract (entity/component/resource tables, schedule timings, drawlist/phases, GPU timer + CPU frame split, pause/step) | `host/web/inspector.js` (+ desktop overlay later) | inspector works on templates; no effect on frame CPU when closed |
+| W5.5 (S) | `weblood bench --vs three|bevy` wrapper over W3 runner; per-project scene config | CLI + `bench/matrix` | produces a table for template `3d` vs three/Bevy |
+| W5.6 (M) | Optional `@weblood/engine` TS/JS SDK: generated TS types from manifest, thin wrappers over `wl_ecs_*`/`wl_world_*` exports, prefab spawn, asset handles; example `examples/31-js-ecs-sdk` | `packages/engine/`, `examples/31-*` | JS system runs in same schedule as Blood system; parity test |
+
+---
+
+## 20. Path B — three.js → weblood conversion (workstream W6)
+
+### 20.1 Three supported conversion levels (each shipped, each tested)
+
+| Level | Input | What the developer does | Output | Status after phase |
+|---|---|---|---|---|
+| **B0 runtime compat** | unmodified three.js page/script (r160 ESM, legacy r122 demo, vendored builds) | drop folder in, run `weblood-three <dir>` or use the play-page wrapper; no code edits | game runs on weblood through `three-compat` shim (SW import swap or bundler alias) | exists as shim; productize as package + CLI + scanner + parity harness (W6.1) |
+| **B1 ECS-native JS/TS** | three.js project (npm project or HTML with modules) | run `weblood convert --mode native-js <dir>`; review report; fix flagged items | JS/TS project on `@weblood/engine`: Scene→hierarchy components, Mesh/Material/Light/Camera→components, loops→systems; three addons mapped where possible | new (W6.2/W6.3) |
+| **B2 Blood-native** | same, with `--mode blood` | run converter; reviewer passes manual list; finished project builds with `weblood build` | Blood ECS project scaffold (`game_components.toml`, systems from animation loop, materials/shaders/passes translated or flagged) + report | new (W6.2/W6.3) |
+
+Honesty rule: **B0 is the guaranteed path for arbitrary unmodified three.js games** (already proven on
+5 games). B1/B2 are assistive and partial — the converter emits a report with every non-converted site
+(`file:line`, reason, suggested manual task, estimated effort S/M/L). We never claim “any three.js app
+converts to Blood automatically”; the goal is maximizing the auto-converted fraction over the fixture
+corpus and making the remaining manual work obvious.
+
+### 20.2 Converter architecture (`tools/convert/`)
+
+```
+tools/convert/
+  scan.mjs        # static analysis: detect three version/build, imports (bare/relative/CDN),
+                  #   API surface usage (Scene/Mesh/Geometry/Material/Light/Camera/Renderer/Loaders/
+                  #   Controls/PostProcessors/ShaderMaterial/onBeforeCompile/Points/Sprites/Audio/
+                  #   InstancedMesh/SkinnedMesh/MorphTargets), addons list, SW/CSP presence,
+                  #   raw WebGL / custom render targets; output compat-report.json + score
+  rewrite.mjs     # Level B0/B1: import-map/CDN rewrite to local pinned three or @weblood/three-compat,
+                  #   bundler alias (vite plugin), SW/CSP neutralization at serve time (never edits snapshot)
+  codemod.mjs     # Level B1/B2: AST transforms (acorn/jscodeshift-style JS visitor)
+  shaders.mjs     # ShaderMaterial GLSL → weblood material params or custom FS hook translation;
+                  #   uniform type map, texture2D overload removal, varying→in/out, precision/defines
+  addons.mjs      # known-addon mapping table + manual fallbacks (see 20.3)
+  emit-blood.mjs  # Level B2: emit Blood scaffold files + game_components.toml + comments for manual items
+  report.mjs      # human + JSON report: auto/manual counts, per-API support, estimated effort
+  verify.mjs      # generated parity harness: original three page vs converted page, R≥3 paired bench,
+                  #   screenshot SSIM, 600-frame soak, errors/gaps diff
+```
+
+AST codemod rule set (Level B1/B2, deterministic, no LLM needed):
+
+| three.js pattern | B1 (JS/TS ECS) | B2 (Blood scaffold) |
+|---|---|---|
+| `new THREE.Scene()` / `scene.add(obj)` | `Hierarchy`/`Transform` components + `add_child` system bindings | `Child` component; hierarchy system generated |
+| `new THREE.Mesh(geometry, material)` | `Mesh3d` component + geometry/material asset refs | `Mesh3d` + `Material3d` component definitions + spawn code |
+| `BoxGeometry/Sphere/...Geometry` | `wl_geo` builders → mesh registry/asset | same, cached in asset table; custom BufferGeometry → cooked mesh |
+| `MeshStandardMaterial/MeshBasicMaterial/...` | `Material3d` component with mapped fields (color, roughness, metalness, emissive, maps, side, transparent) | same, constants emitted |
+| `DirectionalLight/AmbientLight/HemisphereLight/PointLight/SpotLight` | `Light3d` components | same |
+| `PerspectiveCamera` / `OrthographicCamera` | `Camera3d` component + active camera resource | same |
+| `renderer.setAnimationLoop(fn)` / `requestAnimationFrame` loop | `fn` body split into systems: input → update(dt) → postupdate; `renderer.render` removed | systems emitted, `App::run` in main.blood |
+| `THREE.Clock.getDelta()` | `Res<Time>` delta | same |
+| `Vector3/Euler/Quaternion/Matrix4` math | shim math (JS) or ES Vector (B1) | Blood math types; inline simple cases, flag complex |
+| `InstancedMesh` + `setMatrixAt` | `Batch3d` component + `setBatchTransforms` | `setBatchTransforms` system |
+| `OrbitControls/PointerLockControls` | `wl_controls` mapping (OrbitControls exists; PointerLock via controls module or generated camera system) | same/flag |
+| `GLTFLoader/OBJLoader/...` | `Assets<Mesh>`/`AssetId` + host loaders | asset cook entry + handle |
+| `EffectComposer` + built-in passes (bloom/blur/grayscale/vignette…) | `PostChain3d` → `setPostPasses`/`renderChain` mapping table | same |
+| `ShaderMaterial` / `onBeforeCompile` | `shaders.mjs` translation; unknown GLSL → custom FS hook + flag | translated hook or flagged |
+| `Points` / `Sprites` / `Line` | overlays/sprites host paths | same |
+| `TextureLoader/CanvasTexture/DataTexture` | `AssetId`/texture data | asset pipeline |
+| `THREE.Audio`, `AnimationMixer` | host audio/animation APIs (wl_anim) | flagged/manual if advanced |
+
+### 20.3 Addon & feature mapping table (what converts, what is flagged)
+
+**Auto-mapped (B1/B2):** GLTFLoader/GLB, OBJ/MTL/STL/PLY loaders, OrbitControls, stats.module (replaced by engine HUD), basic post passes (bloom, blur, vignette, grayscale, invert, custom fullscreen frag), texture loaders (URL/canvas/data/HDR/DDS/KTX2), environment/cube textures + PMREM-ish env, AnimationMixer basics (clip playback/crossfade via `wl_anim`), morph targets (≤4), fog, tone mapping modes, shadow basic/PCF/soft, instancing, helpers (Grid/Axes/Box per shim), lines/points overlays.
+**Flagged manual (report explains why + suggested path):** arbitrary runtime-generated GLSL beyond the translator (use `CustomPass3d`/custom FS hook), `onBeforeCompile` chains touching built-in internals, Raycaster-heavy picking (use `wl_pick.js` API), Reflector/Refractor/Water/Ocean (mirrored camera + clip plane not implemented — K-row), WebXR, physics addons (cannon-es/Rapier stay as-is in B0; B1/B2 keep the lib and bridge transforms), service-worker-owned apps/CSP apps (B0 served with SW guard; B1/B2 manual), Draco/meshopt-compressed glTF (loader waiver — convert to uncompressed cook asset with a tool note), Sprite sheet animation, ShaderMaterial with custom lighting, multi-engine shared canvas tricks, raw WebGL calls.
+**Not converted, B0 only:** apps relying on internal three APIs, custom renderer hooks, `three/examples` debugging UI.
+
+### 20.4 Compatibility scanner and `weblood scan` output (shipped early, low risk)
+
+`weblood scan <three-project>` prints a table like:
+
+```
+three r160 (games/games-fps)  score: 0.92  → B0 ready, B1 ~85% auto, B2 ~60% auto
+  API usage: Scene 1, Mesh 1, MeshStandardMaterial 1, GLTFLoader 1, Octree(addon) 1, DirectionalLight 1, ...
+  gaps: none blocking (B0); manual for B2: Octree physics loop, custom textures, onBeforeCompile
+```
+
+Score formula documented (weighted by API frequency × auto-convertibility); tracked over the fixture
+corpus (5 shim games + 25 three examples + converter fixtures) in `bench/results/convert-*.json`.
+
+### 20.5 Verification: every conversion is proved, not claimed
+
+For every converted fixture the generated `verify.mjs` runs:
+1. Original three page at :8132 and converted page (weblood) — fresh tabs, 600 frames, 0 console errors,
+   0 `__threeCompat.errors`, GL error 0 (for B0) / ECS error counters (B1/B2).
+2. Visual parity: screenshot at frames 60 and 600 — SSIM ≥ 0.95 vs three (documented approximations
+   listed); camera pose equality for scripted scenes.
+3. Paired bench R≥3: CPU/GPU medians, calls/tris, heap, VRAM; converted must not be slower than the
+   unmodified B0 shim run by more than 10% (and target: equal or faster).
+4. Determinism: fixed-step replay checksum on B2 projects.
+5. Conversion report archived; manual-item list printed.
+
+### 20.6 W6 tasks
+
+| # | Task | Files | Verify |
+|---|---|---|---|
+| W6.1 (M) | **B0 productization**: `packages/three-compat/` (shim module + SW-less launcher `weblood-three` using the same importmap/alias), `weblood scan` scanner CLI + compat-report JSON, offline CDN rewrites, Vite/ESBuild alias plugin; docs page “run any three.js game on weblood” | `packages/three-compat`, `tools/convert/scan.mjs`, `weblood-three.mjs`, docs | scanner on 5 games matches known usage; B0 launch of games-fps/cannon/turbo/catapult/sunny from npm-style folder; 600 frames 0 errors |
+| W6.2 (L) | **Converter core**: AST codemod for the §20.2 rule table (mutate scene graph→components, loop split→systems, materials/lights/cameras, instancing, assets), `--dry-run`/`--report`; outputs B1 JS project | `tools/convert/{codemod,report}.mjs` | fixture 1: `examples/01-spinning-cube` converts to B1, runs, SSIM ≥0.98; fixture 2: a mid-size example (e.g. `02-tunnel-runner`) converts with report |
+| W6.3 (L) | **B2 Blood emitter**: emit `game_components.toml`, `src/main.blood`, systems, prefabs, asset manifest; shader translator (`shaders.mjs`) + addon map (`addons.mjs`) | `tools/convert/{emit-blood,shaders,addons}.mjs`, `templates/` | fixture 1 converts to B2 and builds with `weblood build`; 600 frames; manual items listed |
+| W6.4 (M) | **Verify harness generator** (`verify.mjs`): original vs converted pages, soak, SSIM, paired bench, report; wires into `weblood convert --verify` | `tools/convert/verify.mjs` | green on fixtures; intentionally broken conversion fails (negative test) |
+| W6.5 (M) | **Fixture corpus** run: all 5 shim games + 25 three suite examples + 4 converter fixtures; publish convert scorecard (auto vs manual per API); track improvements per commit | `bench/results/convert-*.json`, docs/CONVERSION.md | scorecard reproducible; regressions flagged |
+| W6.6 (M) | **Docs**: `docs/guides/from-threejs.md` (three levels, scanner, codemod, shader/addon table, manual checklist, parity harness), `docs/guides/blood-games.md`, README “Two ways to build” section; update GAPS/S-FEATURES/STATUS with K-entries for flagged items | docs | doc walkthrough works from clean checkout |
+
+---
+
+## 21. Roadmap with W5/W6 and updated exit criteria
+
+Add to §16 table: W5 (Blood authoring) starts after P1 (needs App/Plugin/ECS API) and continues through
+P3 (desktop run/build); W6 (conversion) starts with W6.1 in P1 (scanner/package, low risk), W6.2–W6.4 in
+P2–P4 (codemods on top of the shim + extract), W6.5–W6.6 in P5; B1/B2 are **not** prerequisites for
+P0–P4 — they are a parallel track gated on their own fixtures.
+
+| Path | Milestone | Exit gate |
+|---|---|---|
+| A | A0 (P1) ECS+App usable from Blood | `weblood new demo --template 3d && weblood dev` — runs via ECS/Extract, ≥600 frames, 0 errors, ECS micro budgets §12.1 met |
+| A | A1 (P2–P3) templates + desktop target | `fps`/`platformer` templates run web + desktop with replay checksum; inspector works; `weblood build --target desktop` artifact launches |
+| A | A2 (P4–P5) Path A benchmarked | `weblood bench --vs bevy` runs on template scenes; conversion/authoring docs shipped; TS SDK optional example green |
+| B | B0 (P1) productized runtime compat | `weblood scan` + `weblood-three` on 5 shim games; 600 frames 0 errors each; parity harness green |
+| B | B1 (P2–P3) ECS-native JS/TS | ≥2 fixtures (`spinning-cube`, `tunnel-runner`) auto-convert to B1 with SSIM ≥0.95 and 600 frames; report lists manual items |
+| B | B2 (P3–P5) Blood-native scaffold | same 2 fixtures convert to B2, build via `weblood build`, checksum + soak pass; scorecard published |
+
+Master exit checklist additions:
+- [ ] A developer can create a new game in Blood with `weblood new` → `weblood dev` → web (and desktop) without touching JS host code; a template game runs 600+ frames 0 errors and meets §12.1 budgets.
+- [ ] `weblood scan` + `weblood-three` run any of the 5 unmodified three.js games from a folder (B0); `weblood convert` produces B1 and B2 outputs for the fixture corpus with a conversion report; every converted fixture is verified by the generated parity harness (soak + SSIM + paired bench).
+- [ ] Path B is honest: docs/guides/from-threejs.md lists supported/flagged APIs with reasons; no claim of full automatic conversion of arbitrary three.js codebases.
+
+## 22. Part III risks & open questions
+
+| Risk | Mitigation |
+|---|---|
+| Blood DX feels too low-level for “Bevy-like” authoring | Templates + prefabs + inspector + clear compile errors are part of W5, not an afterthought; W5.3 games are the acceptance test; optional JS/TS SDK as escape hatch |
+| Converter overpromises on arbitrary three.js code | Only the deterministic rule table is advertised; every non-converted site is reported with file:line; B0 remains the universal fallback; corpus scorecard keeps the honest number visible |
+| Shader translation (GLSL → weblood materials/hooks) fidelity | Translate only common ShaderMaterial/onBeforeCompile shapes; anything else flagged with `CustomPass3d` guidance; screenshots verify |
+| Maintaining two authoring surfaces doubles docs/tests | One engine (ECS/Extract); both paths use the same E2E harness; docs templated from the same scaffold; CI runs a template game and a converted fixture every night |
+| three.js APIs change (r161+ / WebGPU renderer) | Pin supported three versions explicitly (r160 ESM primary, legacy r122 demo path via shim); scanner reports unsupported versions; add new versions by adding fixtures, not by assumption |
+| Conversion of physics/animation-heavy games (Octree, cannon-es, SkinnedMesh) | B0 keeps JS physics/animation untouched; B1/B2 keep the lib bridged to transforms, or flag for manual port; add fixtures opportunistically |
+| Ecosystem/distribution of `weblood` CLI and `@weblood/engine` | Node-only CLI, no new deps beyond existing dev toolchain; packages published from this repo; `weblood dev` works with plain static server fallback |
+
+Open questions:
+1. Is `@weblood/engine` (JS/TS gameplay SDK) in scope for the first release or a later add-on? (Plan: W5.6 optional, after Blood-native templates.)
+2. Codemod depth for B2: do we auto-emit Blood for the *entire* game or only the hot loop/render systems while keeping slow setup code in JS? (Proposal: emit Blood systems + prefabs, leave bootstrap/asset loading in a generated JS entry; mixed projects allowed, flagged in the report.)
+3. Which third-party fixtures to vendor for conversion tests (license + size)? (Proposal: the existing 5 shim games + three.js `examples` already in repo bake set + 2 new tiny MIT fixtures.)
+4. Should `weblood convert --mode native-js` target plain `@weblood/engine` JS or TypeScript-first with generated `.d.ts`? (Proposal: TypeScript-first, JS accepted.)
+
+---
+
+# Part IV — Documentation for AI agents: how to write games with weblood (workstream W7)
+
+Goal: an AI coding agent (Hermes, Codex, Claude Code, Cursor, Copilot, or a plain LLM with a shell)
+given only this repo should be able to **create, convert, run, debug and benchmark a weblood game
+correctly on the first attempt**, without guessing APIs. Agent docs are a first-class deliverable and
+are *tested like code* (doctests, drift checks, agent eval suite).
+
+## 23. What exists for agents (deliverables)
+
+| Deliverable | Path | Contents | Phase |
+|---|---|---|---|
+| Root agent contract | `AGENTS.md` (repo root) | rules (never edit `games/**`; pins/gates to run; where things live; how to verify); points to the guides; short, imperative, no prose fluff | W7.1 |
+| Agent entry guide | `docs/agents/README.md` | “read me first”: 3 lanes (Blood-native / JS-SDK / three.js conversion), recipe index, copy-paste bootstrap commands, verification commands | W7.1 |
+| Blood-native authoring guide | `docs/agents/write-a-game-blood.md` | step-by-step from `weblood new` to a running game: manifest, components, queries, systems, schedule order, resources, events, commands, states, assets, render components, replay/checksum test, bench | W7.2 |
+| Engine API reference (human + machine) | `docs/agents/api/**.md` + `docs/agents/api-index.json` | per-symbol signatures, component names/fields, query syntax, render component fields, host functions, ABI exports; JSON index generated from `components.toml` manifests + codegen tables so it can never drift | W7.2 |
+| Cookbook (task recipes) | `docs/agents/cookbook/*.md` | each recipe = goal, minimal working snippet, files touched, expected `__demo` output, common failure + fix. At minimum: hello-ECS; orbit camera; first-person camera + pointer lock; input actions; spawning N instanced boxes; moving instances per frame (batch API); glTF/GLB load; textures + SRGB; lights + shadows; post bloom; lines/overlays; picking/raycast; audio; animation clip/mix; states (menu→play→pause); save/replay; desktop target; benchmark your scene; convert a three.js page | W7.3 |
+| three.js conversion guide (agent-oriented) | `docs/agents/convert-threejs.md` | `weblood scan` → `weblood-three` (B0) → `weblood convert` (B1/B2) → `--verify`; how to read the conversion report; manual-item checklist; shader/addon mapping table; what to never attempt (raw WebGL, SW/CSP, internals) | W7.4 |
+| Engine traps & hard rules | `docs/agents/pitfalls.md` | condensed from the dev skill: sampler-unit init, texture-unit map, `_invalidateDlist` rules, static-region transforms vs entity record, `blood_alloc` detaches views, `let` not `let mut`, literal caps must match hosts, sibling-module cache-busters, headless rAF throttling, paired+drain verdicts, A/B visual checks against HEAD, no scenario tuning | W7.1 |
+| Machine-readable manifests | `docs/agents/api-index.json`, `docs/agents/examples.json` | symbol list with signatures + source file/line; component/resource/event tables; example index (id, path, description, probe key, expected outputs) | W7.2 |
+| LLM site files | `site/llms.txt`, `site/llms-full.txt` | short index + concatenated agent docs (small window friendly); served at `/llms.txt` | W7.5 |
+| Skills / prompt packs | `skills/weblood-game-author/SKILL.md` (+ optional `.hermes/skills` symlink or copy), `templates/prompts/*.md` | reusable agent skill (loaded by Hermes/Codex) with the same workflow; prompts: "new game from scratch", "add a feature to existing ECS game", "port this three.js page", "make my scene faster", "fix errors" | W7.5 |
+| Starter templates | `templates/{blank,3d,fps,platformer}` | same as W5; every template contains an `AGENT.md`-style comment block: what each file is, what to edit, how to test | W5.1/W7.2 |
+| Doctest harness | `scripts/doctest.mjs` | extracts fenced code blocks from `docs/agents/**.md` and runs them (as snippets against the built kernel or as full E2E fixtures), fails on drift | W7.6 |
+| Agent eval suite | `bench/agent-eval/` | fixed task list (10–15 tasks: e.g. "spawn 100 instanced boxes and move them; camera orbits; add shadows; load a glb; convert examples/02 and keep SSIM") with an automated grader (builds, runs E2E probe, checks asserts, no editing protected paths, pins unchanged); run with stub/empty context (agent gets only `AGENTS.md` + `docs/agents/` + repo) | W7.7 |
+
+## 24. Agent-documentation conventions (binding)
+
+1. **Every snippet compiles and runs.** Docs snippets are extracted by `scripts/doctest.mjs`; a snippet is either a full file in `examples/` or a marked fragment (`// doctest:full` fixture). CI runs doctests on every docs/API change. API reference is generated from `components.toml`/exports, not hand-typed, so names cannot drift; a drift test compares `api-index.json` against the generated symbols and fails the build.
+2. **Recipe format is fixed**: `Goal` → `Minimal code` (complete, runnable, no ellipses) → `Files` → `Run & verify` (exact commands + expected `window.__demo`/`__threeCompat` values) → `Pitfalls`. No hand-wavy prose, no “TODO”, no pseudo-code.
+3. **Every guide has a verification section** with exact commands (`weblood dev`, probe URL, `node scripts/doctest.mjs --only <id>`, expected frames/errors/checksum, exit code). Agents must be told how to prove success, and the same commands are the grader’s.
+4. **Headless flow is documented**: probe contract (`__demo = {frames, err, info, cam}`, `__threeCompat = {frames, errors, gaps, stats, cam}`), how to read it via browser CDP, `?v=N` cache-busters, `sw-helper.html` visit rule, :8131/:8132 servers, :8140 save server, rAF throttling caveat — agents write automated checks, not screenshots-by-eye.
+5. **Performance is part of the docs**: never present numbers without protocol (`paired+drain`, R≥3, medians, GPU string); the agent guide includes “how to benchmark your game” recipe (`weblood bench`, `bench/example.html`, `bench/game-frame.html`) and forbids scenario tuning; documents the known losses (K8 load, games-fps CPU) so agents don’t “fix” them by cheating.
+6. **Safety rails for agents**: never edit `games/**`, never edit pins to make tests pass, never delete checks, no `curl | sh`, no network dependencies in game fixtures, do not touch another profile’s files, do not create new engine features silently inside a game task; when a gate fails, the doc tells the agent to fix the cause or revert and report.
+7. **Failure-first docs**: pitfalls.md puts the 10 silent killers (sampler unit default 0 → GL 1282 black frame; `_invalidateDlist` after program/RT changes; writing transform offsets to the entity record instead of the static region; `blood_alloc` detaching views; `let mut` parse fail; caps literal mismatch; unpkg/CDN absolute URLs; unpinned cache-busters; wrong `E2E_*_URL` env names targeting shared stack; measuring fps in headless) at the top with symptom → cause → fix.
+8. **Both languages, one voice**: Blood-native. Three.js conversion, and (optional) JS-SDK recipes live in separate files but share one glossary (`docs/agents/GLOSSARY.md`: entity, component, resource, query, system, schedule, extract, phase, drawlist, batch, overlay, prefab, asset id, golden, paired+drain, B0/B1/B2).
+9. **Token-budgeted layering**: `llms.txt` (≤ 2 KB index) → `docs/agents/README.md` (≤ 200 lines) → per-topic files (≤ 400 lines each) → `api-index.json` for lookup. Agents can load only what they need; each file ends with “next: links”.
+10. **Versioned with the engine**: docs state supported versions (Blood toolchain, three r160 / legacy r122, ABI 24/25); a changelog section in each guide notes API changes per ABI bump; stale-doc grep + doctest + drift test are CI gates.
+
+## 25. W7 tasks & gates
+
+| # | Task | Files | Verify |
+|---|---|---|---|
+| W7.1 (S) | `AGENTS.md` root contract + `docs/agents/README.md` + `pitfalls.md` + `GLOSSARY.md` (condensed from the existing dev skill; includes gates table and headless probe contract) | new docs | doc lint (links, line budgets); pitfalls cross-checked against skill list |
+| W7.2 (S) | API index generator + generated reference: `scripts/gen-agent-docs.mjs` reads `components.toml` manifests, kernel export list (`scripts/wasm-names.cjs`), hosts’ public methods, emits `docs/agents/api/*.md` + `api-index.json` + `examples.json`; drift test compares against build | `scripts/gen-agent-docs.mjs`, `docs/agents/api/*` | regenerate → git diff empty (drift gate green); every symbol has file:line |
+| W7.3 (M) | Blood-native guide + cookbook (recipes list in §23) with **every recipe as a runnable fixture** (`examples/agent-recipes/<id>/`) and probe asserts | `docs/agents/write-a-game-blood.md`, `docs/agents/cookbook/*.md`, `examples/agent-recipes/*` | each recipe: ≥120 frames 0 errors; `node scripts/doctest.mjs --only <id>` passes; checksum stable where fixed-step |
+| W7.4 (M) | three.js conversion guide + report-format spec (works in tandem with W6); includes `weblood scan`/`weblood convert --verify` walkthrough on a fixture, manual checklist, mapping tables | `docs/agents/convert-threejs.md` + shared `docs/guides/from-threejs.md` | walkthrough executed from clean checkout by a script (`scripts/doc-walkthrough.mjs`) |
+| W7.5 (S) | LLM site files (`site/llms.txt`, `site/llms-full.txt` built from docs/agents) + skill pack `skills/weblood-game-author/SKILL.md` + prompt templates `templates/prompts/*.md` | `site/*`, `skills/*`, `templates/prompts/*` | served files valid; skill loads and references only existing files (link check) |
+| W7.6 (M) | Doctest harness: extract fenced blocks, compile/run, cache-bust, report per-block pass/fail; CI hook (fast: Blood snippets; full: recipes) | `scripts/doctest.mjs`, `.github/workflows/docs.yml` | injected broken snippet fails; current docs pass |
+| W7.7 (L) | Agent eval suite: 12 tasks (new ECS game; add instancing to existing; add shadows; add post; load glb; convert examples/02 (B0/B1); optimize a scene; fix a failing probe; desktop build; add a component + query; add a screenshot-parity check; benchmark and report honestly) with automated grader (builds, probes, asserts, protected-path check, pins check, time budget); run against a clean agent with only agent docs; record pass rate in `bench/results/agent-eval-*.json` | `bench/agent-eval/` | ≥ 80% tasks pass with docs only (target; iterate docs from failures); grader fails if pins changed or `games/**` edited |
+| W7.8 (S) | Docs freshness: changelog hooks on ABI bump (`scripts/gen-agent-docs.mjs --check-release` fails if `docs/agents/` not updated when ABI/API symbols change) + README agent section pointing to `docs/agents/README.md` | scripts, README | ABI bump without doc update fails CI (negative test) |
+
+Gates added to every phase: `node scripts/doctest.mjs --fast` + `node scripts/gen-agent-docs.mjs --check` must pass; agent docs and code land in the same commit when an API changes (no “docs later”).
+
+## 26. Roadmap integration, exit criteria, risks & open questions (Part IV)
+
+Sequencing: W7.1–W7.2 immediately after P0 (API exists and is stable enough to generate), W7.3 after P1
+(App/plugin/ergonomics), W7.4 with W6.1–W6.4, W7.5–W7.6 at P2, W7.7 at P4–P5 (agent eval runs on the
+finished authoring surfaces). W7 is a **required** workstream for release, not stretch.
+
+Master exit checklist additions:
+- [ ] `docs/agents/README.md` lets an agent build a runnable Blood-native game via `weblood new` → `weblood dev` → verified probe, using only the docs (agent eval ≥80% pass rate recorded).
+- [ ] `api-index.json`/generated reference is drift-free against codegen/manifests; doctests cover every recipe; docs update hook fails CI on API changes without docs.
+- [ ] `convert-threejs.md` walkthrough works from a clean checkout; pitfalls.md covers the silent-killer list; `llms.txt`/skill pack shipped and link-valid.
+- [ ] Agent eval grader confirms no protected files edited and pins green on every task run.
+
+| Risk | Mitigation |
+|---|---|
+| Docs drift from code | Generated API reference + drift test + doctests + ABI-change hook (W7.2, W7.6, W7.8) — stale docs fail CI, not trust |
+| Docs too long / context overflow for agents | Token-budgeted layering (§24.9), `llms.txt` index, per-topic files ≤400 lines, JSON index for lookup |
+| Agents “cheat” benchmarks or edit games/pins | AGENTS.md hard rules + grader protected-path/pin checks (W7.7) + standing perf rules duplicated in pitfalls |
+| Blood syntax surprises for LLMs (no `let mut`, needs, literal arrays) | pitfalls.md top-10 + minimal snippets in every recipe + doctests that compile |
+| Headless verification is flaky/obscure | Probe contract documented with exact URLs, cache-busters, expected outputs; doctests wrap it |
+| Docs become a maintenance burden | Generation from single sources (manifests, exports, examples) instead of hand duplication; doctest failures point at the exact block |
+
+Open questions:
+1. Do we vendor the agent skill pack into the repo (`skills/`) or publish it as a separate package? (Proposal: both — source in repo, published later.)
+2. Should `weblood` CLI expose a machine mode (`weblood agent check` = doctest + drift + gates) that agents call as their final step? (Proposal: yes, W7.6/W7.8 add it.)
+3. Agent eval budget: local model required or any API model allowed? (Proposal: run with two models, report both; grader is deterministic.)
+4. Do we include the JS/TS SDK recipes (W5.6) in agent docs on day one or only after Blood-native recipes? (Proposal: Blood-native first; JS-SDK appendix after W5.6.)
