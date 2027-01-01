@@ -203,3 +203,8 @@ upload (480 KB RGBA32F) is the cost. Next: quat in the instance buffer (stride 4
 ## Headed-Chrome load measurement (2027-01-01)
 three warm load 9.7-17.2 ms / TTF 41.0-53.9; weblood load 54.2-57.7 (initGL 31.9-36.8, afterGL 11.4-21.5) / TTF 74.1-80.9.
 Cold first launch initGL 279.8 ms. Load target OPEN: base-shader compile dominates; three defers compile to first render.
+
+
+## Optimization pass 18 — quat-only upload (2027-01-01)
+setBatchEulerConst sets _quatOnly when scale/tint unchanged; render uploads only the quat texel column (16 B/slot) via gather buffer.
+be10 (10k batch+render): 1.4-1.8 -> 0.4 ms med / p95 0.5 (three 0.3 / 1.6-4.1); 0.16 MiB/frame vs three 0.61.

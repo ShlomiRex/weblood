@@ -656,3 +656,11 @@ scale/tint writes, or split quats into a separate RGBA32F band updated only on c
 (First cold launch in headed Chrome: weblood initGL 279.8 ms — GPU shader cache cold.)
 Correction vs headless numbers: the true warm load gap is ~40 ms, dominated by base-shader compile (initGL ~32-37 ms) which
 three defers into first render; weblood's TTF (74-81) is still slower than three (41-54). Target 4 (load <=23 ms / TTF faster) remains OPEN.
+
+
+### Optimization pass 18 — quat-only static upload for constant-attribute batches
+- Host tracks `_quatOnly` (set by setBatchEulerConst when scale/tint signature is unchanged; cleared by any other dirty write).
+  Render uploads only texel column x=0 (quat, 16 B/slot) via a gathered buffer instead of the 3-texel 48 B/slot band.
+- Campaign probe `?only=be10` (10k Euler batch + render, fresh tabs): **0.4 ms med / p95 0.5** (was 1.4-1.8), calls 2, 32,238 tris.
+  Compare three r160 InstancedMesh 10k: 0.3 ms med / p95 1.6-4.1 ms. Bytes uploaded per frame: 0.16 MiB (10k x 16 B) vs three 0.61 MiB.
+  Median still ~0.1 ms behind three; p95 and bytes/frame now BETTER.

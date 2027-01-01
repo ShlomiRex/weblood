@@ -930,7 +930,8 @@ export class Weblood {
     } else { mn = off[n * 2]; mx = off[n * 2 + 1]; }
     const sig = sx + ',' + sy + ',' + sz + ',' + r + ',' + g + ',' + b;
     if (!this._batchSig) this._batchSig = [];
-    if (this._batchSig[bi] !== sig) {
+    const sigSame = this._batchSig[bi] === sig;
+    if (!sigSame) {
       for (let i = 0; i < n; i++) {
         const e = off[i * 2], o = off[i * 2 + 1];
         s[e + 7] = sx; s[e + 8] = sy; s[e + 9] = sz;
@@ -945,6 +946,8 @@ export class Weblood {
       const cx = Math.cos(hx), snx = Math.sin(hx), cy = Math.cos(hy), sny = Math.sin(hy), cz = Math.cos(hz), snz = Math.sin(hz);
       s[o] = cy * snx * cz + cx * sny * snz; s[o + 1] = cx * sny * cz - cy * snx * snz; s[o + 2] = cy * cx * snz - sny * snx * cz; s[o + 3] = cy * cx * cz + sny * snx * snz;
     }
+    this._quatOnly = this._quatOnly && true;
+    this._quatOnly = sigSame;
     s[ABI.H_DIRTY_MIN] = mn; s[ABI.H_DIRTY_MAX] = mx; s[ABI.H_SCENE_GEN] += 1;
   }
   setPos(id, x, y, z) {
@@ -2811,6 +2814,16 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
         if (!_dirty) {
           // already uploaded by the growth copy above
+        } else if (this._quatOnly) {
+          const cnt = dmax - dmin;
+          if (!this._qbuf || this._qbuf.length < cnt * 4) this._qbuf = new Float32Array(Math.max(cnt, 1024) * 4);
+          const qb = this._qbuf, sb0 = ABI.STATIC_BASE + dmin * ABI.STATIC_STRIDE, SS = ABI.STATIC_STRIDE;
+          for (let i = 0, src = sb0; i < cnt; i++, src += SS) { const o = i * 4; qb[o] = st[src]; qb[o + 1] = st[src + 1]; qb[o + 2] = st[src + 2]; qb[o + 3] = st[src + 3]; }
+          for (let ly = dmin >> 14; ly <= (dmax - 1) >> 14; ly++) {
+            const s0 = Math.max(dmin, ly << 14), s1 = Math.min(dmax, (ly + 1) << 14);
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, s0 & 16383, ly, 1, s1 - s0, 1, gl.RGBA, gl.FLOAT,
+              qb.subarray((s0 - dmin) * 4, (s1 - dmin) * 4));
+          }
         } else if (dmax - dmin > 8192) {
           gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA32F, 3, 16384, ABI.ENT_CAP >> 14, 0, gl.RGBA, gl.FLOAT,
             st.subarray(ABI.STATIC_BASE, ABI.STATIC_BASE + ABI.ENT_CAP * ABI.STATIC_STRIDE));
