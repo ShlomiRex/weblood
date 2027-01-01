@@ -43,7 +43,8 @@ python3 -m http.server 8131
 ## What the engine is
 
 - **Kernel (Blood → wasm32, zero imports)**: fixed-step 60 Hz deterministic sim, entity tables
-  (`ENT_CAP 4096`), instanced drawlists (`MAX_INST 4096`), frustum culling, glTF/GLB parser
+  (`ENT_CAP` / `MAX_INST` 524,288, bulk batch instancing API; 320,000 instanced cubes @60fps in the
+  external webgl-engine-bench suite), instanced drawlists, frustum culling, glTF/GLB parser
   (nodes, skins up to 64 bones, 2-clip animation blending, error-reporting reject path), packed
   u16 index storage, 32-byte vertices, pinned state checksum.
 - **WebGL2 host (JS, thin)**: instanced rendering with per-command VAOs, lighting (ambient, sun,

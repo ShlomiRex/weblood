@@ -1,12 +1,12 @@
 # weblood — status board (done / deferred / not done)
 
-Updated 2026-12-31 (after G1–G13 close, Phase 2 planned).
+Updated 2027-01-01 (after G1–G13 close, Phase 2, benchmark campaign + optimization campaign closed).
 
 ## Milestones G1–G13 — DONE (with recorded waivers/tracked debt)
 G1 materials · G2 textures · G3 geometry · G4 render state · G5 lighting/shadows · G6 loaders ·
 G7 post-processing · G8 animation · G9 morph · G10 picking & controls · G11 backend-parity debt
 register (DONE as tracking gate; zero-debt port NOT DONE → G14/G15) · G12 ecosystem & tooling ·
-G13 known issues K1–K7 (closed/documented). See GOAL.md snapshots + GAPS exit notes.
+G13 known issues K1–K10 (closed/documented; K8 load/TTF deferred by user, K9 legacy/WGSL lights open). See GOAL.md snapshots + GAPS exit notes.
 
 ## Next milestones (Phase 2)
 | milestone | status |
@@ -28,10 +28,13 @@ G13 known issues K1–K7 (closed/documented). See GOAL.md snapshots + GAPS exit 
 - Cube/array RTs, ArrayCamera, material-local clipping planes, shadow cookies, multi-light shadows, RectAreaLight LTC
 - K2 deterministic RAM proxy (browser heap capture variance documented)
 
-## Not done / cosmetic
-- Examples corpus 36 more pages (24 shipped)
-- Benchmarks new scenarios (shadows/post/morph/picking/animation) + refreshed table
-- Kernel cap lifts (bones 96, more shadow lights)
+## Not done / deferred (post-optimization audit 2027-01-01)
+- Load/TTF (K8): needs lazily compiled per-material-family shader programs — DEFERRED by user (shader redesign not authorized)
+- Legacy u_ld kinds + WGSL point lights still cap at 4 (GL standard path is 256) (K9)
+- Examples corpus: 60 shipped (G16 DONE) — nothing pending
+- Benchmarks: campaign + optimization passes done (bench/BENCHMARKS.md, bench/results/*.json); final R>=5 order-balanced re-run of the
+  optimization pass numbers was not done — R=1 snapshots archived (2027-01-01-postopt/postopt2)
+- Kernel cap lifts: bones 96, more shadow lights (G20-rem) — unchanged; ENT_CAP/MAX_INST now 524,288 (ABI 24)
 
 ## Pins (verified green)
 55/55 tests · checksum 334276854849676808 · native Metal golden 0x92cd3d0bb5ac71bd match=YES ·
@@ -238,3 +241,11 @@ lights 8/64/256 (GL standard), soak flat, VRAM 11.36 vs 10.55 MB init / 11.58 vs
 heap end 2.78 vs 75.78 MB, GPU 0.099 vs 0.496 ms, external same-N CPU 1.70 = 1.70.
 Accepted open items: load/TTF (headed Chrome 54-58 ms / 74-81 ms vs three 10-17 / 41-54; needs lazily-compiled per-family
 shader programs, deferred to avoid golden-hash risk) and legacy u_ld + WGSL light path (still 4; needs kernel view layout change).
+
+
+## Gap audit 2027-01-01 (docs reconciled with the optimization campaign)
+- GAPS.md §3 PointLight row updated (GL standard/physical up to 256; legacy/WGSL 4), §5 instancing rows rewritten (ENT_CAP 524,288,
+  320k external ramp, bulk batch API, per-instance tint K1-closed, dynamic count via growBatch/shrinkBatch), §8 dispose row updated
+  (w.dispose() + dispose() wired; freeGeometry/freeTexture LIFO; events/userData still absent).
+- GAPS.md §14 gained K8 (load/TTF deferred), K9 (legacy/WGSL lights), K10 (kernel wl_batch_euler not adopted); new §16 inventory
+  table maps each optimization target before -> after -> status, plus the list of out-of-scope deferrals.

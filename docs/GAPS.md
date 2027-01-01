@@ -67,7 +67,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | AmbientLight | ✅ | GL + WGPU + Metal (M12 P1) |
 | HemisphereLight | ✅ | setEnv(top, bottom) (GL, WGPU, Metal) |
 | DirectionalLight (+ target) | ✅ GL | kernel sun light 0 + live host override: `setSun(dir, r,g,b)` / `setDirectionalLight({pos, target, color, intensity})` (dir = pos - target); probe red dir [75,8,8] |
-| PointLight | ✅ GL | `setLights({points:[{pos,color,intensity,range}]})` up to 4; FS standard/physical: inverse-square decay + range cutoff `(1-(d/r)^4)^2` + GGX spec; probe on-axis [82,8,8] red / off-axis dark |
+| PointLight | ✅ GL | `setLights({points:[{pos,color,intensity,range}]})` up to **256** on the GL standard/physical path (u_pointPos/u_pointCol[256]; campaign probe 8/8, 64/64, 256/256 applied). Legacy `u_ld` kinds (phong/basic/lambert/toon) and the WGSL host still cap at 4 (fed from the kernel `view` light block). FS: inverse-square decay + range cutoff `(1-(d/r)^4)^2` + GGX spec; probe on-axis [82,8,8] red / off-axis dark |
 | SpotLight (angle, penumbra, decay, maps/cookies) | ✅ GL (cookies waived) | `setLights({spots:[{pos,dir,color,intensity,angle,penumbra,range,decay}]})` up to 2: cone smoothstep(cosInner, cosAngle) + range/decay + GGX; probe blue [17,50,166], penumbra 0.9 -> [4,10,33], off-cone dark. Cookie/projection textures **waived** |
 | RectAreaLight (+ LTC) | ✅ GL (approximation; LTC waived) | `setLights({rects:[{pos,width,height,color,intensity,range}]})` -> rough area stand-in as an omni point at the rect centre with intensity * area * 0.25 (NOT LTC integration; probe green [20,198,40]); true LTC **waived** |
 | LightProbe (SH) | ✅ GL | `setLightProbe({sky, ground})` (hemisphere -> 2-coeff SH gradient) or explicit 9 vec3 SH L2 coefficients; FS `evalSH(N)` added to env ambient in standard/physical (probe warm [121,110,105] r>b); null clears |
@@ -101,8 +101,8 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Built-in geometry classes (Box/Sphere/Plane/Circle/Ring/Cylinder/Cone/Capsule/Torus/TorusKnot/Tube/Lathe/Extrude/Shape/Edges/Convex/Polyhedron/Parametric/Text/…) | ✅ GL | runtime builders in `host/web/wl_geo.js`: box, plane, sphere, cylinder, cone, torus, capsule, circle, ring, torusKnot, tube, lathe, polyhedron (tetra/octa/icosa/dodeca), extrude + Shape/Path, curves, edges. **Waived**: TextGeometry (TTF fonts — tracked in §6/G6), ParametricGeometry, ConvexGeometry (quickhull), bevels/holes in extrude, kernel-side built-ins beyond cube/pyramid/quad |
 | Runtime geometry creation API (BufferGeometry, setAttribute, computeVertexNormals) | ✅ GL | `host/web/wl_geo.js` builders (box, plane, sphere, cylinder, cone, torus, capsule, circle, ring, torusKnot, tube, lathe, polyhedron) + `WeBlood.addGeometry(geo, opts)` into the geo arena (MAX_MESH 16, MAX_MAT 8 per process; rebuilds GL tables → create textures after geometry; pass `{material: id}` to reuse a material slot) |
 | Indexed + non-indexed geometry, u16/u32 indices | ✅ GL | runtime: any index array accepted (u16/u32) packed as u16 pairs into the kernel index arena (MAX_MESH 16); non-indexed auto-expanded; glTF encoder emits u16 (u32 emission waived) |
-| Instancing / InstancedMesh | ✅ | kernel instancing (MAX_INST 4096) + per-frame transforms |
-| InstancedMesh count changes / per-instance colours | ⚠ waived | per-instance tint works (pale — K1 in §14); count fixed at spawn (no dynamic count change) — explicitly waived, kernel entity slots fixed |
+| Instancing / InstancedMesh | ✅ | kernel instancing, ENT_CAP/MAX_INST 524,288 + static GPU store as TEXTURE_2D_ARRAY (3×16384×N, quat/scale/tint per slot). External cubes ramp: **320,000 max N @60fps** (beats three-instanced 288,000, 91% of playcanvas 352,000) |
+| InstancedMesh count changes / per-instance colours | ✅ | bulk batch API: `spawnBatch(mesh,n)`, `setBatchTransforms`, `growBatch`/`shrinkBatch`, `setBatchEuler`/`setBatchEulerConst`/`setBatchEulerTint`; per-instance tint via `instanceColor`/setTint (K1 closed). 10k Euler rewrite 0.3 ms med / p95 0.4 / 0.16 MiB per frame (three 0.3 / 1.6–4.1 / 0.61) |
 | LOD | ✅ host-side (kernel LOD waived) | LOD selection done in host scene code (same as the three.js examples, which swap children by camera distance); no kernel LOD — waived |
 | SkinnedMesh / Skeleton / Bone | ✅ | GL only (64 bones, 2-clip blend) |
 | BufferGeometry utils (merge, toNonIndexed, computeTangents) | ✅ GL | `merge(geos)`, `toNonIndexed(g)`, `computeVertexNormals(g)`, `computeTangents(g)` in wl_geo.js |
@@ -151,7 +151,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Layers | ❌ | — |
 | Frustum culling | ✅ | kernel culling per entity (MESH_RADIUS) |
 | Helpers (GridHelper, AxesHelper, BoxHelper, CameraHelper …) | ❌ | — |
-| Events / userData / dispose patterns | ❌ | — |
+| Events / userData / dispose patterns | ⚠ partial | `w.dispose()` and the three-compat `dispose()` are wired; runtime arena free API `freeGeometry(m)` / `freeTexture(slot)` (LIFO rewind of the geo cursor + GL delete) → soak resident flat 0.31 MB (was grow-only). EventDispatcher / userData still ❌ |
 | Scene background colour / texture / cube | ⚠ | clearCol (colour) only |
 | Fog / FogExp2 | ✅ GL | linear fog baked in kernel view (`setFog(far,r,g,b)`) + FogExp2 (`setFogExp2(density,r,g,b)`: FS `1-exp(-d^2·|cam-wp|^2)` distance fog, overrides linear when density>0; default off, golden-safe) |
 | scene.overrideMaterial / scene.environment | ❌ | env set globally via setEnv/setEnvMap |
@@ -276,6 +276,9 @@ must be added in the same commit as each new GL feature.
 | K5 | ABI v12 ENT_CAP=2048 resize diverged native vs wasm checksum; reverted, kept at ENT_CAP 4096 | CLOSED (reverted) — documented in git history; check-pins native/wasm checksum 334276854849676808 match |
 | K6 | Map size/uniform slots: GL FS has AO/emissive slots not surfaced in the material API | CLOSED 2026-12-31 (G13) — `setMaterial(m,{maps:{ao, emis, nrm, mr, bump, alpha, matcap, env, disp}})` accepts the slots and `material(m).maps` returns them (raw material record); G1 loader also fills aoSlot/emisSlot |
 | K7 | `bench/examples.html` full 20-scenario paired suite exceeds a 420 s agent tool cap (~8 min) | DOCUMENTED 2026-12-31 (G13) — run in chunks via `only=id1,id2`; per-scenario blocks are B=200/R=20 paired+drained |
+| K8 | Load/TTF: headed Chrome warm load 54–58 ms vs three 10–17 ms; TTF 74–81 vs 41–54 ms | OPEN — DEFERRED by user 2027-01-01. Gap is `initGL` 25–37 ms compiling the single big PBR fragment shader (three defers/splits programs). `afterGL` is now ~0.1 ms (first-reset fill skip); `KHR_parallel_shader_compile` overlap and kind-splitting gave no gain (standard/physical kinds dominate the source). A real fix needs lazily compiled per-material-family programs — risks the bit-exact GL/native golden hashes; user chose not to do the shader redesign for now. |
+| K9 | Point lights: legacy `u_ld` kinds (phong/basic/lambert/toon) + WGSL host cap at 4 | OPEN — GL standard/physical path is 256 (`u_pointPos[256]`). Widening legacy needs the kernel `view` light block (V_LIGHTS/LIGHTS_FLOATS) resized + checksum re-pin; WGSL has no point-light uniform path. |
+| K10 | Kernel-side `wl_batch_euler` export | CLOSED (not adopted) — fits the 64 KB gate at 65,475 B with a packed slice + Bhaskara sin + host dirty bookkeeping, but measured 1.6–1.8 ms vs 1.4–1.6 host; bottleneck is the state staging/upload pipeline, not trig. Reverted to keep the kernel at 63,500 B. |
 
 ## 15. Related docs
 
@@ -618,3 +621,24 @@ in the entries above; WebGPU golden pin 0x92cd3d0bb5ac71bd held throughout with 
 - **MSL parity** of every WGSL addition above (shadows, RT breadth/MSAA/MRT, post/bloom, GPGPU, sky,
   alpha blend, log depth, point/rect lights, overlays) — native host still has the single static pipeline
   and single texture binding.
+
+
+## 16. Optimization campaign inventory (2027-01-01) — gaps audit vs three.js r160
+Final verification state: pins 55/55, checksum 16367279243278034440, GL golden 0xd6939835f4fba2af, native golden 0x92cd3d0bb5ac71bd (match=YES),
+ABI 24, kernel 63,500 B (<=64 KB gate), games unmodified (Turbo Tour 396 frames / 0 errors), 25-scenario paired suite 25/25.
+
+| target | before | after | status |
+|---|---|---|---|
+| 1 entity capacity | ENT_CAP 4096 hard ceiling; external max N 4,096 | ENT_CAP/MAX_INST 524,288; external **320,000 max N @60fps** (three-instanced 288,000, littlejs-instanced 288,000, playcanvas 352,000) | CLOSED — beats three-instanced |
+| 2 dynamic instancing 10k | 4096 entities 0.9 ms med | bulk Euler API 0.3 ms med / p95 0.4 / 0.16 MiB per frame (three 0.3 / 1.6–4.1 / 0.61) | CLOSED — median tie, p95 + bytes win |
+| 3 point lights 8/64/256 | setLights cap 4 | GL standard/physical cap **256** (probe 8/8, 64/64, 256/256 applied) | CLOSED on GL PBR path; legacy kinds + WGSL remain 4 (K9) |
+| 4 load/init <=23 ms, TTF faster | load 40.2 vs 23.1; TTF 50.7 vs 54.7 | afterGL 0.0–0.2 ms; headed Chrome load 54–58 vs 10–17; TTF 74–81 vs 41–54 | OPEN — DEFERRED by user (K8, needs shader redesign) |
+| 5 grow-only arenas | 24 geo+tex adds 2.25→3.85 MB, never shrinks | freeGeometry/freeTexture LIFO rewind wired to dispose(); soak resident 0.31 MB flat | CLOSED |
+| 6 VRAM proxy | 12.96 MB init vs three 10.55 | 11.36 MB init (parity), 11.58 vs 72.19 MB end | CLOSED |
+| 7 keep wins | 500/2000 CPU 0.1/0.2 vs 0.3/0.9 ms | kept (208–514× fewer calls), payload 79 vs 258 KB gzip, heap end 2.78 vs 75.78 MB, GPU 0.099 vs 0.496 ms | CLOSED |
+| 8 external same-N | weblood 1.40 ms @4096 (cap-bound) | render CPU 1.70 = three-instanced 1.70; max N 320k vs 288k | CLOSED |
+| final TL;DR + Telegram | — | bench/BENCHMARKS.md "FINAL TL;DR", Telegram sent EXIT=0 | CLOSED |
+
+Out of scope / still waived or deferred elsewhere in this file (unchanged by the campaign): WebGPU/Metal parity debt (G14/G15),
+Draco/meshopt/sparse/TTF-outline loaders (G19), Reflector/SSAO/gizmos/scene-graph API (G20), WebXR/audio playback/physics/workers (G18),
+cube/array RTs, shadow cookies, multi-light shadows, RectAreaLight LTC, kernel cap lifts beyond ENT_CAP, morph colour targets, slerp.

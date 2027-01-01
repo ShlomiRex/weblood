@@ -153,8 +153,8 @@ stress tests (perf canaries). Live: https://threejs.org/examples/ · https://git
 | rAF FPS | ✅ (vsync-capped) | misleading as ranking | report as secondary only |
 | GPU time | ❌ | none | EXT_disjoint_timer_query_webgl2 / WebGPU timestamps |
 | Draw calls / triangles | ✅ render-info probes | ✅ | already in report JSON |
-| Static geometry capacity (max cubes at 60 fps) | ❌ (max 4000 instances) | 100k/1M | three `webgl_instancing_performance`, Residen3d, webgl-engine-bench |
-| Dynamic instancing bandwidth | partial (instancing_dynamic_3375) | MiB/frame, ms upload | Residen3d |
+| Static geometry capacity (max cubes at 60 fps) | ✅ 320,000 max N @60fps (beats three-instanced 288,000; playcanvas 352,000; littlejs-instanced 288,000) — was 4,000 before the optimization campaign | 100k/1M | three `webgl_instancing_performance`, Residen3d, webgl-engine-bench |
+| Dynamic instancing bandwidth | ✅ 10k Euler rewrite 0.3 ms med / p95 0.4 / 0.16 MiB per frame (three 0.3 / 1.6–4.1 / 0.61) — bulk batch API (`be10`) | MiB/frame, ms upload | Residen3d |
 | Scene-graph objects capacity | ❌ | max separate meshes | driftengine/endel K2, mvaligursky |
 | Lights capacity | ❌ | max lights at budget | endel K4, driftengine |
 | Skinning capacity | partial (animation scenarios) | crowd / crossfade | endel K6 |

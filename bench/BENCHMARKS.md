@@ -1,5 +1,11 @@
 # Benchmarks — protocol & results
 
+> **NOTE (2027-01-01):** sections below dated 2026-12-31 are the *pre-optimization* campaign snapshots (weblood capped at
+> 4096 entities, lights capped at 4, 12.96 MB VRAM, 0.74 ms GPU, etc.) kept for history/ratios. The current numbers are in
+> "postoptimization pass ..." sections from pass 1 onward and in **FINAL TL;DR — optimization campaign vs three.js r160**
+> (capacity 320,000 max N @60fps; 10k dynamic 0.3 ms / 0.16 MiB; lights 8/64/256; VRAM 11.36 MB; GPU 0.099 @2048;
+> heap end 2.78 vs 75.78 MB). Raw JSON: `bench/results/2027-01-01-postopt*.json` and `oss-webgl-engine-bench-cubes-quick.json`.
+
 Everything here is re-runnable: `node bench/port_server.mjs` (asset bake server, :8140) and any static
 server on :8131 serving the repo root.
 
