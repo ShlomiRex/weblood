@@ -1,0 +1,77 @@
+{
+ "schema": "weblood.e2e/1",
+ "date": "2027-01-01",
+ "rows": [
+  {
+   "lvl": "L0",
+   "name": "kernel build (0 imports, exports, gate)",
+   "ok": true,
+   "ms": 61,
+   "tail": null
+  },
+  {
+   "lvl": "L1",
+   "name": "kernel tests (blood test)",
+   "ok": true,
+   "ms": 13,
+   "tail": null
+  },
+  {
+   "lvl": "L2",
+   "name": "ABI contract (all exports valid+edge)",
+   "ok": true,
+   "ms": 61,
+   "tail": null
+  },
+  {
+   "lvl": "L3",
+   "name": "doc drift + doctest + walkthrough",
+   "ok": true,
+   "ms": 1120,
+   "tail": null
+  },
+  {
+   "lvl": "L4",
+   "name": "pins: checksum + native golden + tests",
+   "ok": true,
+   "ms": 1418,
+   "tail": null
+  },
+  {
+   "lvl": "L5",
+   "name": "games/** unmodified manifests",
+   "ok": true,
+   "ms": 148,
+   "tail": null
+  },
+  {
+   "lvl": "L6",
+   "name": "determinism: hash(600) + check-sums + replay",
+   "ok": true,
+   "ms": 5596,
+   "tail": null
+  },
+  {
+   "lvl": "L7",
+   "name": "tool tests: CLI, scanner, converter, verify, corpus, matrix",
+   "ok": true,
+   "ms": 1592,
+   "tail": null
+  },
+  {
+   "lvl": "L8",
+   "name": "agent-eval grader (fast gates)",
+   "ok": true,
+   "ms": 56,
+   "tail": null
+  },
+  {
+   "lvl": "L9",
+   "name": "budgets: size + ECS micro (10k<=0.35ms)",
+   "ok": true,
+   "ms": 181,
+   "tail": null
+  }
+ ],
+ "failed": 0
+}
