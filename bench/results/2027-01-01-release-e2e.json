@@ -1,0 +1,136 @@
+{
+ "schema": "weblood.release-e2e/1",
+ "date": "2027-01-01",
+ "abi": 31,
+ "kernelBytes": 95753,
+ "checks": [
+  {
+   "id": "e2e_offline",
+   "ok": true,
+   "detail": "e2e: 10/10 levels pass"
+  },
+  {
+   "id": "abi_mirrors_agree",
+   "ok": true,
+   "detail": "host=31 wgpu=31 kernel=31 doc=31"
+  },
+  {
+   "id": "artifact:host/web/wl.wasm",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:host/web/wl.js",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:host/web/wl_wgpu.js",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:host/web/wl_controls.js",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:host/web/wl_hud.js",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:host/web/wl_scene_bridge.js",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:games/three-compat/three.module.js",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:scripts/build-kernel.sh",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:kernel/ecs/components.toml",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:docs/ABI.md",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:docs/PLAN_BEVY_TRANSITION.md",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:docs/STATUS.md",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:site/llms.txt",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:site/llms-full.txt",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:templates/minimal/game.js",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:templates/orbit/game.js",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:templates/inspector/game.js",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:play-weblood-games-fps.html",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:play-weblood-cannon-fps.html",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:play-weblood-turbo.html",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:play-weblood-catapult.html",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "artifact:play-weblood-sunny.html",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "kernel_size_gate",
+   "ok": true,
+   "detail": "95753 bytes (< 160 KB per user sign-off 2027-01-02; performance-only gate)"
+  }
+ ],
+ "passed": 25,
+ "total": 25,
+ "ok": true
+}
