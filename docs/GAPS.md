@@ -151,7 +151,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Layers | ❌ | — |
 | Frustum culling | ✅ | kernel culling per entity (MESH_RADIUS) |
 | Helpers (GridHelper, AxesHelper, BoxHelper, CameraHelper …) | ❌ | — |
-| Events / userData / dispose patterns | ⚠ partial | `w.dispose()` and the three-compat `dispose()` are wired; runtime arena free API `freeGeometry(m)` / `freeTexture(slot)` (LIFO rewind of the geo cursor + GL delete) → soak resident flat 0.31 MB (was grow-only). EventDispatcher / userData still ❌ |
+| Events / userData / dispose patterns | ✅ | `EventDispatcher` exported from the shim (`addEventListener`/`removeEventListener`/`dispatchEvent`/`hasEventListener` + `on`/`off`), mixed into Object3D, Material, Texture, BufferGeometry; `added`/`removed` dispatched on add/remove; `userData` on all four; `onBeforeRender(renderer, scene, camera, geometry, material, group)` hook invoked in the shim's scene walk (default no-op, onAfterRender default present); `w.dispose()` + shim `dispose()` + `freeGeometry`/`freeTexture` LIFO wired (soak resident flat 0.31 MB) |
 | Scene background colour / texture / cube | ⚠ | clearCol (colour) only |
 | Fog / FogExp2 | ✅ GL | linear fog baked in kernel view (`setFog(far,r,g,b)`) + FogExp2 (`setFogExp2(density,r,g,b)`: FS `1-exp(-d^2·|cam-wp|^2)` distance fog, overrides linear when density>0; default off, golden-safe) |
 | scene.overrideMaterial / scene.environment | ❌ | env set globally via setEnv/setEnvMap |

@@ -519,3 +519,11 @@ blending sorted pass, morph) are explicitly deferred with dated reasons in GAPS 
 - **G19**: Draco/meshopt/sparse/quantization/gpu-instancing/TTF/multi-material OBJ deferred (G19-rem).
 
 - **post/bloom perf fix 2026-12-31**: `renderChain` caches ping-pong render targets per size (`_chainBufs`) instead of allocating 4 RTs every frame; GL post_bloom 0.720→0.044 ms (1.69× vs three).
+
+
+- **Quick-wins item 2 — shim EventDispatcher + userData + onBeforeRender**: `EventDispatcher` class exported from `games/three-compat/three.module.js`
+  with `addEventListener`/`removeEventListener`/`dispatchEvent`/`hasEventListener` (+ `on`/`off` aliases), mixed into Object3D, Material,
+  Texture and BufferGeometry; `added`/`removed` events fired from Object3D.add/remove; `userData` object on all four classes;
+  `onBeforeRender(renderer, scene, camera, geometry, material, group)` called for meshes/instanced/points during the shim's scene walk
+  (default no-op alongside `onAfterRender`). Probe: added/removed/custom/has/off all pass; games Turbo Tour (95 frames) and
+  Catapult & Blade (164 frames) run with 0 errors.

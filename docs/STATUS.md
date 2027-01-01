@@ -265,3 +265,9 @@ ANGLE Metal M1, 1280x720 DPR=1). Medians: dc500 0.1 vs 0.4 ms (2 vs 416 calls), 
 52.7 (tie). JS heap noisy across tabs (7.1 med, 3.3-75.7) — K2 GC variance, noted. External cubes ramp re-run after hybrid-trig fix:
 weblood 288,000 x3 vs three-instanced 256,000 x3 (ref CPU parity 1.35-1.70 vs 1.45-1.60), 90-100% of playcanvas. FINAL TL;DR rewritten.
 Pins 55/55 green, goldens match, games unmodified.
+
+
+## Quick-wins goal, item 2 — shim EventDispatcher/userData/onBeforeRender (2027-01-02)
+games/three-compat/three.module.js: EventDispatcher mixin (add/remove/dispatch/has + on/off) on Object3D, Material, Texture, BufferGeometry;
+added/removed events from add/remove; userData on all four; onBeforeRender hook in the mesh sync walk. Probes green; Turbo 95 frames,
+Catapult 164 frames, 0 errors; games unmodified.

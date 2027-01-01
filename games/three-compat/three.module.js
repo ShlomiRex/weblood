@@ -199,8 +199,26 @@ export class Clock {
 
 // ── scene graph ─────────────────────────────────────────────────────────────
 let _oid = 0;
-export class Object3D {
+export class EventDispatcher {
+  addEventListener(type, listener) {
+    if (!listener) return; if (!this._listeners) this._listeners = {};
+    const l = (this._listeners[type] || (this._listeners[type] = []));
+    if (l.indexOf(listener) < 0) l.push(listener);
+  }
+  hasEventListener(type, listener) { const l = this._listeners && this._listeners[type]; return !!l && l.indexOf(listener) >= 0; }
+  removeEventListener(type, listener) { const l = this._listeners && this._listeners[type]; if (!l) return; const i = l.indexOf(listener); if (i >= 0) l.splice(i, 1); }
+  dispatchEvent(event) {
+    const l = this._listeners && this._listeners[event.type]; if (!l || !l.length) return;
+    event.target = this;
+    for (const fn of l.slice()) { try { fn.call(this, event); } catch (e) { console.error('[three-compat] event listener error:', e); } }
+  }
+}
+EventDispatcher.prototype.on = EventDispatcher.prototype.addEventListener;
+EventDispatcher.prototype.off = EventDispatcher.prototype.removeEventListener;
+
+export class Object3D extends EventDispatcher {
   constructor() {
+    super();
     this.id = ++_oid; this.uuid = MathUtils.generateUUID(); this.name = ''; this.type = 'Object3D';
     this.position = new Vector3(); this.rotation = { x: 0, y: 0, z: 0, _order: 'XYZ', set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }, setFromQuaternion() {}, copy(r) { this.x = r.x; this.y = r.y; this.z = r.z; return this; } };
     this.scale = new Vector3(1, 1, 1); this.up = new Vector3(0, 1, 0);
@@ -209,8 +227,9 @@ export class Object3D {
     this.matrix = new Matrix4(); this.matrixWorld = new Matrix4(); this.quaternion = { x: 0, y: 0, z: 0, w: 1 }; this.layers = new Layers(); this.frustumCulled = true;
     this._target = null; this._wp = new Vector3(); this._wq = [0, 0, 0, 1]; this._ws = new Vector3(1, 1, 1);
   }
-  add(...objs) { for (const o of objs.flat()) { if (!o) continue; if (o.parent) o.parent.remove(o); o.parent = this; this.children.push(o); } return this; }
-  remove(...objs) { for (const o of objs) { const i = this.children.indexOf(o); if (i >= 0) { this.children.splice(i, 1); o.parent = null; } } return this; }
+  onBeforeRender() { } onAfterRender() { }
+  add(...objs) { for (const o of objs.flat()) { if (!o) continue; if (o.parent) o.parent.remove(o); o.parent = this; this.children.push(o); if (o.dispatchEvent) o.dispatchEvent({ type: 'added', object: o, parent: this }); } return this; }
+  remove(...objs) { for (const o of objs) { const i = this.children.indexOf(o); if (i >= 0) { this.children.splice(i, 1); o.parent = null; if (o.dispatchEvent) o.dispatchEvent({ type: 'removed', object: o, parent: this }); } } return this; }
   traverse(fn) { fn(this); for (const c of this.children) c.traverse(fn); }
   traverseVisible(fn) { if (!this.visible) return; fn(this); for (const c of this.children) c.traverseVisible(fn); }
   lookAt(x, y, z) {
@@ -457,8 +476,8 @@ export class Matrix4 extends Float32Array {
     return this;
   }
 }
-export class BufferGeometry {
-  constructor() { this.attributes = {}; this.index = null; this.groups = []; this.userData = {}; this._wl = null; this.drawRange = { start: 0, count: Infinity }; }
+export class BufferGeometry extends EventDispatcher {
+  constructor() { super(); this.attributes = {}; this.index = null; this.groups = []; this.userData = {}; this._wl = null; this.drawRange = { start: 0, count: Infinity }; }
   dispose() {
     if (this._wl && this._wlEng && this._wlEng.freeGeometry) {
       const ids = Array.from(this._wl.values()).sort((a, b) => b - a);
@@ -609,8 +628,9 @@ export class IcosahedronGeometry extends BufferGeometry { constructor(r = 1) { s
 export class TetrahedronGeometry extends BufferGeometry { constructor(r = 1) { super(); return geoOf(G.polyhedron('tetra', r)); } }
 
 // ── materials ───────────────────────────────────────────────────────────────
-export class Material {
+export class Material extends EventDispatcher {
   constructor(o = {}) {
+    super();
     this.isMaterial = true; this.id = ++_oid; this.uuid = MathUtils.generateUUID();
     this.userData = o.userData ? Object.assign({}, o.userData) : {};
     this.color = new Color(o.color !== undefined ? o.color : 0xffffff);
@@ -703,8 +723,8 @@ export class Fog {
 export class FogExp2 {
   constructor(color = 0xffffff, density = 0.00025) { this.isFogExp2 = true; this.color = new Color(color); this.density = density; }
 }
-export class Texture {
-  constructor(image) { this.isTexture = true; this.image = image; this.needsUpdate = false; this.colorSpace = ''; this.userData = {}; this.wrapS = ClampToEdgeWrapping; this.wrapT = ClampToEdgeWrapping; this.anisotropy = 1; this.flipY = true; this.repeat = new Vector2(1, 1); this.offset = new Vector2(0, 0); this.__slot = undefined; }
+export class Texture extends EventDispatcher {
+  constructor(image) { super(); this.isTexture = true; this.image = image; this.needsUpdate = false; this.colorSpace = ''; this.userData = {}; this.wrapS = ClampToEdgeWrapping; this.wrapT = ClampToEdgeWrapping; this.anisotropy = 1; this.flipY = true; this.repeat = new Vector2(1, 1); this.offset = new Vector2(0, 0); this.__slot = undefined; }
   dispose() {
     const r = window.__threeCompat && window.__threeCompat.renderer;
     const w = r && r._engine;
@@ -1106,6 +1126,11 @@ export class WebGLRenderer {
     scene.traverse((o) => {
       if (o === scene || o.isLight || o.isCamera) return;
       if (o.isMesh && (o.name === 'sky' || o.renderOrder <= -999)) return;
+      if (o.isMesh || o.isPoints || o.isInstancedMesh) {
+        if (o.onBeforeRender && o.onBeforeRender !== Object3D.prototype.onBeforeRender) {
+          try { o.onBeforeRender(this, scene, this._camera, o.geometry, o.material, null); } catch (e) { this._gap('onBeforeRender: ' + (e && e.message)); }
+        }
+      }
       if (o.isInstancedMesh) this._syncInstances(o, seen);
       else if (o.isMesh) this._syncMesh(o, seen);
       else if (o.isPoints) this._syncPoints(o, seen);
