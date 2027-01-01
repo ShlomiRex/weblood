@@ -10,7 +10,13 @@ export class InspectorHud {
     el.id = opts.id || 'wl-hud';
     document.body.appendChild(el);
     this.el = el;
+    // optional toggle key (press to hide/show); pass toggleKey: null to disable
+    this.toggleKey = opts.toggleKey === undefined ? 'h' : opts.toggleKey;
+    this.select = opts.select === undefined ? -1 : (opts.select | 0);
+    this._onKey = (e) => { if (this.toggleKey && e.key && e.key.toLowerCase() === String(this.toggleKey).toLowerCase()) el.style.display = el.style.display === 'none' ? '' : 'none'; };
+    if (this.toggleKey) addEventListener('keydown', this._onKey);
   }
+  setSelect(i) { this.select = i | 0; }
   update(nowMs = performance.now()) {
     this.frames++;
     const dt = nowMs - this._last; this._last = nowMs;
@@ -25,7 +31,8 @@ export class InspectorHud {
         const p = ex.phases, n = Math.min(this.rows, ex.count), rec = ex.rec, lines = [];
         for (let i = 0; i < n; i++) {
           const o = i * 12, ph = i < p.opaque ? 'opaque' : (i < p.opaque + p.transparent ? 'transp' : 'overlay');
-          lines.push(`#${i} m${rec[o] | 0} (${rec[o + 2].toFixed(2)},${rec[o + 3].toFixed(2)},${rec[o + 4].toFixed(2)}) ${ph}`);
+          const sel = i === this.select ? ' *' : '';
+          lines.push(`#${i} m${rec[o] | 0} (${rec[o + 2].toFixed(2)},${rec[o + 3].toFixed(2)},${rec[o + 4].toFixed(2)}) ${ph}${sel}`);
         }
         table = n ? '\n' + lines.join('\n') : '';
       }
@@ -35,5 +42,5 @@ export class InspectorHud {
     try { if (performance.memory) heap = ` heap ${(performance.memory.usedJSHeapSize / 1048576).toFixed(1)}MB`; } catch (_) {}
     this.el.textContent = `frames ${this.frames}  fps ${fps.toFixed(1)}\nentities ${this.ecs.alive()}\n${exLine}\n${rLine}${heap}${table}`;
   }
-  destroy() { this.el.remove(); }
+  destroy() { if (this.toggleKey) removeEventListener('keydown', this._onKey); this.el.remove(); }
 }
