@@ -3928,7 +3928,9 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    this.textures = [wt];
+    // Preserve already-uploaded textures across re-init (geo grow / _growGeo re-invokes initGL): resetting the
+    // array wiped every earlier GLB's textures while _glbTexBase kept advancing -> white albedo for all but the last doc.
+    if (!this.textures || this.textures.length === 0) this.textures = [wt]; else this.textures[0] = wt;
 
     // one VAO per mesh, built from the geo region (vertex = pos3 + nrm3 + uv2)
     this.meshes = [];
