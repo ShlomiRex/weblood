@@ -810,6 +810,9 @@ export class Weblood {
         return { wrap: [glTFWrap[sm.wrapS] !== undefined ? glTFWrap[sm.wrapS] : 'repeat', glTFWrap[sm.wrapT] !== undefined ? glTFWrap[sm.wrapT] : 'repeat'], filter: glTFFilter[sm.minFilter] || 'trilinear' };
       };
       this.texInfo = this.texInfo || [];
+      // Multiple glTF loads in one engine: each doc's images[] start at slot 1 locally, so upload
+      // this doc's textures at an accumulating base and offset its materials' slots to match.
+      const texBase = this._glbTexBase | 0;
       for (let i = 0; i < bitmaps.length; i++) {
         if (!bitmaps[i]) continue;
         const t = gl.createTexture();
@@ -820,11 +823,12 @@ export class Weblood {
         gl.generateMipmap(gl.TEXTURE_2D);
         const sinfo = samplerFor(i);
         this._texParams(t, sinfo);
-        this.texInfo[i + 1] = this._normTexInfo(sinfo);
+        this.texInfo[texBase + i + 1] = this._normTexInfo(sinfo);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-        this.textures[i + 1] = t;
+        this.textures[texBase + i + 1] = t;
         this.glMem.tex += Math.round(bitmaps[i].width * bitmaps[i].height * 4 * 1.33);
       }
+      this._glbTexBase = texBase + bitmaps.length;
       this.gltfBitmaps = null;        // decoded images are freed once uploaded
       // map doc materials to kernel material ids (built-in 2 + previously loaded):
       // match by baseColor texture slot; record AO/emissive slots + metal/rough.
@@ -832,8 +836,15 @@ export class Weblood {
       const newCount = (this.geo[ABI.G_MAT_COUNT] | 0) - 2 - firstNew;
       for (let k = 0; k < newCount; k++) {
         const matIx = 2 + firstNew + k;
-        const texSlot = this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + ABI.MAT_TEX] | 0;
-        const md = extra.find(e => e.base + 1 === texSlot) || extra[Math.min(k, extra.length - 1)] || { ao: 0, emis: 0, nrm: 0, metal: 0, rough: 1 };
+        const relSlot = this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + ABI.MAT_TEX] | 0;
+        let md = extra.find(e => e.base + 1 === relSlot) || extra[Math.min(k, extra.length - 1)] || { ao: 0, emis: 0, nrm: 0, metal: 0, rough: 1 };
+        // base-colour slot: derive from the doc's baseColorTexture source image (kernel slot may be default 2),
+        // then offset by this doc's texture base; AO/emissive/normal/MR slots are local 1-based -> offset too.
+        const baseRel = (md.base != null && md.base >= 0) ? md.base + 1 : relSlot;
+        if (texBase || baseRel !== relSlot) {
+          this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + ABI.MAT_TEX] = baseRel + texBase;
+          md = Object.assign({}, md, { ao: md.ao ? md.ao + texBase : md.ao, emis: md.emis ? md.emis + texBase : md.emis, nrm: md.nrm ? md.nrm + texBase : md.nrm, mr: md.mr ? md.mr + texBase : md.mr, base: (md.base != null && md.base >= 0) ? md.base + texBase : md.base });
+        }
         md.matIx = matIx;
         this.matExtra[matIx] = { aoSlot: md.ao, emisSlot: md.emis, nrmSlot: md.nrm || 0, mrSlot: md.mr || 0, metal: md.metal, rough: md.rough };
         { const d = this._mat(matIx);
