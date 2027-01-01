@@ -1,0 +1,413 @@
+<!-- docs/agents/README.md -->
+# weblood — AI agent guide (read me first)
+
+Goal: let an agent build, port, verify and benchmark weblood games without guessing APIs.
+Every snippet here is either a full file in `examples/` or a short fragment checked by
+`node scripts/doctest.mjs` (W7.6, in progress). **Check the current implementation state** at the
+bottom before assuming a planned feature exists.
+
+## 1. Pick a lane
+
+| Lane | When | Where |
+|---|---|---|
+| **A. Blood-native ECS** | new game, engine in Blood (zero-import wasm kernel) | `write-a-game-blood.md`, `api/ecs.md`, `api/abi.md` |
+| **B. three.js conversion — B0 (available now)** | run an unmodified three.js page on weblood via the shim | `convert-threejs.md` (B0 section) |
+| **B1 (ECS-native JS) / B2 (Blood scaffold)** | planned (`weblood convert`); not shipped yet | `convert-threejs.md` roadmap |
+
+## 2. Bootstrap commands
+
+```sh
+cd ~/Desktop/Projects/weblood
+export PATH="$HOME/.local/blood:$PATH"
+blood check && blood test                 # kernel unit tests (currently 69)
+./scripts/build-kernel.sh                 # 0 imports, export allow-list, size gate (<= 96 KB)
+./scripts/check-pins.sh                   # tests + checksum + native golden match=YES
+node scripts/gen_ecs.mjs --check          # generated ECS files up to date
+node scripts/gen-agent-docs.mjs --check   # this API reference up to date
+node tests/abi/abi-contract.mjs           # every ABI export valid+edge (41 assertions)
+scripts/check-game-unmodified.sh          # games/** untouched
+```
+Static server: `python3 -m http.server 8131` in the repo root (weblood side; the three baseline
+runs on :8132; the save server on :8140). Visit `/sw-helper.html` once before any `play-weblood-*.html`
+page. Headless rAF is throttled (~8–10 fps): measure CPU/GPU medians, never fps.
+
+## 3. Current state (what really exists — 2027-01-02)
+
+- Kernel ECS (ABI 25): components/resources/events/prefabs/queries/systems declared in
+  `kernel/ecs/components.toml`, codegen `scripts/gen_ecs.mjs` → `kernel/ecs/gen/*.blood`;
+  `kernel/ecs/{world,query,commands,resources,events,schedule,systems,extract}.blood`.
+- Exports: `wl_ecs_init`, `wl_world_spawn_bundle/despawn/add/set/get/alive_count`,
+  `wl_schedule_run`, `wl_extract` (RenderExtract v1: header + 12-float records) + legacy `wl_*`.
+- Host: `host/web/wl.js` `WeBlood.load(canvas)` + `ecsInit(w, cap)` + `examples/28-ecs-world/`.
+- Compat: 5 unmodified three.js games run via `games/three-compat/three.module.js` + `sw-three.js`.
+- NOT yet shipped (planned in `docs/PLAN_BEVY_TRANSITION.md`): `weblood` CLI/templates (W5),
+  `weblood convert` / `weblood scan` (W6), App/Plugin builder + change ticks + hooks + states (P1),
+  render phases (P2), desktop wgpu host (P3), Bevy suite (P4), agent eval (W7.7).
+
+## 4. Verification contract (how you prove success)
+
+- Kernel tests: `blood test` (tests live in the same `.blood` files: `test "name" { ... }`).
+- Browser probe: pages expose `window.__demo = {frames, err, info, cam?}`; shim games expose
+  `__threeCompat = {frames, errors, gaps, stats, cam}`. Assert on `frames > N`, `errors.length == 0`,
+  `gaps.length == 0`, `gl.getError() == 0` — never on a screenshot by eye.
+- Perf: paired+drain protocol only (order-balanced 200-frame blocks, R>=3, `gl.finish()` + 1x1
+  `readPixels` drain, medians, 1280x720 DPR1, GPU string recorded). Stats helpers:
+  `bench/matrix/stats.mjs` (`median`, `p95`, `mannWhitney`, `compare`).
+- Never edit `games/**`, never edit pins/goldens/tests to pass a gate, never tune a scenario for weblood.
+  When a gate fails: fix the cause or revert and report.
+
+## 5. Read next
+
+- `pitfalls.md` — the silent killers (read before debugging any black frame).
+- `GLOSSARY.md` — entity/component/query/system/schedule/extract/phase/B0-B2.
+- `api/ecs.md`, `api/abi.md` — generated reference (do not edit those files).
+- `write-a-game-blood.md` — build a game on the current ECS + ABI.
+- `convert-threejs.md` — run a three.js page (B0) and the B1/B2 roadmap.
+
+---
+
+<!-- docs/agents/GLOSSARY.md -->
+# Glossary
+
+- **entity**: a 1-based f32 handle `(gen*cap + slot) + 1`; 0 means none. Slot reuse bumps gen.
+- **component**: a generated f32 column (id at `wl.ecs.gen.COMP_<Name>`, stride = field count).
+- **resource**: a singleton f32 record (Time, Input, GameState, ActiveCamera).
+- **event**: double-buffered ring per event id (push in a system, `schedule.run` ages at frame end).
+- **query**: generated slot iterator over entities that have all read/write/with components and none
+  of the without ones (`q_<Name>_first/next/count` + `q_<Name>_col_<Comp>`).
+- **system**: a function `(mut w, cap, mut r, mut ev, mut q, dt)` declared in `[[system]]` with a set,
+  access sets, ordering edges and an `impl`.
+- **schedule**: static order computed at codegen (sets First → FixedUpdate → Update → PostUpdate →
+  Extract; edges; conflicts rejected). `wl.ecs.schedule.run` executes it.
+- **commands / ApplyDeferred**: deferred structural edits (`OP_SPAWN/DESPAWN/ADD/REMOVE/SET`) applied at
+  a barrier by `apply_deferred` / `wl.ecs.commands.apply`.
+- **extract / RenderExtract**: flat packet built from ECS (`[mesh, material, pos, quat, scale]` records)
+  that hosts read to draw — hosts never read ECS internals.
+- **phase**: render passes consuming the extract (P2: shadow → opaque → transparent → overlay → post).
+- **drawlist**: legacy kernel render command buffer (grid/instancing path, `wl_render`).
+- **batch / overlay**: host instancing batch APIs / line-point overlays.
+- **prefab**: named component bundle with default values (1-based through `wl_world_spawn_bundle`).
+- **golden**: framebuffer hash pin (GL `0xd6939835f4fba2af`, native/WGSL `0x92cd3d0bb5ac71bd`).
+- **paired+drain**: order-balanced 200-frame blocks, `gl.finish()`+1x1 readPixels drain, medians.
+- **B0 / B1 / B2**: three.js conversion levels — B0 unmodified page via shim runtime; B1 ECS-native
+  JS/TS scaffold; B2 Blood-native scaffold (see `convert-threejs.md`).
+
+---
+
+<!-- docs/agents/pitfalls.md -->
+# weblood pitfalls — symptom → cause → fix (read before debugging)
+
+## Silent killers (black frame or no-op, often with GL error 0)
+
+1. **Black frame, GL error 0, only untextured materials broken** → a `sampler2D` uniform left at its
+   default unit 0 collides with `u_static` (sampler2DArray, unit 0); `drawElementsInstanced` fails
+   with 1282. Diagnose with `gl.validateProgram(prog)` + `getProgramInfoLog` ("Two textures of
+   different types use the same sampler location"). Fix: assign EVERY sampler uniform in
+   `initUniformLocs` (u_shadowMap=3, u_aoMap=4, u_emisMap=5, u_envMap=5, ...).
+2. **Draws use stale program/uniforms after a pass** → any GL state change outside the draw must
+   call `this._invalidateDlist()` (`state[H_DLIST_GEN] = -1`, `_lastMat = -1`, clears `_tu`/`_matCache`).
+3. **Transforms/rotation silently ignored** → entity transform lives in the static GPU region
+   (`STATIC_BASE + slot*STATIC_STRIDE`: quat 0..3, scale 4..6, tint 8..10); `setPos` writes the entity
+   record pos 0..2. Writing the wrong offsets is a silent no-op.
+4. **Host views turn NaN / writes no-op after an allocation** → `blood_alloc` can grow wasm memory and
+   detach typed-array views. Call `w.refreshViews()` after allocating (the ECS `ecsInit` does).
+5. **`let mut x = ...` fails to parse** → Blood locals are mutable by default (`let x = ...`); only
+   call-site `mut` on slice arguments (`foo(mut state)`). Array lengths are literals.
+6. **Caps mismatch** → `kernel/scene/caps.blood` literals must equal the host mirrors (`host/web/wl.js`
+   ABI, `wl_wgpu.js`, `native/main.m`, `bench/hash.mjs`, `bench/replay-check.mjs`, docs/ABI.md).
+7. **CDN / absolute three URL** → the shim SW rewrites unpkg three builds + stats module; local vendored
+   builds are `/games/build/three.module.js`. A new external URL needs a SW rule (never edit games/**).
+8. **Stale JS after editing host files** → bump `?v=N` cache-busters / CDP `Network.setCacheDisabled` +
+   `Page.reload(ignoreCache=true)`; `wl.js`'s static imports need their own `?v=` bump.
+9. **Headless fps looks terrible** → rAF is throttled; use CPU/GPU medians from the paired protocol.
+10. **Tests green after a docs/code mismatch** → run `node scripts/gen_ecs.mjs --check`,
+    `node scripts/gen-agent-docs.mjs --check`, `node tests/abi/abi-contract.mjs` — they fail on drift.
+
+## ECS-specific (ABI 25)
+
+- Entity handle = `gen*cap + slot + 1` (0 = none). A despawned handle fails `is_alive`/`has`/`set`/`get`
+  (returns default/0) — never index columns by handle directly; use `slot_of(e, cap)`.
+- Query terms: reads/writes/with must be PRESENT, without must be ABSENT. `writes` does NOT auto-add a
+  component (Bevy semantics) — `add` it first.
+- Queries currently scan slots `0..cap` (O(cap)); dense-list optimisation is planned.
+- `wl_world_spawn_bundle(prefab)` is 1-based for prefabs (0 = plain entity) because 0 is reserved.
+- Deferred `OP_SPAWN` returns no handle to the caller (prefab/spawn handle tracking lands with P1).
+- Gradient/ordering conflicts: two systems in the same set that write the same component (or write what
+  the other reads) need `.before`/`.after`; codegen fails the build otherwise.
+- `wl_extract` writes 8-float header + 12-float records; the host must size the out slice for
+  `8 + cap*12` floats or it traps on the bounds check.
+
+---
+
+<!-- docs/agents/write-a-game-blood.md -->
+# Write a game with the weblood ECS (Blood-native lane A)
+
+Status: the ECS core is live (ABI 25) but the `weblood` CLI/templates (W5) and App/Plugin builder (P1)
+are not shipped yet — today you drive the ECS through `host/web/wl.js`'s `ecsInit` binding (see
+`examples/28-ecs-world/game.js`) and add Blood systems through the manifest + `gen_ecs.mjs`.
+
+## 1. Declare your world
+
+Edit `kernel/ecs/components.toml` (or use `node scripts/gen_ecs.mjs --dir <your-project>` for a
+project manifest):
+
+```toml
+[[component]]
+name = "Position"
+fields = ["x", "y", "z"]
+default = [0.0, 0.0, 0.0]
+
+[[component]]
+name = "Velocity"
+fields = ["x", "y", "z"]
+default = [0.0, 0.0, 0.0]
+
+[[query]]
+name = "PosVel"
+reads = ["Velocity"]
+writes = ["Position"]
+
+[[system]]
+name = "move_posvel"
+set = "FixedUpdate"
+reads = ["Velocity"]
+writes = ["Position"]
+impl = "wl.ecs.systems.move_posvel"
+```
+
+Then regenerate and check:
+
+```sh
+node scripts/gen_ecs.mjs            # writes kernel/ecs/gen/{comp_ids,queries,systems}.blood
+node scripts/gen_ecs.mjs --check    # CI drift gate
+blood check && blood test
+```
+
+## 2. Write the system (Blood)
+
+Systems live in `kernel/ecs/systems.blood` (or any wl.* module) with a uniform signature:
+
+```blood
+pub fn move_posvel(mut w: [f32], cap: u64, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32) {
+    let cp: u64 = wl.ecs.genqueries.q_PosVel_col_Position(cap)
+    let cv: u64 = wl.ecs.genqueries.q_PosVel_col_Velocity(cap)
+    let s: u64 = wl.ecs.genqueries.q_PosVel_first(w, cap)
+    while s < cap {
+        let ip: u64 = cp + s * 3u64
+        let iv: u64 = cv + s * 3u64
+        w[ip] = w[ip] + w[iv] * dt
+        s = wl.ecs.genqueries.q_PosVel_next(w, cap, s)
+    }
+    let _ = r; let _ = ev; let _ = q
+}
+```
+
+Rules: no `let mut` for locals; `mut` only at call sites on slice params; array lengths literal; use
+`wl.ecs.world.get/set` or the generated column bases (slot-indexed rows, stride from the manifest).
+
+## 3. Spawn + run + render (host JS)
+
+```js
+import { Weblood, ecsInit } from '../../host/web/wl.js';
+const w = await Weblood.load(canvas);
+const ecs = ecsInit(w, 4096);                         // allocates world/res/events/commands + extract
+const h = ecs.spawn(2);                               // 1-based prefab id (Crate = 1 -> 2); 0 = plain
+ecs.set(h, 0, 0, 3.0);                                // comp 0 = Transform, field 0 = x
+ecs.add(h, 10);                                       // comp 10 = Velocity
+ecs.set(h, 10, 0, 2.0);                               // vx
+function frame() {
+  ecs.run(1 / 60);                                    // schedule: time_tick, drag, move_posvel, health
+  const ex = ecs.extract();                           // header + 12-float records
+  // mirror `ex.rec` into host draws with w.spawn/w.setPos/w.setQuat/w.setScale (see examples/28-ecs-world)
+  w.setCamera([0, 3, 10], [0, 0, 0], [0, 1, 0], 1.0472, 0.1, 200);
+  w.step(1 / 60); w.render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+```
+
+Full working reference: `examples/28-ecs-world/` (1200 entities, 3 draw calls, extract-driven draws, 0 errors).
+
+## 4. Verify
+
+```sh
+export PATH="$HOME/.local/blood:$PATH"
+blood test
+node tests/abi/abi-contract.mjs
+node scripts/gen-agent-docs.mjs --check
+# browser: http://127.0.0.1:8131/examples/28-ecs-world/index.html -> window.__demo
+# {frames > 600, err: null, entities, records, calls, tris}
+```
+
+## 5. Benchmarks (do not tune scenarios)
+
+- Quick micro: `node bench/matrix/stats.test.mjs` shows the stats helpers available for a harness.
+- Engine suites: `bench/examples.html?proto=paired&rounds=3&blocks=20&only=<ids>` (three r160 vs weblood),
+  `bench/game-frame.html?game=games-fps` (pairs games), `bench/campaign.html?engine=blood` (capacity,
+  instancing, lights, VRAM). Report medians + p95 + GPU string + protocol; never quote undrained sub-ms.
+
+## Not yet available (plan)
+
+`weblood new/dev/build/test` CLI, templates (`3d`/`fps`/`platformer`), App/Plugin builder, change ticks
+(`Added/Changed`), hooks/observers, states, AssetId handles, Inspector HUD — all in
+`docs/PLAN_BEVY_TRANSITION.md` (W5, P1).
+
+---
+
+<!-- docs/agents/convert-threejs.md -->
+# Convert a three.js project (lane B)
+
+Three conversion levels. **B0 works today**; B1/B2 are planned in `docs/PLAN_BEVY_TRANSITION.md` (W6).
+
+## B0 — run an unmodified three.js page on weblood (available now)
+
+1. Serve the repo on :8131 (`python3 -m http.server 8131`) and visit `/sw-helper.html` once (installs
+   `sw-three.js`, which swaps `three` module imports for `games/three-compat/three.module.js`).
+2. Put your unmodified game under `games/<name>/` (byte-for-byte, plus an `UNMODIFIED.sha256` manifest)
+   or anywhere served from the repo root; create `play-weblood-<name>.html` from an existing one
+   (`play-weblood-games-fps.html` redirects to the game's own `index.html`).
+3. Verify: page loads, `__threeCompat.frames` advances, `errors == []`, `gaps == []`, GL error 0, and
+   compare the three baseline on :8132 (`<game>/index.html`) — same camera (`__threeCompat.cam`),
+   screenshot A/B, paired bench via `bench/game-frame.html?game=<name>`.
+4. Known shim approximations + fixes are logged in `docs/GAME_CHALLENGE.md` and `pitfalls.md`
+   (sampler-unit init, toNonIndexed, matrixWorld compose, rotation.order/quaternion, own-scale bug,
+   MeshLambertMaterial -> standard, legacy distance-0 lights, spot-as-point, shadows/textures missing
+   on some games).
+
+Proven B0 fixtures: `games-fps`, `cannon-fps`, `turbo-tour`, `catapult-blade`, `sunny-meadow`
+(5 games, 600+ frames 0 errors each).
+
+## B1 — ECS-native JS/TS (planned, W6.2)
+
+`weblood scan <dir>` (static compat report + score) then `weblood convert --mode native-js <dir>`
+(AST codemod: Scene→hierarchy components, Mesh/Material/Light/Camera→components, loop→systems, addons
+mapped). Not shipped yet — do not assume these commands exist.
+
+## B2 — Blood-native scaffold (planned, W6.3)
+
+`weblood convert --mode blood <dir>`: emits `game_components.toml`, `src/*.blood` systems, prefabs,
+asset manifest + a conversion report listing manual items (`file:line`, reason, effort). Honest rule:
+B0 is the universal fallback; B1/B2 are assistive and partial, never claimed automatic for arbitrary
+three.js code.
+
+## Verification generated per conversion (W6.4, planned)
+
+Original three page vs converted page: 600 frames 0 errors, screenshot SSIM >= 0.95 at frames 60/600,
+paired bench R>=3 (converted not >10% slower than B0 shim run), fixed-step checksum on B2.
+
+---
+
+<!-- docs/agents/api/abi.md -->
+<!-- AUTO-GENERATED by scripts/gen-agent-docs.mjs — do not edit. Run: node scripts/gen-agent-docs.mjs -->
+# Kernel ABI exports (generated, ABI 25)
+
+Wasm: `host/web/wl.wasm` — zero imports, export allow-list checked by `tests/abi/abi-contract.mjs`.
+
+| export | Blood signature | returns |
+|---|---|---|
+| `wl_version` | `version()` | u32 |
+| `wl_reset` | `wl_reset(mut state: [f32], seed: f32)` | void |
+| `wl_reset_zeroed` | `wl_reset_zeroed(mut state: [f32], seed: f32)` | void |
+| `wl_step` | `wl_step(mut state: [f32], input: [f32], dt: f32, geo: [f32])` | u32 |
+| `wl_geo_build` | `wl_geo_build(mut geo: [f32])` | u32 |
+| `wl_gltf_load` | `wl_gltf_load(json: [u8], bin: [u8], mut geo: [f32])` | u32 |
+| `wl_despawn` | `wl_despawn(mut state: [f32], id: f32)` | u32 |
+| `wl_spawn` | `wl_spawn(mut state: [f32], mesh: f32, x: f32, y: f32, z: f32, scale: f32)` | u32 |
+| `wl_hero` | `wl_hero(mut state: [f32], mesh: f32, scale: f32)` | u32 |
+| `wl_render` | `wl_render(mut state: [f32], mut view: [f32], mut dl: [f32], geo: [f32])` | u32 |
+| `wl_root` | `root(flag: u32)` | u32 |
+| `wl_ecs_init` | `wl_ecs_init(mut w: [f32], cap: f32, mut r: [f32], mut ev: [f32], mut q: [f32])` | void |
+| `wl_world_spawn_bundle` | `wl_world_spawn_bundle(mut w: [f32], cap: f32, prefab: f32)` | f32 |
+| `wl_world_despawn` | `wl_world_despawn(mut w: [f32], cap: f32, e: f32)` | u32 |
+| `wl_world_add` | `wl_world_add(mut w: [f32], cap: f32, e: f32, comp: f32)` | u32 |
+| `wl_world_set` | `wl_world_set(mut w: [f32], cap: f32, e: f32, comp: f32, off: f32, v: f32)` | u32 |
+| `wl_world_get` | `wl_world_get(w: [f32], cap: f32, e: f32, comp: f32, off: f32)` | f32 |
+| `wl_world_alive_count` | `wl_world_alive_count(w: [f32])` | u32 |
+| `wl_schedule_run` | `wl_schedule_run(mut w: [f32], cap: f32, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32)` | u32 |
+| `wl_extract` | `wl_extract(w: [f32], cap: f32, mut out: [f32])` | u32 |
+| `wl_extract_len` | `wl_extract_len()` | u32 |
+
+Slices cross as `(ptr i32, len i32)` pairs (f32 element counts; `[u8]` byte counts). Host helpers: `host/web/wl.js` `WeBlood.load(canvas)`, `ecsInit(w, cap)` (allocates ECS regions, returns typed views + wrappers: `spawn/despawn/add/set/get/alive/run/extract`).
+
+Host module exports: `ABI`, `Weblood`, `ecsInit`.
+
+---
+
+<!-- docs/agents/api/ecs.md -->
+<!-- AUTO-GENERATED by scripts/gen-agent-docs.mjs — do not edit. Run: node scripts/gen-agent-docs.mjs -->
+# ECS API reference (generated)
+
+Source: `kernel/ecs/components.toml` (manifest) → `kernel/ecs/gen/*.blood` (generated Blood constants).
+ABI version: 25. All ids/strides are `u64` constants in `wl.ecs.gen` (`kernel/ecs/gen/comp_ids.blood`).
+
+## Components
+| id | name | stride | fields (offset:name) | default |
+|---|---|---|---|---|
+| 0 | `Transform` | 10 | 0:x, 1:y, 2:z, 3:qx, 4:qy, 5:qz, 6:qw, 7:sx, 8:sy, 9:sz | 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 |
+| 1 | `GlobalTransform` | 10 | 0:x, 1:y, 2:z, 3:qx, 4:qy, 5:qz, 6:qw, 7:sx, 8:sy, 9:sz | 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 |
+| 2 | `MeshRef` | 3 | 0:mesh, 1:material, 2:visible | 0, 0, 1 |
+| 3 | `MaterialRef` | 2 | 0:material, 1:dirty | 0, 0 |
+| 4 | `Visibility` | 2 | 0:flags, 1:layers | 1, 1 |
+| 5 | `Light` | 12 | 0:kind, 1:r, 2:g, 3:b, 4:intensity, 5:range, 6:x, 7:y, 8:z, 9:dirx, 10:diry, 11:dirz | 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, -1, 0 |
+| 6 | `Camera` | 10 | 0:x, 1:y, 2:z, 3:tx, 4:ty, 5:tz, 6:fov, 7:near, 8:far, 9:aspect | 0, 0, -4, 0, 0, 0, 1.0471976, 0.1, 100, 1.7777778 |
+| 7 | `ChildOf` | 1 | 0:parent | 0 |
+| 8 | `Batch` | 5 | 0:mesh, 1:material, 2:first, 3:count, 4:dirty | 0, 0, 0, 0, 0 |
+| 9 | `Position` | 3 | 0:x, 1:y, 2:z | 0, 0, 0 |
+| 10 | `Velocity` | 3 | 0:x, 1:y, 2:z | 0, 0, 0 |
+| 11 | `Health` | 2 | 0:hp, 1:max | 100, 100 |
+
+Blood constants: `wl.ecs.gen.COMP_<Name>`, `CSTRIDE_<Name>`, `OFF_<Name>_<field>`, `CHASH_<Name>`, `comp_stride(id)`, `comp_default(id, off)`.
+
+## Resources
+| id | name | stride | fields | default |
+|---|---|---|---|---|
+| 0 | `Time` | 4 | dt, elapsed, frame, scale | 0, 0, 0, 1 |
+| 1 | `Input` | 6 | movex, movey, lookx, looky, action, flags | 0, 0, 0, 0, 0, 0 |
+| 2 | `GameState` | 1 | state | 0 |
+| 3 | `ActiveCamera` | 1 | entity | 0 |
+
+Blood: `wl.ecs.resources.init/reset_defaults/set/get`, constants `RES_<Name>`, `RSTRIDE_<Name>`, `res_default(id, off)`.
+
+## Events (double-buffered rings, EVT_CAP = 1024)
+| id | name | stride | fields |
+|---|---|---|---|
+| 0 | `Collision` | 6 | a, b, nx, ny, nz, depth |
+| 1 | `StateChanged` | 2 | from, to |
+
+Blood: `wl.ecs.events.init/push/read/count_current/update`; `wl.ecs.schedule.run` ages rings each frame.
+
+## Prefabs (1-based for `wl_world_spawn_bundle` / `ecs.spawn(prefabId + 1)`)
+| id (0-based) | name | components |
+|---|---|---|
+| 0 | `Player` | Transform, Position, Velocity, Health |
+| 1 | `Crate` | Transform, MeshRef, Visibility |
+
+## Queries (generated in `wl.ecs.genqueries`)
+| name | reads | writes | with | without |
+|---|---|---|---|---|
+| `PosVel` | Velocity | Position | — | — |
+| `HealthDecay` | Position | Health | — | Velocity |
+| `VisibleMeshes` | Transform, MeshRef, Visibility |  | — | — |
+
+API per query: `q_<Name>_first(w, cap) -> slot`, `q_<Name>_next(w, cap, slot) -> slot`, `q_<Name>_count(w, cap) -> u64`, `q_<Name>_col_<Comp>(cap) -> u64` (column base). Slots are valid while `< cap`; iterate with first/next. Bevy semantics: every read/write/with term must be present, every without term absent.
+
+## Systems & schedule
+| decl id | name | set | reads | writes | before | after | impl |
+|---|---|---|---|---|---|---|---|
+| 0 | `time_tick` | First | — | Time | — | — | `wl.ecs.systems.time_tick` |
+| 1 | `drag_velocity` | FixedUpdate | — | Velocity | move_posvel | — | `wl.ecs.systems.drag_velocity` |
+| 2 | `move_posvel` | FixedUpdate | Velocity | Position | — | — | `wl.ecs.systems.move_posvel` |
+| 3 | `health_decay` | Update | Position | Health | — | move_posvel | `wl.ecs.systems.health_decay` |
+
+Execution order (decl id per step): `0, 1, 2, 3` (sets: First → FixedUpdate → Update → PostUpdate → Extract).
+Blood: `wl.ecs.schedule.run(w, cap, r, ev, q, dt)`, `run_one(id, ...)`, `apply_deferred(q, qcap, w, wcap)`; generated: `wl.ecs.gensystems.sys_order(i)`, `sys_access_reads/writes(id)`, `sys_dispatch(...)`.
+
+## World storage layout (parametric cap)
+```
+HDR(8) | GEN(cap) | ALIVE(cap) | FREE(cap) | VAL(sum(stride)*cap) | HAS(COMP_COUNT*cap)
+floats(cap) = 8 + 3*cap + stride_sum()*cap + COMP_COUNT*cap
+handle = (gen * cap + slot) + 1.0  (0.0 = none)    slot_of/gen_of decode it
+```
+`wl.ecs.world`: `init/spawn/despawn/is_alive/has/add/remove/set/get/alive_count`, `col_base(id, cap)`, `has_base(cap)`, `alive_base(cap)`, `gen_base(cap)`, `free_base(cap)`, `val_base(cap)`, `floats(cap)`.
+`wl.ecs.commands`: queue of 5-float commands `OP_SPAWN/DESPAWN/ADD/REMOVE/SET`; `init/push/count/clear/apply`.
+`wl.ecs.extract`: RenderExtract v1 — header `[version=2, alive, records, 0..]` + 12-float records `[mesh, material, x,y,z, qx,qy,qz,qw, sx,sy,sz]`.

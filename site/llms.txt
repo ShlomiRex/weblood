@@ -1,0 +1,29 @@
+# weblood — llms.txt
+
+> weblood: zero-import Blood→wasm game kernel + JS GPU hosts. ECS (ABI 25).
+> Full docs: site/README.md, site/GLOSSARY.md, site/pitfalls.md, site/write-a-game-blood.md, site/convert-threejs.md, site/abi.md, site/ecs.md (concatenated in site/llms-full.txt)
+
+## Docs
+- [weblood — AI agent guide (read me first)](docs/agents/README.md)
+- [Glossary](docs/agents/GLOSSARY.md)
+- [weblood pitfalls — symptom → cause → fix (read before debugging)](docs/agents/pitfalls.md)
+- [Write a game with the weblood ECS (Blood-native lane A)](docs/agents/write-a-game-blood.md)
+- [Convert a three.js project (lane B)](docs/agents/convert-threejs.md)
+- [Kernel ABI exports (generated, ABI 25)](docs/agents/api/abi.md)
+- [ECS API reference (generated)](docs/agents/api/ecs.md)
+
+## Verify commands
+```sh
+export PATH="$HOME/.local/blood:$PATH"
+blood check && blood test
+./scripts/build-kernel.sh && ./scripts/check-pins.sh
+node scripts/gen_ecs.mjs --check && node scripts/gen-agent-docs.mjs --check-release
+node tests/abi/abi-contract.mjs && node scripts/doctest.mjs --fast
+scripts/check-game-unmodified.sh
+```
+
+## Golden rules
+- Never edit games/**; never edit pins/goldens/tests to pass a gate.
+- Perf verdicts only from paired+drain protocol (R>=3, 200-frame blocks, medians).
+- Black frame + GL error 0 -> validateProgram: sampler unit collision (pitfalls.md #1).
+- New API -> regenerate ECS/agent docs (gen_ecs --check, gen-agent-docs --check-release).
