@@ -20,12 +20,12 @@ for (const name of PSX) { const before = w.meshCount; const total = await w.load
 
 if (Q.has('noemis')) for (let mi = 2; mi < w.materials.length; mi++) w.setMaterial(mi, { emissiveIntensity: 0 });
 // ── renderer setup: fog, lights, shadows, tone mapping ──────────────────────
-w.setClear(0.02, 0.025, 0.04).setToneMapping(true, 1.05, 'aces');
-w.setAmbient(0.22, 0.24, 0.34).setFog(26, 0.045, 0.055, 0.09);
-if (!Q.has('nosun')) w.setDirectionalLight({ pos: [-9, 14, 6], target: [0, 0, 0], color: [0.62, 0.72, 1.0], intensity: 1.35 });
+w.setClear(0.02, 0.025, 0.04).setToneMapping(true, 0.85, 'aces');
+w.setAmbient(0.07, 0.08, 0.12).setFog(26, 0.045, 0.055, 0.09);
+if (!Q.has('nosun')) w.setDirectionalLight({ pos: [-9, 14, 6], target: [0, 0, 0], color: [0.62, 0.72, 1.0], intensity: 0.55 });
 if (!Q.has('noshadow')) w.setShadows(true, { size: 1024, mode: 'pcfsoft', bias: 0.004, normalBias: 0.03 });
 const CANDLE_LIGHTS = [[-6.2, 0.9, -3.6], [6.8, 0.9, -5.2], [0.4, 0.9, 7.4], [8.6, 0.9, 4.0]];
-if (!Q.has('nolights')) w.setLights({ points: CANDLE_LIGHTS.map((p) => ({ pos: p, color: [1.0, 0.55, 0.22], intensity: 11, range: 8.5 })) });
+if (!Q.has('nolights')) w.setLights({ points: CANDLE_LIGHTS.map((p) => ({ pos: p, color: [1.0, 0.55, 0.22], intensity: 6, range: 7.5 })) });
 
 // ── world ───────────────────────────────────────────────────────────────────
 const ground = w.addGeometry(G.plane(44, 44, 1, 1), { color: [0.10, 0.12, 0.09], kind: 'standard', mat: { metalness: 0.0, roughness: 0.95 } });
@@ -108,7 +108,7 @@ function frame(now) {
     w.setCamera(cam, tgt, [0, 1, 0], 55 * Math.PI / 180, 0.1, 80);
     w.setFog(26 + Math.sin(t * 0.2) * 1.5, 0.045, 0.055, 0.09);       // slow fog breathing
     w.step(dt);   // kernel anim evaluate + bone palette for the skinned hero
-    if (Q.has('nobloom')) { w.render(); } else if (Q.has('plainpost')) { w.renderPost(rt, 0); } else { w.renderBloom(rt, { threshold: 0.55, intensity: 0.9, radius: 1.6, scale: 0.5 }); }
+    if (Q.has('nobloom')) { w.render(); } else if (Q.has('plainpost')) { w.renderPost(rt, 0); } else { w.renderBloom(rt, { threshold: 0.6, intensity: 0.7, radius: 1.6, scale: 0.5 }); }
     frames++;
     const ri = w.info().render, d = window.__demo;
     d.glErr = w.gl ? w.gl.getError() : null;
