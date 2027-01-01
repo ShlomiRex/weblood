@@ -307,3 +307,9 @@ others differ by one 0.005 ms timer tick (noise).
 HexGL (r53 classic), Astray (r4x classic), mozilla/tanx (repo gone), web-minecraft/voxelcraft (no license) dropped with reasons (GAME_CHALLENGE.md).
 Adopted: games-fps (official three r160 games_fps, MIT, vendored 9 files + games/build/three.module.js real r160) and cannon-fps (next).
 games-fps renders on real three (:8132) at ~23 fps headless; on weblood it fails module link: shim lacks ~20 r160 exports the addons import.
+
+
+## Demand-game batch — games-fps runs on weblood (2027-01-02)
+Shim r160 parity chunk: math (Line3/Plane/Sphere/Triangle/Ray, Box3 helpers), loaders (LoadingManager/Loader/FileLoader/ImageBitmapLoader/LoaderUtils),
+skinning/animation stubs, BufferGeometry/Object3D/Vector3 API fills. games-fps: 506 frames, 0 errors, gaps empty, 2 calls / 3508 tris, 40 fps
+headless vs three ~23. Open: initial camera framing parity check; benchmark not yet run.

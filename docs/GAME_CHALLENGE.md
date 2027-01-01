@@ -670,3 +670,15 @@ weblood = http://127.0.0.1:8131/play-weblood-games-fps.html (SW intercepts `/gam
 missing r160 exports used statically by the addons: FileLoader, ImageBitmapLoader, Loader, LoaderUtils, AnimationClip, Bone, Skeleton, SkinnedMesh,
 Interpolant, InterpolateDiscrete/Linear, PropertyBinding, *(Vector/Quaternion/Number)KeyframeTrack, InterleavedBuffer(+Attribute),
 InstancedBufferAttribute, Line3, Plane, Sphere, Triangle, LineLoop, Triangle*DrawMode constants. Next chunk: implement these in the shim.
+
+### games-fps runs on weblood (2027-01-02)
+Shim additions to satisfy the r160 addons: Triangle*DrawMode / Interpolate* constants; math classes Line3, Plane, Sphere, Triangle, Ray;
+Box3.set / intersectsTriangle / intersectsSphere / intersectsPlane; LineLoop; InterleavedBuffer(+Attribute); InstancedBufferAttribute/Geometry;
+LoadingManager + DefaultLoadingManager; Loader, FileLoader (fetch text/arraybuffer/json/blob, manager itemStart/End), ImageBitmapLoader,
+LoaderUtils; Bone/Skeleton/SkinnedMesh (minimal); AnimationClip/KeyframeTrack*/Interpolant/PropertyBinding.sanitizeNodeName;
+BufferGeometry.morphAttributes/morphTargetsRelative/boundingBox/boundingSphere/drawRange; Object3D.updateWorldMatrix;
+Vector3 fromArray/toArray/fromBufferAttribute + multiply/divide/negate/... helpers; LinearMipmapNearestFilter / NearestMipmap* filter constants.
+Result: weblood page loads collision-world.glb (1 mesh 1754 tris), builds Octree (54 ms), loops at **506 frames, 0 errors, gaps empty**,
+2 draw calls / 3508 tris, 40 fps headless (three side ~23 fps same setup).
+OPEN parity check: initial camera framing looks pitched toward the sky vs the three screenshot (camera lookAt/world-matrix convention) — verify/fix
+before quoting visual parity; benchmark numbers not yet taken.

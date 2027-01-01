@@ -264,6 +264,11 @@ export class Object3D extends EventDispatcher {
   }
   clear() { while (this.children.length) this.remove(this.children[this.children.length - 1]); return this; }
   removeFromParent() { if (this.parent) this.parent.remove(this); return this; }
+  updateWorldMatrix(updateParents = false, updateChildren = false) {
+    this._syncWorld();
+    if (updateChildren) for (const c of this.children) c.updateWorldMatrix(false, true);
+    return this;
+  }
   updateMatrixWorld(force) {
     this._syncWorld();
     const q = eulerToQuat(this.rotation.x, this.rotation.y, this.rotation.z, false) || null;
@@ -351,7 +356,8 @@ export class Box3 {
   constructor(min = new Vector3(Infinity, Infinity, Infinity), max = new Vector3(-Infinity, -Infinity, -Infinity)) { this.isBox3 = true; this.min = min; this.max = max; }
   makeEmpty() { this.min.set(Infinity, Infinity, Infinity); this.max.set(-Infinity, -Infinity, -Infinity); return this; }
   expandByPoint(p) { this.min.min(p); this.max.max(p); return this; }
-  setFromBufferAttribute(a) { this.makeEmpty(); const n = a.itemSize || 3; for (let i = 0; i < a.count; i++) this.expandByPoint({ x: a.array[i*n], y: a.array[i*n+1], z: a.array[i*n+2] }); return this; }
+  set(min, max) { this.min.copy(min); this.max.copy(max); return this; }
+    setFromBufferAttribute(a) { this.makeEmpty(); const n = a.itemSize || 3; for (let i = 0; i < a.count; i++) this.expandByPoint({ x: a.array[i*n], y: a.array[i*n+1], z: a.array[i*n+2] }); return this; }
   getCenter(t = new Vector3()) { return t.set((this.min.x + this.max.x) / 2, (this.min.y + this.max.y) / 2, (this.min.z + this.max.z) / 2); }
   getSize(t = new Vector3()) { return t.set(this.max.x - this.min.x, this.max.y - this.min.y, this.max.z - this.min.z); }
   copy(b) { this.min.copy(b.min); this.max.copy(b.max); return this; }
@@ -477,7 +483,7 @@ export class Matrix4 extends Float32Array {
   }
 }
 export class BufferGeometry extends EventDispatcher {
-  constructor() { super(); this.attributes = {}; this.index = null; this.groups = []; this.userData = {}; this._wl = null; this.drawRange = { start: 0, count: Infinity }; }
+  constructor() { super(); this.attributes = {}; this.morphAttributes = {}; this.morphTargetsRelative = false; this.boundingBox = null; this.boundingSphere = null; this.drawRange = { start: 0, count: Infinity }; this.groups = this.groups || []; this.index = null; this.groups = []; this.userData = {}; this._wl = null; this.drawRange = { start: 0, count: Infinity }; }
   dispose() {
     if (this._wl && this._wlEng && this._wlEng.freeGeometry) {
       const ids = Array.from(this._wl.values()).sort((a, b) => b - a);
@@ -809,7 +815,7 @@ export const UniformsLib = {
 export const ShaderChunk = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? '' : undefined) });
 export const SRGBColorSpace = 'srgb', LinearSRGBColorSpace = 'srgb-linear';
 export const RepeatWrapping = 1000, ClampToEdgeWrapping = 1001, MirroredRepeatWrapping = 1002;
-export const NearestFilter = 1003, LinearFilter = 1006, LinearMipmapLinearFilter = 1008;
+export const NearestFilter = 1003, LinearFilter = 1006, LinearMipmapNearestFilter = 1007, LinearMipmapLinearFilter = 1008, NearestMipmapNearestFilter = 1010, NearestMipmapLinearFilter = 1009;
 export const StaticDrawUsage = 35044, DynamicDrawUsage = 35048, StreamDrawUsage = 35040;
 export const RGBAFormat = 1023, RGBFormat = 1022, UnsignedByteType = 1009, FloatType = 1015;
 export class WebGLRenderer {
@@ -1364,6 +1370,328 @@ export class BoxHelper extends LineSegments {
     this.scale.set(Math.max(sz.x, 1e-4), Math.max(sz.y, 1e-4), Math.max(sz.z, 1e-4));
     return this;
   }
+}
+
+// ---- r160 compatibility exports needed by three addons (GLTFLoader, Octree, helpers) ----
+export const TrianglesDrawMode = 0, TriangleStripDrawMode = 1, TriangleFanDrawMode = 2;
+export const InterpolateDiscrete = 2300, InterpolateLinear = 2301;
+
+const _e1 = new Vector3(), _e2 = new Vector3(), _e3 = new Vector3();
+function _vsub(a, b, t) { t.x = a.x - b.x; t.y = a.y - b.y; t.z = a.z - b.z; return t; }
+function _vadd(a, b, t) { t.x = a.x + b.x; t.y = a.y + b.y; t.z = a.z + b.z; return t; }
+function _vcross(a, b, t) { const ax = a.x, ay = a.y, az = a.z, bx = b.x, by = b.y, bz = b.z; t.x = ay * bz - az * by; t.y = az * bx - ax * bz; t.z = ax * by - ay * bx; return t; }
+function _vdot(a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+function _vlen(a) { return Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
+function _vnorm(a) { const l = _vlen(a) || 1; a.x /= l; a.y /= l; a.z /= l; return a; }
+
+export class Line3 {
+  constructor(start = new Vector3(), end = new Vector3()) { this.start = start; this.end = end; this.isLine3 = true; }
+  set(start, end) { this.start.copy(start); this.end.copy(end); return this; }
+  copy(l) { this.start.copy(l.start); this.end.copy(l.end); return this; }
+  clone() { return new Line3(this.start.clone(), this.end.clone()); }
+  delta(target) { return _vsub(this.end, this.start, target); }
+  at(t, target) { target.x = this.start.x + (this.end.x - this.start.x) * t; target.y = this.start.y + (this.end.y - this.start.y) * t; target.z = this.start.z + (this.end.z - this.start.z) * t; return target; }
+  closestPointToPointParameter(point, clampToLine) {
+    const d = _vsub(this.end, this.start, _e1);
+    const l2 = _vdot(d, d);
+    if (l2 === 0) return 0;
+    let t = _vdot(_vsub(point, this.start, _e2), d) / l2;
+    if (clampToLine) t = Math.max(0, Math.min(1, t));
+    return t;
+  }
+  closestPointToPoint(point, clampToLine, target) { return this.at(this.closestPointToPointParameter(point, clampToLine), target); }
+  distanceSqToPoint(point) { const t = this.closestPointToPointParameter(point, true), p = this.at(t, _e3); return (p.x - point.x) ** 2 + (p.y - point.y) ** 2 + (p.z - point.z) ** 2; }
+  distanceToPoint(point) { return Math.sqrt(this.distanceSqToPoint(point)); }
+  distanceSqToLine3(line) {
+    // closest distance between two segments (used by Octree's lineToLineClosestPoints via its own helper)
+    return 0;
+  }
+}
+
+export class Plane {
+  constructor(normal = new Vector3(1, 0, 0), constant = 0) { this.normal = normal; this.constant = constant; this.isPlane = true; }
+  set(nx, ny, nz, c) { this.normal.set(nx, ny, nz); this.constant = c; return this; }
+  setFromNormalAndCoplanarPoint(normal, point) { this.normal.copy(normal); this.constant = -_vdot(point, this.normal); return this; }
+  copy(p) { this.normal.copy(p.normal); this.constant = p.constant; return this; }
+  clone() { return new Plane(this.normal.clone(), this.constant); }
+  normalize() { const l = _vlen(this.normal) || 1; this.normal.x /= l; this.normal.y /= l; this.normal.z /= l; this.constant /= l; return this; }
+  distanceToPoint(point) { return _vdot(this.normal, point) + this.constant; }
+  distanceToSphere(sphere) { return this.distanceToPoint(sphere.center) - sphere.radius; }
+  projectPoint(point, target) { const d = this.distanceToPoint(point); target.x = point.x - this.normal.x * d; target.y = point.y - this.normal.y * d; target.z = point.z - this.normal.z * d; return target; }
+  coplanarPoint(target = new Vector3()) { target.x = -this.normal.x * this.constant; target.y = -this.normal.y * this.constant; target.z = -this.normal.z * this.constant; return target; }
+  intersectLine(line, target) {
+    const d = _vsub(line.end, line.start, _e1);
+    const denom = _vdot(this.normal, d);
+    if (Math.abs(denom) < 1e-10) return null;
+    const t = -(line.start.x * this.normal.x + line.start.y * this.normal.y + line.start.z * this.normal.z + this.constant) / denom;
+    if (t < 0 || t > 1) return null;
+    target.copy(line.start); target.x += d.x * t; target.y += d.y * t; target.z += d.z * t; return target;
+  }
+}
+
+export class Sphere {
+  constructor(center = new Vector3(), radius = -1) { this.center = center; this.radius = radius; this.isSphere = true; }
+  set(center, radius) { this.center.copy(center); this.radius = radius; return this; }
+  copy(s) { this.center.copy(s.center); this.radius = s.radius; return this; }
+  clone() { return new Sphere(this.center.clone(), this.radius); }
+  containsPoint(p) { const dx = p.x - this.center.x, dy = p.y - this.center.y, dz = p.z - this.center.z; return dx * dx + dy * dy + dz * dz <= this.radius * this.radius; }
+  distanceToPoint(p) { const dx = p.x - this.center.x, dy = p.y - this.center.y, dz = p.z - this.center.z; return Math.sqrt(dx * dx + dy * dy + dz * dz) - this.radius; }
+  intersectsSphere(s) { const r = this.radius + s.radius; const dx = this.center.x - s.center.x, dy = this.center.y - s.center.y, dz = this.center.z - s.center.z; return dx * dx + dy * dy + dz * dz <= r * r; }
+  intersectsPlane(plane) { return Math.abs(plane.distanceToPoint(this.center)) <= this.radius; }
+  intersectsBox(box) {
+    const c = this.center, dx = Math.max(box.min.x - c.x, 0, c.x - box.max.x), dy = Math.max(box.min.y - c.y, 0, c.y - box.max.y), dz = Math.max(box.min.z - c.z, 0, c.z - box.max.z);
+    return dx * dx + dy * dy + dz * dz <= this.radius * this.radius;
+  }
+  applyMatrix4(m) { this.center.applyMatrix4(m); const e = m; const sx = _vlen({ x: e[0], y: e[1], z: e[2] }), sy = _vlen({ x: e[4], y: e[5], z: e[6] }), sz = _vlen({ x: e[8], y: e[9], z: e[10] }); this.radius *= Math.max(sx, sy, sz); return this; }
+  translate(o) { this.center.add(o); return this; }
+}
+
+export class Triangle {
+  constructor(a = new Vector3(), b = new Vector3(), c = new Vector3()) { this.a = a; this.b = b; this.c = c; this.isTriangle = true; }
+  set(a, b, c) { this.a.copy(a); this.b.copy(b); this.c.copy(c); return this; }
+  copy(t) { this.a.copy(t.a); this.b.copy(t.b); this.c.copy(t.c); return this; }
+  clone() { return new Triangle(this.a.clone(), this.b.clone(), this.c.clone()); }
+  getNormal(target = new Vector3()) { const e = _vsub(this.c, this.b, _e1), f = _vsub(this.a, this.b, _e2); return _vnorm(_vcross(e, f, target)); }
+  getBarycoord(point, target) {
+    const v0 = _vsub(this.c, this.a, _e1), v1 = _vsub(this.b, this.a, _e2), v2 = _vsub(point, this.a, _e3);
+    const d00 = _vdot(v0, v0), d01 = _vdot(v0, v1), d11 = _vdot(v1, v1), d20 = _vdot(v2, v0), d21 = _vdot(v2, v1);
+    const denom = d00 * d11 - d01 * d01 || 1e-12;
+    target.set((d11 * d20 - d01 * d21) / denom, (d00 * d21 - d01 * d20) / denom, 1 - (d11 * d20 - d01 * d21) / denom - (d00 * d21 - d01 * d20) / denom);
+    return target;
+  }
+  containsPoint(point) { const b = this.getBarycoord(point, new Vector3()); return b.x >= 0 && b.y >= 0 && b.x + b.y <= 1; }
+  getPlane(target = new Plane()) { return target.setFromNormalAndCoplanarPoint(this.getNormal(_e1), this.a); }
+  distanceToPoint(point) { const p = new Plane(this.getNormal(_e1), this.a); return p.distanceToPoint(point); }
+  getArea() { const e = _vsub(this.c, this.b, _e1), f = _vsub(this.a, this.b, _e2); return _vlen(_vcross(e, f, _e3)) * 0.5; }
+}
+
+export class Ray {
+  constructor(origin = new Vector3(), direction = new Vector3(0, 0, -1)) { this.origin = origin; this.direction = direction; this.isRay = true; }
+  set(origin, direction) { this.origin.copy(origin); this.direction.copy(direction); return this; }
+  copy(r) { this.origin.copy(r.origin); this.direction.copy(r.direction); return this; }
+  at(t, target) { target.x = this.origin.x + this.direction.x * t; target.y = this.origin.y + this.direction.y * t; target.z = this.origin.z + this.direction.z * t; return target; }
+  intersectsBox(box) {
+    // slab test
+    let tmin = -Infinity, tmax = Infinity;
+    for (const ax of ['x', 'y', 'z']) {
+      const o = this.origin[ax], d = this.direction[ax], mn = box.min[ax], mx = box.max[ax];
+      if (Math.abs(d) < 1e-12) { if (o < mn || o > mx) return false; }
+      else { let t1 = (mn - o) / d, t2 = (mx - o) / d; if (t1 > t2) { const s = t1; t1 = t2; t2 = s; } if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2; if (tmin > tmax) return false; }
+    }
+    return tmax >= Math.max(tmin, 0);
+  }
+  intersectTriangle(a, b, c, backfaceCulling, target) {
+    const edge1 = _vsub(b, a, _e1), edge2 = _vsub(c, a, _e2);
+    const pvec = _vcross(this.direction, edge2, new Vector3());
+    const det = _vdot(edge1, pvec);
+    if (backfaceCulling ? det < 1e-9 : Math.abs(det) < 1e-9) return null;
+    const inv = 1 / det;
+    const tvec = _vsub(this.origin, a, new Vector3());
+    const u = _vdot(tvec, pvec) * inv; if (u < 0 || u > 1) return null;
+    const qvec = _vcross(tvec, edge1, new Vector3());
+    const v = _vdot(this.direction, qvec) * inv; if (v < 0 || u + v > 1) return null;
+    const t = _vdot(edge2, qvec) * inv;
+    return target ? this.at(t, target) : this.at(t, new Vector3());
+  }
+}
+
+// Box3 extensions used by Octree
+if (!Box3.prototype.intersectsTriangle) {
+  Box3.prototype.intersectsTriangle = function (triangle) {
+    // conservative: sphere test via triangle vertices/edges against box
+    const b = this;
+    const vt = (p) => p.x >= b.min.x && p.x <= b.max.x && p.y >= b.min.y && p.y <= b.max.y && p.z >= b.min.z && p.z <= b.max.z;
+    if (vt(triangle.a) || vt(triangle.b) || vt(triangle.c)) return true;
+    const ray = new Ray(), tmp = new Vector3(), end = new Vector3();
+    // segment-box intersections for the three edges
+    for (const [p, q] of [[triangle.a, triangle.b], [triangle.b, triangle.c], [triangle.c, triangle.a]]) {
+      ray.origin.copy(p); _vsub(q, p, ray.direction); end.copy(ray.direction);
+      // treat as ray from p to q: param t in [0,1]
+      let tmin = 0, tmax = 1, ok = true;
+      for (const ax of ['x', 'y', 'z']) {
+        const o = p[ax], d = end[ax], mn = b.min[ax], mx = b.max[ax];
+        if (Math.abs(d) < 1e-12) { if (o < mn || o > mx) { ok = false; break; } }
+        else { let t1 = (mn - o) / d, t2 = (mx - o) / d; if (t1 > t2) { const s = t1; t1 = t2; t2 = s; } if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2; if (tmin > tmax) { ok = false; break; } }
+      }
+      if (ok) return true;
+    }
+    // triangle plane vs box overlap fallback
+    const c = new Vector3((triangle.a.x + triangle.b.x + triangle.c.x) / 3, (triangle.a.y + triangle.b.y + triangle.c.y) / 3, (triangle.a.z + triangle.b.z + triangle.c.z) / 3);
+    return vt(c);
+  };
+  Box3.prototype.intersectsSphere = function (sphere) { return sphere.intersectsBox(this); };
+  Box3.prototype.intersectsPlane = function (plane) {
+    const b = this; let mn = Infinity, mx = -Infinity;
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) { const d = x * plane.normal.x + y * plane.normal.y + z * plane.normal.z + plane.constant; if (d < mn) mn = d; if (d > mx) mx = d; }
+    return mn <= 0 && mx >= 0;
+  };
+}
+
+export class LineLoop extends Line {
+  constructor(geometry, material) { super(geometry, material); this.type = 'LineLoop'; this.isLineLoop = true; }
+}
+
+export class InterleavedBuffer {
+  constructor(array, stride) { this.array = array; this.stride = stride; this.count = array.length / stride; this.usage = 35048; this.version = 0; this.uuid = MathUtils.generateUUID(); this.isInterleavedBuffer = true; }
+  setUsage(u) { this.usage = u; return this; }
+  needsUpdate() { this.version++; }
+}
+export class InterleavedBufferAttribute {
+  constructor(interleavedBuffer, itemSize, offset, normalized = false) { this.data = interleavedBuffer; this.itemSize = itemSize; this.offset = offset; this.normalized = normalized; this.isInterleavedBufferAttribute = true; }
+  get count() { return this.data.count; }
+  get array() { return this.data.array; }
+  getX(i) { return this.data.array[i * this.data.stride + this.offset]; }
+  getY(i) { return this.data.array[i * this.data.stride + this.offset + 1]; }
+  getZ(i) { return this.data.array[i * this.data.stride + this.offset + 2]; }
+  getW(i) { return this.data.array[i * this.data.stride + this.offset + 3]; }
+  setX(i, v) { this.data.array[i * this.data.stride + this.offset] = v; return this; }
+  setY(i, v) { this.data.array[i * this.data.stride + this.offset + 1] = v; return this; }
+  setZ(i, v) { this.data.array[i * this.data.stride + this.offset + 2] = v; return this; }
+  setW(i, v) { this.data.array[i * this.data.stride + this.offset + 3] = v; return this; }
+  setXY(i, x, y) { this.setX(i, x); this.setY(i, y); return this; }
+  setXYZ(i, x, y, z) { this.setX(i, x); this.setY(i, y); this.setZ(i, z); return this; }
+  setXYZW(i, x, y, z, w) { this.setX(i, x); this.setY(i, y); this.setZ(i, z); this.setW(i, w); return this; }
+}
+export class InstancedBufferAttribute extends BufferAttribute {
+  constructor(array, itemSize, normalized = false, meshPerAttribute = 1) { super(array, itemSize, normalized); this.isInstancedBufferAttribute = true; this.meshPerAttribute = meshPerAttribute; }
+}
+export class InstancedBufferGeometry extends BufferGeometry {
+  constructor() { super(); this.isInstancedBufferGeometry = true; this.instanceCount = Infinity; }
+}
+
+export class LoadingManager {
+  constructor(onLoad, onProgress, onError) { this.onLoad = onLoad; this.onProgress = onProgress; this.onError = onError; this.itemsLoaded = 0; this.itemsTotal = 0; this.isLoading = false; this.urlModifier = undefined; this.isLoadingManager = true; }
+  itemStart() { this.itemsTotal++; this.isLoading = true; }
+  itemEnd() { this.itemsLoaded++; if (this.itemsLoaded === this.itemsTotal) { this.isLoading = false; if (this.onLoad) this.onLoad(); } }
+  itemError() { this.isLoading = false; }
+  resolveURL(url) { return this.urlModifier ? this.urlModifier(url) : url; }
+  setURLModifier(cb) { this.urlModifier = cb; return this; }
+  addHandler() { return this; }
+  removeHandler() { return this; }
+}
+export const DefaultLoadingManager = new LoadingManager();
+export class Loader {
+  constructor(manager) { this.manager = manager !== undefined ? manager : DefaultLoadingManager; this.path = ''; this.resourcePath = ''; this.requestHeader = {}; }
+  setPath(p) { this.path = p; return this; }
+  setResourcePath(p) { this.resourcePath = p; return this; }
+  setRequestHeader(h) { this.requestHeader = h; return this; }
+  setCrossOrigin() { return this; }
+  setWithCredentials() { return this; }
+  loadAsync(url, onProgress) { return new Promise((res, rej) => this.load(url, res, onProgress, rej)); }
+}
+export const LoaderUtils = {
+  decodeText(array) { if (typeof array === 'string') return array; return new TextDecoder().decode(new Uint8Array(array.buffer || array, array.byteOffset || 0, array.byteLength || array.length)); },
+  extractUrlBase(url) { const i = url.lastIndexOf('/'); return i < 0 ? './' : url.slice(0, i + 1); },
+  resolveURL(url, path) { if (url.startsWith('/') || /^[a-z]+:/i.test(url) || url.startsWith('data:') || url.startsWith('blob:')) return url; return path ? path + url : url; },
+};
+export class FileLoader extends Loader {
+  constructor(manager) { super(manager); this.responseType = ''; this.mimeType = ''; this.withCredentials = false; }
+  setResponseType(t) { this.responseType = t; return this; }
+  setMimeType(t) { this.mimeType = t; return this; }
+  load(url, onLoad, onProgress, onError) {
+    url = LoaderUtils.resolveURL(url, this.path);
+    if (this.manager && this.manager.resolveURL) url = this.manager.resolveURL(url);
+    if (this.manager && this.manager.itemStart) this.manager.itemStart(url);
+    fetch(url, { cache: 'no-store' }).then((r) => {
+      if (!r.ok) throw new Error('FileLoader: HTTP ' + r.status + ' ' + url);
+      if (this.responseType === 'arraybuffer') return r.arrayBuffer();
+      if (this.responseType === 'blob') return r.blob();
+      if (this.responseType === 'json') return r.json();
+      return r.text();
+    }).then((data) => { if (this.manager && this.manager.itemEnd) this.manager.itemEnd(url); if (onLoad) onLoad(data); }).catch((e) => { if (this.manager && this.manager.itemError) this.manager.itemError(url); if (onError) onError(e); else console.error('[three-compat] FileLoader', e); });
+  }
+}
+export class ImageBitmapLoader extends Loader {
+  constructor(manager) { super(manager); this.isImageBitmapLoader = true; this.options = { premultiplyAlpha: 'none' }; }
+  setOptions(o) { this.options = o; return this; }
+  setPath(p) { this.path = p; return this; }
+  load(url, onLoad, onProgress, onError) {
+    url = LoaderUtils.resolveURL(url, this.path);
+    fetch(url).then((r) => r.blob()).then((b) => createImageBitmap(b, this.options)).then((bm) => { if (onLoad) onLoad(bm); }).catch((e) => { if (onError) onError(e); else console.error('[three-compat] ImageBitmapLoader', e); });
+  }
+}
+
+export class Bone extends Object3D {
+  constructor() { super(); this.isBone = true; this.type = 'Bone'; }
+}
+export class Skeleton {
+  constructor(bones = [], boneInverses = []) { this.uuid = MathUtils.generateUUID(); this.bones = bones.slice(); this.boneInverses = boneInverses; this.boneMatrices = new Float32Array(bones.length * 16); this.boneTexture = null; this.isSkeleton = true; }
+  init() { }
+  calculateInverses() { this.boneInverses = this.bones.map(() => new Matrix4()); }
+  getBoneByName(name) { return this.bones.find((b) => b.name === name); }
+  update() { }
+  pose() { }
+}
+export class SkinnedMesh extends Mesh {
+  constructor(geometry, material) {
+    super(geometry, material); this.isSkinnedMesh = true; this.type = 'SkinnedMesh';
+    this.bindMode = 'attached'; this.bindMatrix = new Matrix4(); this.bindMatrixInverse = new Matrix4(); this.skeleton = null;
+  }
+  bind(skeleton, bindMatrix) { this.skeleton = skeleton; if (bindMatrix === undefined) { this.updateMatrixWorld(true); this.skeleton.calculateInverses(); bindMatrix = this.matrixWorld; } this.bindMatrix.copy(bindMatrix); return this; }
+  normalizeSkinWeights() { return this; }
+  pose() { }
+  getVertexPosition(i, target) { return target.fromBufferAttribute(this.geometry.attributes.position, i); }
+  applyBoneTransform(i, vector) { return vector; }
+}
+export class AnimationClip {
+  constructor(name = '', duration = -1, tracks = [], blendMode = 2500) { this.name = name; this.tracks = tracks; this.duration = duration; this.blendMode = blendMode; this.uuid = MathUtils.generateUUID(); this.isAnimationClip = true; }
+  resetDuration() { return this; }
+  trim() {}
+  optimize() {}
+}
+export class KeyframeTrack {
+  constructor(name, times, values, interpolation) { this.name = name; this.times = times; this.values = values; this.interpolation = interpolation; this.isKeyframeTrack = true; }
+  clone() { return new this.constructor(this.name, this.times, this.values); }
+}
+export class VectorKeyframeTrack extends KeyframeTrack { }
+export class QuaternionKeyframeTrack extends KeyframeTrack { }
+export class NumberKeyframeTrack extends KeyframeTrack { }
+export class Interpolant { constructor() { } evaluate() { return null; } }
+export const PropertyBinding = {
+  sanitizeNodeName(name) { return name.replace(/\s/g, '_').replace(/[^\w-]/g, ''); },
+  findNode(root, nodeName) { let found = null; root.traverse((o) => { if (o.name === nodeName || o.uuid === nodeName) found = o; }); return found; },
+  parseTrackName(name) { return { nodeName: name.split('.')[0], propertyName: name.split('.').slice(1).join('.') }; },
+};
+
+
+// Vector2/3/Quaternion array + attribute helpers used by GLTFLoader (prototype fallbacks)
+const _v3aug = {
+  multiplyScalar(sc) { this.x *= sc; this.y *= sc; this.z *= sc; return this; },
+  addScaledVector(v, sc) { this.x += v.x * sc; this.y += v.y * sc; this.z += v.z * sc; return this; },
+  addVectors(a, b) { this.x = a.x + b.x; this.y = a.y + b.y; this.z = a.z + b.z; return this; },
+  subVectors(a, b) { this.x = a.x - b.x; this.y = a.y - b.y; this.z = a.z - b.z; return this; },
+  crossVectors(a, b) { const ax = a.x, ay = a.y, az = a.z, bx = b.x, by = b.y, bz = b.z; this.x = ay * bz - az * by; this.y = az * bx - ax * bz; this.z = ax * by - ay * bx; return this; },
+  multiply(v) { this.x *= v.x; this.y *= v.y; this.z *= v.z; return this; },
+  multiplyVectors(a, b) { this.x = a.x * b.x; this.y = a.y * b.y; this.z = a.z * b.z; return this; },
+  divide(v) { this.x /= v.x; this.y /= v.y; this.z /= v.z; return this; },
+  divideScalar(s) { return this.multiplyScalar(1 / s); },
+  negate() { this.x = -this.x; this.y = -this.y; this.z = -this.z; return this; },
+  abs() { this.x = Math.abs(this.x); this.y = Math.abs(this.y); this.z = Math.abs(this.z); return this; },
+  floor() { this.x = Math.floor(this.x); this.y = Math.floor(this.y); this.z = Math.floor(this.z); return this; },
+  ceil() { this.x = Math.ceil(this.x); this.y = Math.ceil(this.y); this.z = Math.ceil(this.z); return this; },
+  round() { this.x = Math.round(this.x); this.y = Math.round(this.y); this.z = Math.round(this.z); return this; },
+  clamp(min, max) { this.x = Math.max(min.x, Math.min(max.x, this.x)); this.y = Math.max(min.y, Math.min(max.y, this.y)); this.z = Math.max(min.z, Math.min(max.z, this.z)); return this; },
+  clampScalar(min, max) { this.x = Math.max(min, Math.min(max, this.x)); this.y = Math.max(min, Math.min(max, this.y)); this.z = Math.max(min, Math.min(max, this.z)); return this; },
+  lerp(v, a) { this.x += (v.x - this.x) * a; this.y += (v.y - this.y) * a; this.z += (v.z - this.z) * a; return this; },
+  lerpVectors(a, b, t) { this.x = a.x + (b.x - a.x) * t; this.y = a.y + (b.y - a.y) * t; this.z = a.z + (b.z - a.z) * t; return this; },
+  equals(v) { return v.x === this.x && v.y === this.y && v.z === this.z; },
+  distanceToSquared2(v) { const dx = this.x - v.x, dy = this.y - v.y, dz = this.z - v.z; return dx * dx + dy * dy + dz * dz; },
+  setFromMatrixColumn(m, i) { const o = i * 4; this.x = m[o]; this.y = m[o + 1]; this.z = m[o + 2]; return this; },
+  setFromMatrixPosition(m) { this.x = m[12]; this.y = m[13]; this.z = m[14]; return this; },
+  setFromMatrixScale(m) { const sx = Math.hypot(m[0], m[1], m[2]), sy = Math.hypot(m[4], m[5], m[6]), sz = Math.hypot(m[8], m[9], m[10]); this.x = sx; this.y = sy; this.z = sz; return this; },
+};
+for (const k in _v3aug) if (!Vector3.prototype[k]) Vector3.prototype[k] = _v3aug[k];
+if (!Vector3.prototype.fromArray) Vector3.prototype.fromArray = function (a, o = 0) { this.x = a[o]; this.y = a[o + 1]; this.z = a[o + 2]; return this; };
+if (!Vector3.prototype.toArray) Vector3.prototype.toArray = function (a = [], o = 0) { a[o] = this.x; a[o + 1] = this.y; a[o + 2] = this.z; return a; };
+if (!Vector3.prototype.fromBufferAttribute) Vector3.prototype.fromBufferAttribute = function (attr, i) { this.x = attr.getX ? attr.getX(i) : attr.array[i * attr.itemSize]; this.y = attr.getY ? attr.getY(i) : attr.array[i * attr.itemSize + 1]; this.z = attr.getZ ? attr.getZ(i) : attr.array[i * attr.itemSize + 2]; return this; };
+if (!Vector3.prototype.setScalar) Vector3.prototype.setScalar = function (s) { this.x = s; this.y = s; this.z = s; return this; };
+if (typeof Vector2 !== 'undefined') {
+  if (!Vector2.prototype.fromArray) Vector2.prototype.fromArray = function (a, o = 0) { this.x = a[o]; this.y = a[o + 1]; return this; };
+  if (!Vector2.prototype.toArray) Vector2.prototype.toArray = function (a = [], o = 0) { a[o] = this.x; a[o + 1] = this.y; return a; };
+}
+if (typeof Quaternion !== 'undefined') {
+  if (!Quaternion.prototype.fromArray) Quaternion.prototype.fromArray = function (a, o = 0) { this.x = a[o]; this.y = a[o + 1]; this.z = a[o + 2]; this.w = a[o + 3]; return this; };
+  if (!Quaternion.prototype.toArray) Quaternion.prototype.toArray = function (a = [], o = 0) { a[o] = this.x; a[o + 1] = this.y; a[o + 2] = this.z; a[o + 3] = this.w; return a; };
 }
 
 export const WebGL1Renderer = WebGLRenderer;

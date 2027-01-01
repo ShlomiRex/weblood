@@ -540,3 +540,11 @@ blending sorted pass, morph) are explicitly deferred with dated reasons in GAPS 
   `_syncLines` (Line/LineSegments -> host `addLines` overlay with world transform; removed/hidden overlays parked at count 0), `GridHelper`,
   `AxesHelper` (3 coloured Lines), `BoxHelper` (unit wireframe scaled/placed to the world AABB via `.update()`). Demo `examples/27-helpers/`
   (canvas 640x360, frames ~96, 0 errors): grid + RGB axes + cyan LineSegments diamond + yellow BoxHelper all visible.
+
+
+- **three-compat shim r160 addon parity (demand-game batch)**: added exports/classes needed by three r160 `examples/jsm` addons —
+  `Line3`, `Plane`, `Sphere`, `Triangle`, `Ray`, `LineLoop`, `Box3.set/intersectsTriangle/intersectsSphere/intersectsPlane`,
+  `LoadingManager`/`DefaultLoadingManager`, `Loader`/`FileLoader`/`ImageBitmapLoader`/`LoaderUtils`, `Bone`/`Skeleton`/`SkinnedMesh`,
+  `AnimationClip`/`KeyframeTrack` family/`Interpolant`/`PropertyBinding`, `InterleavedBuffer(+Attribute)`, `InstancedBufferAttribute`,
+  `InstancedBufferGeometry`, filter/draw-mode constants, `BufferGeometry.morphAttributes` etc., `Object3D.updateWorldMatrix`,
+  `Vector3` array/math helpers. Enables the official r160 `games_fps` demo (GLTF octree collisions) to run on weblood: 506 frames, 0 errors.
