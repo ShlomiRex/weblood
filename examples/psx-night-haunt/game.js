@@ -1,7 +1,7 @@
 // PSX Night Haunt — weblood engine version. Same scene/gameplay as bench/games/psx-night-haunt (Bevy 0.19.1).
 // Assets: assets/psx/*.glb (CC0, Vuena mega starter). Kernel draws; host applies materials, sun shadows,
 // point lights, fog, ACES tone mapping and post bloom. Deterministic NPC/hero motion from t = frame/60.
-import { Weblood } from '../../host/web/wl.js?v=6';
+import { Weblood } from '../../host/web/wl.js?v=8';
 import * as G from '../../host/web/wl_geo.js';
 
 const canvas = document.getElementById('c'), hudEl = document.getElementById('hud');

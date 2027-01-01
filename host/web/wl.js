@@ -845,6 +845,10 @@ export class Weblood {
           this.geo[ABI.G_MAT_TBL + matIx * ABI.MAT_HDR + ABI.MAT_TEX] = baseRel + texBase;
           md = Object.assign({}, md, { ao: md.ao ? md.ao + texBase : md.ao, emis: md.emis ? md.emis + texBase : md.emis, nrm: md.nrm ? md.nrm + texBase : md.nrm, mr: md.mr ? md.mr + texBase : md.mr, base: (md.base != null && md.base >= 0) ? md.base + texBase : md.base });
         }
+        // Emissive maps currently sample unbound/white in the standard shader and blow out the surface
+        // (PSX packs use emissiveFactor [1,1,1] + emissiveTexture for a palette atlas). Skip emissive
+        // maps (and their factor) until emissive-texture sampling is fixed; base+lights carry the look.
+        if (md.emis && md.emisFactor) md = Object.assign({}, md, { emis: 0, emisFactor: null });
         md.matIx = matIx;
         this.matExtra[matIx] = { aoSlot: md.ao, emisSlot: md.emis, nrmSlot: md.nrm || 0, mrSlot: md.mr || 0, metal: md.metal, rough: md.rough };
         { const d = this._mat(matIx);
@@ -3030,8 +3034,12 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
         }
         if (!vsm) gl.colorMask(true, true, true, true);
         gl.bindVertexArray(null);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, this.canvas.width, this.canvas.height); this._vpW = -1;
+        // restore the ACTIVE target: when rendering into a render target (renderPost/renderBloom chain)
+        // the main pass must keep drawing into it, not the canvas (shadows + bloom was black otherwise)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this._rtTarget ? this._rtTarget.fbo : null);
+        if (this._rtTarget) { gl.viewport(0, 0, this._rtTarget.w, this._rtTarget.h); }
+        else gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        this._vpW = -1;
         gl.useProgram(this.prog);
         this._shadowDirty = false;
       }
