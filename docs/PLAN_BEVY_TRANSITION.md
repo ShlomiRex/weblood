@@ -911,3 +911,9 @@ Open questions:
 2. Should `weblood` CLI expose a machine mode (`weblood agent check` = doctest + drift + gates) that agents call as their final step? (Proposal: yes, W7.6/W7.8 add it.)
 3. Agent eval budget: local model required or any API model allowed? (Proposal: run with two models, report both; grader is deterministic.)
 4. Do we include the JS/TS SDK recipes (W5.6) in agent docs on day one or only after Blood-native recipes? (Proposal: Blood-native first; JS-SDK appendix after W5.6.)
+
+---
+
+## Execution log (living)
+
+- 2027-01-02 P0.1 DONE: `kernel/ecs/components.toml` (12 components, 4 resources, 2 events, 2 prefabs) + `scripts/gen_ecs.mjs` (`--check`, `--print-size`, `--dir`, `--out`; validates names/fields/defaults/prefabs/system access+conflict). Generated `kernel/ecs/gen/comp_ids.blood` (7,925 bytes source). `kernel/ecs/package.blood` added to `workspace.blood`; registry self-test `kernel/ecs/registry.blood`. Tests 55→56, kernel 63,500 B, pins green. Decision: ECS package is added to the workspace but not yet imported by `kernel/root.blood`, so the 64 KB gate and ABI 24 are untouched until P0.7 (size measured then; no user decision taken yet — will keep ≤64 KB or record a gate change in this log).

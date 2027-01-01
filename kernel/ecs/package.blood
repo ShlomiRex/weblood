@@ -1,0 +1,7 @@
+/// wl.ecs — generated component/resource/event layout registry + (P0) world/queries/schedule.
+/// Generated constants come from kernel/ecs/components.toml via scripts/gen_ecs.mjs.
+Package {
+    name: "wl.ecs"
+    deps: [Dep { name: "wl.math" }, Dep { name: "wl.pool" }, Dep { name: "wl.scene" }]
+    caps: []
+}

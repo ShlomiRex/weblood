@@ -1,0 +1,119 @@
+# kernel/ecs/components.toml — single source of truth for the ECS layout.
+# scripts/gen_ecs.mjs reads this file and emits kernel/ecs/gen/comp_ids.blood
+# (component ids, strides, field offsets, name hashes, resource/event/prefab/system ids).
+# Run `node scripts/gen_ecs.mjs` after editing; CI runs `--check`.
+
+version = 1
+
+# ── components ──────────────────────────────────────────────────────────────
+# Every component is a flat f32 column of `len(fields)` floats (stride = fields count).
+# `default` gives the initial values used by spawn()/spawn_bundle()/prefabs.
+
+[[component]]
+name = "Transform"
+fields = ["x", "y", "z", "qx", "qy", "qz", "qw", "sx", "sy", "sz"]
+default = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]
+
+[[component]]
+name = "GlobalTransform"
+fields = ["x", "y", "z", "qx", "qy", "qz", "qw", "sx", "sy", "sz"]
+default = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]
+
+[[component]]
+name = "MeshRef"
+fields = ["mesh", "material", "visible"]
+default = [0.0, 0.0, 1.0]
+
+[[component]]
+name = "MaterialRef"
+fields = ["material", "dirty"]
+default = [0.0, 0.0]
+
+[[component]]
+name = "Visibility"
+fields = ["flags", "layers"]
+default = [1.0, 1.0]
+
+[[component]]
+name = "Light"
+fields = ["kind", "r", "g", "b", "intensity", "range", "x", "y", "z", "dirx", "diry", "dirz"]
+default = [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0]
+
+[[component]]
+name = "Camera"
+fields = ["x", "y", "z", "tx", "ty", "tz", "fov", "near", "far", "aspect"]
+default = [0.0, 0.0, -4.0, 0.0, 0.0, 0.0, 1.0471976, 0.1, 100.0, 1.7777778]
+
+[[component]]
+name = "ChildOf"
+fields = ["parent"]
+default = [0.0]
+
+[[component]]
+name = "Batch"
+fields = ["mesh", "material", "first", "count", "dirty"]
+default = [0.0, 0.0, 0.0, 0.0, 0.0]
+
+[[component]]
+name = "Position"
+fields = ["x", "y", "z"]
+default = [0.0, 0.0, 0.0]
+
+[[component]]
+name = "Velocity"
+fields = ["x", "y", "z"]
+default = [0.0, 0.0, 0.0]
+
+[[component]]
+name = "Health"
+fields = ["hp", "max"]
+default = [100.0, 100.0]
+
+# ── resources ───────────────────────────────────────────────────────────────
+# Resources are singleton f32 records (stride = fields count), registered here so
+# the generated ids are stable across kernel and host.
+
+[[resource]]
+name = "Time"
+fields = ["dt", "elapsed", "frame", "scale"]
+default = [0.0, 0.0, 0.0, 1.0]
+
+[[resource]]
+name = "Input"
+fields = ["movex", "movey", "lookx", "looky", "action", "flags"]
+default = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+[[resource]]
+name = "GameState"
+fields = ["state"]
+default = [0.0]
+
+[[resource]]
+name = "ActiveCamera"
+fields = ["entity"]
+default = [0.0]
+
+# ── events (double-buffered ring, one ring per event type) ─────────────────
+
+[[event]]
+name = "Collision"
+fields = ["a", "b", "nx", "ny", "nz", "depth"]
+
+[[event]]
+name = "StateChanged"
+fields = ["from", "to"]
+
+# ── prefabs (default values for named bundles) ─────────────────────────────
+
+[[prefab]]
+name = "Player"
+components = ["Transform", "Position", "Velocity", "Health"]
+
+[[prefab]]
+name = "Crate"
+components = ["Transform", "MeshRef", "Visibility"]
+
+# ── systems / schema notes ──────────────────────────────────────────────────
+# Systems are declared in the game manifest section `[[system]]` (name, set,
+# reads, writes, before, after) and checked at build time by gen_ecs.mjs --check
+# once schedules exist (P0.6). The core manifest lists only the layout above.
