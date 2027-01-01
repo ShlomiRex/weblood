@@ -1,0 +1,14 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>weblood — starting Official FPS (octree collisions)</title></head>
+<body style="font-family:monospace;padding:2em">
+<p id="s">Starting weblood build of Official FPS (octree collisions)…</p>
+<script>
+(async () => {
+  try {
+    await navigator.serviceWorker.register('/sw-three.js', { scope: '/' });
+    await navigator.serviceWorker.ready;
+    // reload once so the page is controlled by the SW (it fulfils the three module URL with our shim)
+    if (!navigator.serviceWorker.controller) { location.reload(); return; }
+    location.replace('/games/games-fps/index.html');
+  } catch (e) { document.getElementById('s').textContent = 'error: ' + e; }
+})();
+</script></body></html>

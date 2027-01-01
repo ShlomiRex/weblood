@@ -301,3 +301,9 @@ Notable: instancing_dynamic_1000 0.225 vs 0.265 (1.18x), instancing_dynamic_3375
 0.060 (2.4x). Losing rows: picking_raycast_16 1.27 vs 0.035 (0.03x - real host-side raycast cost, sub-ms regression tracked as
 follow-up), geometry_shapes 0.035 vs 0.015, camera_orbit_16 0.04 vs 0.02, multi_mesh_32 0.055 vs 0.03, geometries_12 0.06 vs 0.035,
 others differ by one 0.005 ms timer tick (noise).
+
+
+## Demand-game batch (2027-01-02) — feasibility done, games-fps vendored, shim export gap open
+HexGL (r53 classic), Astray (r4x classic), mozilla/tanx (repo gone), web-minecraft/voxelcraft (no license) dropped with reasons (GAME_CHALLENGE.md).
+Adopted: games-fps (official three r160 games_fps, MIT, vendored 9 files + games/build/three.module.js real r160) and cannon-fps (next).
+games-fps renders on real three (:8132) at ~23 fps headless; on weblood it fails module link: shim lacks ~20 r160 exports the addons import.

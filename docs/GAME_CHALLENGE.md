@@ -645,3 +645,28 @@ Visual mismatches still open (dark scene, black sky with white blob):
 | JS heap MB | 75.3 / 158.7 | 103.3 / 128.0 |
 | memBytes() | n/a | 34.47 MB total / 26.27 MB resident (25 textures 13.66 MB, 78 geos 8.03 MB, wasm 12.78 MB, kernel 4.57 MB) |
 High variance across rounds (page reloads, GC, instanced entity set-up); inconclusive at 2 rounds — needs more rounds with a fresh tab per run. Visual parity still has documented approximations (clouds, car paint patches, Points FX, banner flip).
+
+
+## Demand-game batch (2027-01-02) — candidates & feasibility
+
+### Original candidates and why they were dropped (documented feasibility pass)
+| candidate | license | finding |
+|---|---|---|
+| HexGL (BKcore/HexGL) | MIT | classic `<script src="libs/Three.dev.js">` bundling three **r53** (pre-ESM, Geometry/MeshFaceMaterial, old EffectComposer/BloomPass). The shim only replaces ES-module three URLs; intercepting a classic script bundle would need a non-module global build of the shim plus r53 API emulation — outside shim scope. |
+| Astray (wwwtyro/Astray) | public domain | classic scripts, bundles three r4x + jQuery + Box2DWeb; same classic-bundle problem + r4x API. |
+| Tanx (mozilla/tanx) | MPL-2.0 | repository no longer exists on GitHub (`mozilla/tanx` 404); the only match `cvan/tanx-1` is a node socket.io multiplayer game needing a server. |
+| web-minecraft (abenoharukas) | **no license file** | r160 ESM voxel demo via import map (would fit technically) but the repo ships no license → cannot vendor (all rights reserved). |
+| voxelcraft-web (MT2468) | no license file | three 0.185.1 from jsdelivr (not the r160 baseline) + no license → skipped. |
+
+### Substitutes adopted (modern ES-module three, permissive license, local assets)
+| game | upstream | license | baseline | stress |
+|---|---|---|---|---|
+| games-fps | three.js r160 `examples/games_fps.html` + `examples/jsm` addons (Octree/Capsule/OctreeHelper/GLTFLoader/stats/lil-gui) + `models/gltf/collision-world.glb` | MIT | three r160 (same as campaign) | octree collision FPS: physics + throwing balls + many entities |
+| cannon-fps (next) | pmndrs/cannon-es `examples/threejs_fps.html` | MIT | three 0.122 ESM via unpkg (shim intercept) | cannon-es physics FPS with dozens of dynamic boxes |
+### games-fps status
+Vendored byte-identically under `games/games-fps/` (UNMODIFIED.sha256, 9 files) + `games/build/three.module.js` (r160 real build, own sha manifest).
+Play URLs: three = http://127.0.0.1:8132/games/games-fps/index.html (verified: renders, 4 canvases, ~23 fps headless);
+weblood = http://127.0.0.1:8131/play-weblood-games-fps.html (SW intercepts `/games/build/three.module.js`); currently fails to link in the shim:
+missing r160 exports used statically by the addons: FileLoader, ImageBitmapLoader, Loader, LoaderUtils, AnimationClip, Bone, Skeleton, SkinnedMesh,
+Interpolant, InterpolateDiscrete/Linear, PropertyBinding, *(Vector/Quaternion/Number)KeyframeTrack, InterleavedBuffer(+Attribute),
+InstancedBufferAttribute, Line3, Plane, Sphere, Triangle, LineLoop, Triangle*DrawMode constants. Next chunk: implement these in the shim.
