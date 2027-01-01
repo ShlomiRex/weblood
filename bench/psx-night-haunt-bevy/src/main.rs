@@ -48,16 +48,16 @@ fn main() {
                 ..default()
             }))
         .insert_resource(GlobalAmbientLight { color: Color::srgb(0.22, 0.24, 0.34), brightness: 26.0, ..default() })
-        .insert_resource(FrameLimit { max: max_frames, seen: 0, t0: None, last: None, cpu_t0: None, cpu_samples: Vec::new() })
+        .insert_resource(FrameLimit { max: max_frames, seen: 0, t0: None, last: None, cpu_t0: None, cpu_samples: Vec::new(), trace_at: 0 })
         .add_systems(Startup, setup)
         .add_systems(First, cpu_start)
-        .add_systems(Update, (stats, animate_haunts))
+        .add_systems(Update, (stats, animate_haunts, trace_haunts))
         .add_systems(Last, cpu_end)
         .run();
 }
 
 #[derive(Resource)]
-struct FrameLimit { max: u32, seen: u32, t0: Option<std::time::Instant>, last: Option<std::time::Instant>, cpu_t0: Option<std::time::Instant>, cpu_samples: Vec<f64> }
+struct FrameLimit { max: u32, seen: u32, t0: Option<std::time::Instant>, last: Option<std::time::Instant>, cpu_t0: Option<std::time::Instant>, cpu_samples: Vec<f64>, trace_at: u32 }
 
 fn cpu_start(mut lim: ResMut<FrameLimit>) { lim.cpu_t0 = Some(std::time::Instant::now()); }
 fn cpu_end(mut lim: ResMut<FrameLimit>) {
@@ -107,21 +107,39 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, mut meshes: Res
     // hero + rigged NPCs (Bevy renders all skinned characters + plays their animations)
     let hero: Handle<WorldAsset> = asset_server.load("psx/blocky_01_hero.glb#Scene0");
     commands.spawn((WorldAssetRoot(hero), Transform::from_xyz(0.0, 0.0, 1.5).with_scale(Vec3::splat(1.15))));
-    let npcs = [("prop_04_jackolantern", -4.0, 0.9, 4.0, 1.3, -4.0, 4.0, 3.2, 0.55), ("prop_20_skull", 4.5, 1.1, -3.5, 2.0, 4.5, -3.5, 2.8, -0.7), ("prop_02_pumpkin_medium", 0.0, 0.8, 0.0, 1.5, 0.0, 0.0, 0.0, 0.0), ("prop_20_skull", 7.0, 1.0, 5.0, 1.8, 7.0, 5.0, 2.4, 0.45), ("prop_04_jackolantern", -7.0, 0.9, -1.0, 1.2, -7.0, -1.0, 2.0, -0.5)];
-    for (name, x, y, z, s, cx, cz, r, w) in npcs {
+    // (mesh, x, y, z, scale, cx, cz, r, w, ph, chase) — identical to NPCS in examples/psx-night-haunt/game.js
+    let npcs = [("prop_04_jackolantern", -4.0, 0.9, 4.0, 1.3, -4.0, 4.0, 3.2, 0.55, 0.0, false), ("prop_20_skull", 4.5, 1.1, -3.5, 2.0, 4.5, -3.5, 2.8, -0.7, 1.3, false), ("prop_02_pumpkin_medium", 0.0, 0.8, 0.0, 1.5, 0.0, 0.0, 0.0, 0.0, 0.5, true), ("prop_20_skull", 7.0, 1.0, 5.0, 1.8, 7.0, 5.0, 2.4, 0.45, 2.2, false), ("prop_04_jackolantern", -7.0, 0.9, -1.0, 1.2, -7.0, -1.0, 2.0, -0.5, 3.1, false)];
+    for (name, x, y, z, s, cx, cz, r, w, ph, chase) in npcs {
         let sc: Handle<WorldAsset> = asset_server.load(format!("psx/{name}.glb#Scene0"));
-        commands.spawn((WorldAssetRoot(sc), Transform::from_xyz(x, y, z).with_scale(Vec3::splat(s)), Spinner(w), Haunt { cx, cz, r, ph: x }));
+        commands.spawn((WorldAssetRoot(sc), Transform::from_xyz(x, y, z).with_scale(Vec3::splat(s)), Haunt { cx, cz, r, w, ph, y, chase }));
     }
 }
 
 #[derive(Component)]
-struct Haunt { cx: f32, cz: f32, r: f32, ph: f32 }
+struct Haunt { cx: f32, cz: f32, r: f32, w: f32, ph: f32, y: f32, chase: bool }
 
+// Same deterministic motion as the weblood game (hero parked at [0, 0, 1.5] in the twin):
+//   chase:  dx = hero.x - cx; dz = hero.z - cz; x = hero.x - dx*0.35; z = hero.z - dz*0.35
+//   orbit:  a = t*w + ph; x = cx + cos(a)*r; z = cz + sin(a)*r; yaw = a + PI/2
 fn animate_haunts(time: Res<Time>, mut q: Query<(&Haunt, &mut Transform)>) {
     let t = time.elapsed_secs();
+    let (hx, hz) = (0.0_f32, 1.5_f32);
     for (h, mut tr) in &mut q {
-        if h.r > 0.0 { let a = t * h.ph.signum().max(0.1) * 0.9 + h.ph; tr.translation.x = h.cx + a.cos() * h.r; tr.translation.z = h.cz + a.sin() * h.r; }
+        let (x, z, yaw) = if h.chase {
+            let dx = hx - h.cx; let dz = hz - h.cz;
+            (hx - dx * 0.35, hz - dz * 0.35, dz.atan2(dx))
+        } else {
+            let a = t * h.w + h.ph;
+            (h.cx + a.cos() * h.r, h.cz + a.sin() * h.r, a + std::f32::consts::FRAC_PI_2)
+        };
+        tr.translation = Vec3::new(x, h.y, z);
+        tr.rotation = Quat::from_rotation_y(yaw);
     }
+}
+
+fn trace_haunts(lim: Res<FrameLimit>, mut q: Query<(&Haunt, &Transform)>) {
+    if lim.trace_at == 0 || lim.seen != lim.trace_at { return; }
+    for (h, tr) in &mut q { println!("BEVY_HAUNT cx={} cz={} r={} w={} ph={} chase={} x={:.4} y={:.4} z={:.4}", h.cx, h.cz, h.r, h.w, h.ph, h.chase, tr.translation.x, tr.translation.y, tr.translation.z); }
 }
 
 fn stats(lim: Option<ResMut<FrameLimit>>, _t: Res<Time>) {
@@ -134,6 +152,8 @@ fn stats(lim: Option<ResMut<FrameLimit>>, _t: Res<Time>) {
     if lim.seen == 420 {
         let total = now.duration_since(lim.t0.unwrap()).as_secs_f64() * 1000.0;
         println!("BEVY_STATS {{\"frames\":120,\"avg_frame_ms\":{:.3},\"warmup_skipped\":300}}", total / 120.0);
+        println!("BEVY_TRACE t={:.4}", _t.elapsed_secs());
+        lim.trace_at = lim.seen + 1;
         if lim.max > 0 && lim.seen >= lim.max { std::process::exit(0); }
     }
     if lim.max > 0 && lim.seen >= lim.max { println!("BEVY_STATS {{\"frames\":{}}}", lim.seen); std::process::exit(0); }
