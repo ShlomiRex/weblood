@@ -14,7 +14,7 @@ namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 27u32 }
+pub fn version() -> u32 { 28u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).
@@ -274,6 +274,26 @@ pub fn wl_schedule_run(mut w: [f32], cap: f32, mut r: [f32], mut ev: [f32], mut 
     wl.ecs.schedule.run(mut w, cap.to_u64(), mut r, mut ev, mut q, dt).to_u32()
 }
 
+/// App/Plugin registry exports (P1.1, ABI 28). Slice layout: wl.ecs.app.floats(cap) = 8 + 2*cap.
+@export("wl_app_init")
+pub fn wl_app_init(mut a: [f32], cap: f32) { wl.ecs.app.init(mut a, cap.to_u64()) }
+
+@export("wl_app_register_builtins")
+pub fn wl_app_register_builtins(mut a: [f32], cap: f32) -> u32 { wl.ecs.genplugins.register_builtins(mut a, cap.to_u64()).to_u32() }
+
+@export("wl_app_set_enabled")
+pub fn wl_app_set_enabled(mut a: [f32], cap: f32, id: f32, on: f32) -> u32 {
+    if wl.ecs.app.set_enabled(mut a, cap.to_u64(), id.to_u64(), on > 0.5) { 1u32 } else { 0u32 }
+}
+
+@export("wl_app_is_enabled")
+pub fn wl_app_is_enabled(a: [f32], cap: f32, id: f32) -> u32 {
+    if wl.ecs.app.is_enabled(a, cap.to_u64(), id.to_u64()) { 1u32 } else { 0u32 }
+}
+
+@export("wl_app_enabled_count")
+pub fn wl_app_enabled_count(a: [f32], cap: f32) -> u32 { wl.ecs.app.enabled_count(a, cap.to_u64()).to_u32() }
+
 /// Application state helpers (P1.4, ABI 27).
 @export("wl_state_get")
 pub fn wl_state_get(r: [f32]) -> f32 { wl.ecs.state.get(r) }
@@ -310,6 +330,13 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         assert wl_world_get(w, cap.to_f32(), e, wl.ecs.gen.COMP_Position.to_f32(), wl.ecs.gen.OFF_Position_x.to_f32()) == 3.0
         assert wl.ecs.world.add(mut w, cap, e, wl.ecs.gen.COMP_Velocity)
         let _ = wl_world_set(mut w, cap.to_f32(), e, wl.ecs.gen.COMP_Velocity.to_f32(), wl.ecs.gen.OFF_Velocity_x.to_f32(), 4.0)
+        let app = std.slice.new<f32>(24u64, 0.0)
+        wl_app_init(mut app, 8.0f32)
+        assert wl_app_register_builtins(mut app, 8.0f32) == 1u32
+        assert wl_app_is_enabled(app, 8.0f32, 1.0f32) == 1u32
+        assert wl_app_set_enabled(mut app, 8.0f32, 1.0f32, 0.0f32) == 1u32
+        assert wl_app_enabled_count(app, 8.0f32) == 0u32
+        assert wl_app_set_enabled(mut app, 8.0f32, 99.0f32, 1.0f32) == 0u32
         assert wl_state_get(r) == 0.0
         assert wl_schedule_run(mut w, cap.to_f32(), mut r, mut ev, mut q, 0.5) == 3u32
         assert wl_state_set(mut r, mut ev, 1.0) == 1u32
@@ -327,6 +354,6 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 1u32
         assert wl_world_alive_count(w) == 0u32
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 0u32
-        assert version() == 27u32
+        assert version() == 28u32
     }
 }

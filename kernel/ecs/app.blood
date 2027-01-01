@@ -79,7 +79,8 @@ pub fn is_enabled(a: [f32], cap: u64, id: u64) -> bool {
 
 pub fn enabled_count(a: [f32], cap: u64) -> u64 {
     let eb: u64 = en_base(cap)
-    let n: u64 = a[H_COUNT].to_u64()
+    let n0: u64 = a[H_COUNT].to_u64()
+    let n: u64 = if n0 < cap { n0 } else { cap }
     let i: u64 = 0u64
     let c: u64 = 0u64
     while i < n {

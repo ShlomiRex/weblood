@@ -22,6 +22,7 @@ const EXPECTED_EXPORTS = [
   'wl_ecs_init', 'wl_world_spawn_bundle', 'wl_world_despawn', 'wl_world_add', 'wl_world_set',
   'wl_world_get', 'wl_world_tick', 'wl_world_alive_count', 'wl_schedule_run', 'wl_extract', 'wl_extract_len',
   'wl_state_get', 'wl_state_set',
+  'wl_app_init', 'wl_app_register_builtins', 'wl_app_set_enabled', 'wl_app_is_enabled', 'wl_app_enabled_count',
 ];
 
 // Host ABI mirrors parsed from host/web/wl.js (single source with the kernel caps).
@@ -57,7 +58,7 @@ const sp = allocF32(A.STATE_FLOATS), ip = allocF32(A.INPUT_FLOATS), vp = allocF3
 const dp = allocF32(A.DRAWLIST_FLOATS), geoCap = 1 << 22, gp = allocF32(geoCap);
 ok(view(sp, A.STATE_FLOATS).length === A.STATE_FLOATS, 'state region view');
 ok(typeof e.wl_version === 'function', 'wl_version present');
-ok(e.wl_version() === 27, 'wl_version() == 27, got ' + e.wl_version());
+ok(e.wl_version() === 28, 'wl_version() == 28, got ' + e.wl_version());
 ok(e.wl_root && e.wl_root(0) === e.wl_root(0), 'wl_root stable');
 
 // reset / zeroed / step / geo_build / render
@@ -117,6 +118,23 @@ ok(e.wl_world_get(wp, worldFloats, cap, 9999, 0, 0) === 0, 'get dead handle -> 0
 ok(e.wl_world_tick(wp, worldFloats, cap, pe, 0) === 0, 'tick(pe, Transform) == 0 before any schedule run');
 ok(e.wl_world_despawn(wp, worldFloats, cap, 9999) === 0, 'despawn dead handle -> 0');
 // schedule + extract
+{ // ABI 28 app/plugin registry
+  const appCap = 8, appFloats = 8 + 2 * appCap, ap = allocF32(appFloats);
+  const L = appFloats;                                    // slice args cross as (ptr, len)
+  e.wl_app_init(ap, L, appCap);
+  ok(e.wl_app_enabled_count(ap, L, appCap) === 0, 'app empty after init');
+  ok(e.wl_app_register_builtins(ap, L, appCap) === 1, 'register_builtins registers core');
+  ok(e.wl_app_register_builtins(ap, L, appCap) === 0, 'register_builtins idempotent (duplicates rejected)');
+  ok(e.wl_app_is_enabled(ap, L, appCap, 1) === 1, 'core enabled by default');
+  ok(e.wl_app_is_enabled(ap, L, appCap, 99) === 0, 'unknown plugin not enabled');
+  ok(e.wl_app_set_enabled(ap, L, appCap, 1, 0) === 1, 'disable core');
+  ok(e.wl_app_enabled_count(ap, L, appCap) === 0, 'enabled count 0 after disable');
+  ok(e.wl_app_set_enabled(ap, L, appCap, 99, 1) === 0, 'set_enabled unknown plugin -> 0');
+  ok(e.wl_app_set_enabled(ap, L, appCap, 1, 1) === 1, 're-enable core');
+  ok(e.wl_app_enabled_count(ap, L, appCap) === 1, 'enabled count 1');
+  ok(e.wl_app_register_builtins(ap, L, 0) === 0, 'cap 0 -> 0 plugins');
+  ok(e.wl_app_enabled_count(ap, L, 0) === 0, 'cap 0 -> enabled 0');
+}
 ok(e.wl_state_get(rp, resFloats) === 0, 'state default 0');
 ok(e.wl_schedule_run(wp, worldFloats, cap, rp, resFloats, ep, evtFloats, qp, cmdFloats, 1 / 60) === 3, 'schedule runs 3 systems in state 0 (health_decay gated)');
 ok(e.wl_state_set(rp, resFloats, ep, evtFloats, 1) === 1, 'state set 0->1 returns 1');
@@ -146,7 +164,8 @@ ok(true, 'blood_free callable');
 const called = new Set(['memory', '__wasm_call_ctors', '__blood_last_trap_ptr', 'blood_alloc', 'wl_root', 'wl_version', 'wl_reset',
   'wl_reset_zeroed', 'wl_step', 'wl_render', 'wl_geo_build', 'wl_gltf_load', 'wl_hero', 'wl_spawn', 'wl_despawn', 'wl_ecs_init',
   'wl_world_spawn_bundle', 'wl_world_despawn', 'wl_world_add', 'wl_world_set', 'wl_world_get', 'wl_world_tick', 'wl_world_alive_count',
-  'wl_schedule_run', 'wl_extract', 'wl_extract_len', 'wl_state_get', 'wl_state_set', 'blood_free']);
+  'wl_schedule_run', 'wl_extract', 'wl_extract_len', 'wl_state_get', 'wl_state_set',
+  'wl_app_init', 'wl_app_register_builtins', 'wl_app_set_enabled', 'wl_app_is_enabled', 'wl_app_enabled_count', 'blood_free']);
 const uncalled = exportNames.filter((n) => !called.has(n));
 ok(uncalled.length === 0, 'uncalled exports: ' + uncalled.join(', '));
 

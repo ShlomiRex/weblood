@@ -2,7 +2,7 @@
  "schema": "weblood.agent.api-index/1",
  "generatedAt": "deterministic (no timestamp)",
  "generator": "scripts/gen-agent-docs.mjs",
- "abiVersion": 27,
+ "abiVersion": 28,
  "kernel": {
   "exports": [
    {
@@ -126,6 +126,36 @@
     "returns": "u32"
    },
    {
+    "name": "wl_app_init",
+    "bloodName": "wl_app_init",
+    "params": "mut a: [f32], cap: f32",
+    "returns": "void"
+   },
+   {
+    "name": "wl_app_register_builtins",
+    "bloodName": "wl_app_register_builtins",
+    "params": "mut a: [f32], cap: f32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_app_set_enabled",
+    "bloodName": "wl_app_set_enabled",
+    "params": "mut a: [f32], cap: f32, id: f32, on: f32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_app_is_enabled",
+    "bloodName": "wl_app_is_enabled",
+    "params": "a: [f32], cap: f32, id: f32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_app_enabled_count",
+    "bloodName": "wl_app_enabled_count",
+    "params": "a: [f32], cap: f32",
+    "returns": "u32"
+   },
+   {
     "name": "wl_state_get",
     "bloodName": "wl_state_get",
     "params": "r: [f32]",
@@ -152,7 +182,7 @@
   ],
   "wasm": "host/web/wl.wasm",
   "zeroImports": true,
-  "sizeBytes": 84412
+  "sizeBytes": 87182
  },
  "host": {
   "module": "host/web/wl.js",
