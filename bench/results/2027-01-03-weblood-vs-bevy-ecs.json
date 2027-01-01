@@ -1,0 +1,49 @@
+{
+ "schema": "weblood.vs-bevy.ecs/1",
+ "date": "2027-01-03",
+ "protocol": "Matched workload: N entities Position(x,z)+Velocity(x,z); 3 systems per step \u2014 time_tick (elapsed+=dt, frame+=1), drag_velocity (v *= 1-0.5dt), move_posvel (p += v*dt). weblood side: kernel/ecs/systems.blood run via wl_schedule_run with GameState=0 (health_decay gated off => 3 systems), Node-direct wasm, 60 iters, medians. Bevy side: bevy_ecs 0.19.1 (pinned, cached offline), same 3 systems in a chained Schedule, release build (opt-level 3, lto, cgu=1), same N/iters. NOTE: CPU ECS-compute micro only (no GPU/render/window); not a full-game comparison.",
+ "bevy": {
+  "crate": "bevy_ecs",
+  "version": "0.19.1",
+  "results": {
+   "10000": {
+    "median_ms": 0.0358,
+    "p95_ms": 0.0371,
+    "iters": 60
+   },
+   "100000": {
+    "median_ms": 0.2599,
+    "p95_ms": 0.2961,
+    "iters": 30
+   }
+  }
+ },
+ "weblood": {
+  "engine": "host/web/wl.wasm (ABI 31, kernel 95,753 B), Node v22 direct",
+  "results": {
+   "10000": {
+    "median_ms": 0.1182,
+    "p95_ms": 0.1267,
+    "iters": 60,
+    "state1_4sys_median_ms": 0.1757
+   },
+   "100000": {
+    "median_ms": 1.1877,
+    "p95_ms": 1.3182,
+    "iters": 60,
+    "state1_4sys_median_ms": 1.762
+   }
+  }
+ },
+ "verdict": {
+  "10000": {
+   "weblood_over_bevy": 3.3,
+   "winner": "bevy"
+  },
+  "100000": {
+   "weblood_over_bevy": 4.57,
+   "winner": "bevy"
+  },
+  "why": "weblood query iteration is an O(cap) slot scan with per-slot presence checks; Bevy iterates dense archetype tables. Dense active lists (plan P7/W1) are the fix for the ECS gap. Full-game (render/GPU) comparison against a Bevy app is not built yet."
+ }
+}

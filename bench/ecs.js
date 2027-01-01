@@ -45,6 +45,10 @@ function benchN(N) {
   const SYS_MOVE = 2;                                     // manifest decl id of move_posvel
   const time = (fn, iters) => { const s = []; for (let i = 0; i < iters; i++) { const t0 = performance.now(); fn(); s.push(performance.now() - t0); } return s; };
   const scheduleSamples = time(() => e.wl_schedule_run(wp, worldFloats, cap, rp, resFloats, ep, evtFloats, qp, cmdFloats, 1 / 60), ITERS);
+  // matched-workload scenario (state 0 = 3 systems: time_tick, drag_velocity, move_posvel — health gated off)
+  e.wl_state_set(rp, resFloats, ep, evtFloats, 0);
+  const scheduleState0 = time(() => e.wl_schedule_run(wp, worldFloats, cap, rp, resFloats, ep, evtFloats, qp, cmdFloats, 1 / 60), ITERS);
+  e.wl_state_set(rp, resFloats, ep, evtFloats, 1);
   const moveSamples = time(() => { for (let k = 0; k < 4; k++) e.wl_world_set(wp, worldFloats, cap, handles[0], C_VELOCITY, 0, 1); }, 1); // warm
   const moved = [];
   const runOne = (id) => { for (let i = 0; i < ITERS; i++) { const t0 = performance.now(); e.wl_schedule_run(wp, worldFloats, cap, rp, resFloats, ep, evtFloats, qp, cmdFloats, 1 / 60); moved.push(performance.now() - t0); } return moved; };
@@ -70,6 +74,7 @@ function benchN(N) {
   const out = {
     N,
     schedule_step_ms: summarize(scheduleSamples),
+    schedule_state0_ms: summarize(scheduleState0),
     extract_ms: summarize(extractSamples),
     extract_records: extractCount,
     spawn_churn_ms: summarize(churn),
