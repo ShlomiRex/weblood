@@ -1,0 +1,82 @@
+{
+ "schema": "weblood.e2e-browser/1",
+ "date": "2027-01-01",
+ "note": "L10/L11 browser evidence collected via CDP headless probes (rAF throttled ~20fps; frames grow with wall time).",
+ "l10_ecs_pages": {
+  "examples/28-ecs-world/index.html": {
+   "frames": 157,
+   "err": null,
+   "entities": 1200,
+   "records": 1200,
+   "calls": 3
+  },
+  "examples/agent-recipes/hello-ecs/index.html": {
+   "frames": 143,
+   "err": null,
+   "entities": 200,
+   "records": 200,
+   "calls": 3
+  },
+  "examples/agent-recipes/changed-ticks/index.html": {
+   "frames": 128,
+   "err": null,
+   "entities": 45,
+   "records": 45,
+   "calls": 3
+  },
+  "examples/agent-recipes/orbit-camera/index.html": {
+   "frames": 141,
+   "err": null,
+   "entities": 60,
+   "records": 60,
+   "calls": 3
+  },
+  "examples/agent-recipes/inspector/index.html": {
+   "frames": 154,
+   "err": null,
+   "entities": 200,
+   "records": 200,
+   "calls": 3
+  },
+  "examples/agent-recipes/scene-bridge/index.html": {
+   "frames": 112,
+   "err": null,
+   "entities": 29,
+   "records": 29,
+   "calls": 3
+  }
+ },
+ "l11_shim_games_abi31": {
+  "games-fps": {
+   "frames": 619,
+   "errors": 0,
+   "gaps": 0,
+   "abi": 31
+  },
+  "cannon-fps": {
+   "frames": 731,
+   "errors": 0,
+   "gaps": 0,
+   "abi": 31
+  },
+  "catapult-blade": {
+   "frames": 775,
+   "errors": 0,
+   "gaps": 0,
+   "abi": 31
+  },
+  "turbo-tour": {
+   "frames": 652,
+   "errors": 0,
+   "gaps": 0,
+   "abi": 31
+  },
+  "sunny-meadow": {
+   "frames": 665,
+   "errors": 0,
+   "gaps": 3,
+   "gapsNote": "documented PointsMaterial approximations (opacity/additive/size)",
+   "abi": 31
+  }
+ }
+}
