@@ -266,6 +266,8 @@ export class Object3D extends EventDispatcher {
   removeFromParent() { if (this.parent) this.parent.remove(this); return this; }
   updateWorldMatrix(updateParents = false, updateChildren = false) {
     this._syncWorld();
+    const q = this._wq;
+    this.matrixWorld.compose({ x: this._wp.x, y: this._wp.y, z: this._wp.z }, { x: q[0], y: q[1], z: q[2], w: q[3] }, { x: this._ws.x, y: this._ws.y, z: this._ws.z });
     if (updateChildren) for (const c of this.children) c.updateWorldMatrix(false, true);
     return this;
   }
@@ -288,20 +290,46 @@ export class Object3D extends EventDispatcher {
     const p = this.parent;
     const lx = this.position.x, ly = this.position.y, lz = this.position.z;
     const sx = this.scale.x, sy = this.scale.y, sz = this.scale.z;
-    const [qx, qy, qz, qw] = eulerToQuat(this.rotation.x, this.rotation.y, this.rotation.z);
+    const r = this.rotation, qp = this.quaternion || { x: 0, y: 0, z: 0, w: 1 };
+    const ord = r.order || r._order || 'XYZ';
+    const es = r.x + ',' + r.y + ',' + r.z + ',' + ord;
+    const q0 = [qp.x, qp.y, qp.z, qp.w];
+    const qs0 = q0.join(',');
+    let qx, qy, qz, qw;
+    const eulerZero = !r.x && !r.y && !r.z;
+    const quatIdentity = q0[0] === 0 && q0[1] === 0 && q0[2] === 0 && q0[3] === 1;
+    if ((this._lastEuler === undefined && !eulerZero && quatIdentity) || (this._lastEuler !== undefined && es === this._lastEuler && qs0 !== this._lastQuat)) {
+      qx = q0[0]; qy = q0[1]; qz = q0[2]; qw = q0[3];      // quaternion edited externally (GLTF node quaternion)
+    } else if (this._lastEuler === undefined && eulerZero && !quatIdentity) {
+      qx = q0[0]; qy = q0[1]; qz = q0[2]; qw = q0[3];      // loader-set quaternion on an untouched euler
+    } else {
+      [qx, qy, qz, qw] = eulerToQuat(r.x, r.y, r.z, ord);
+      qp.x = qx; qp.y = qy; qp.z = qz; qp.w = qw;
+    }
+    this._lastEuler = es; this._lastQuat = qx + ',' + qy + ',' + qz + ',' + qw;
     if (!p) { this._wp.set(lx, ly, lz); this._wq = [qx, qy, qz, qw]; this._ws.set(sx, sy, sz); return; }
     p._syncWorld();
     const pw = p._wp, pq = { x: p._wq[0], y: p._wq[1], z: p._wq[2], w: p._wq[3] };
-    const v = new Vector3(lx * sx, ly * sy, lz * sz).applyQuaternion(pq);
+    const v = new Vector3(lx, ly, lz).applyQuaternion(pq);   // own scale does NOT scale own translation (T*R*S, parent scale applies via _ws)
     this._wp.set(pw.x + v.x, pw.y + v.y, pw.z + v.z);
     const wq = quatMul(pq, { x: qx, y: qy, z: qz, w: qw });
     this._wq = [wq.x, wq.y, wq.z, wq.w];
     this._ws.set(p._ws.x * sx, p._ws.y * sy, p._ws.z * sz);
   }
 }
-function eulerToQuat(x, y, z) {
-  const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2), c3 = Math.cos(z / 2), s1 = Math.sin(x / 2), s2 = Math.sin(y / 2), s3 = Math.sin(z / 2);
-  return [s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 + s1 * s2 * c3, c1 * c2 * c3 - s1 * s2 * s3];
+function eulerToQuat(x, y, z, order) {
+  const qx = [Math.sin(x / 2), 0, 0, Math.cos(x / 2)], qy = [0, Math.sin(y / 2), 0, Math.cos(y / 2)], qz = [0, 0, Math.sin(z / 2), Math.cos(z / 2)];
+  const o = order || 'XYZ';
+  let a, b, c;
+  if (o === 'YXZ') { a = qy; b = qx; c = qz; }
+  else if (o === 'ZXY') { a = qz; b = qx; c = qy; }
+  else if (o === 'ZYX') { a = qz; b = qy; c = qx; }
+  else if (o === 'YZX') { a = qy; b = qz; c = qx; }
+  else if (o === 'XZY') { a = qx; b = qz; c = qy; }
+  else { a = qx; b = qy; c = qz; }
+  const qa = { x: a[0], y: a[1], z: a[2], w: a[3] }, qb = { x: b[0], y: b[1], z: b[2], w: b[3] }, qc = { x: c[0], y: c[1], z: c[2], w: c[3] };
+  const r = quatMul(quatMul(qa, qb), qc);
+  return [r.x, r.y, r.z, r.w];
 }
 function quatMul(a, b) {
   return { x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
@@ -494,7 +522,17 @@ export class BufferGeometry extends EventDispatcher {
   }
   setDrawRange(start, count) { this.drawRange = { start, count }; return this; }
   setUsage() { return this; }
-  toNonIndexed() { return this; }
+  toNonIndexed() {
+    if (this.index === null) return this;
+    const idx = this.index, n = idx.count, g = new BufferGeometry();
+    for (const name in this.attributes) {
+      const a = this.attributes[name], isz = a.itemSize, out = new Float32Array(n * isz);
+      for (let i = 0; i < n; i++) { const v = idx.getX(i); for (let k = 0; k < isz; k++) out[i * isz + k] = a.array[v * isz + k]; }
+      g.setAttribute(name, new BufferAttribute(out, isz));
+    }
+    g.groups = (this.groups || []).map((gr) => ({ start: 0, count: n, materialIndex: gr.materialIndex }));
+    return g;
+  }
   merge() { return this; }
   normalizeNormals() { return this; }
   setAttribute(name, attr) { this.attributes[name] = attr; this._wl = null; this._version = (this._version || 0) + 1; return this; }
@@ -1142,7 +1180,8 @@ export class WebGLRenderer {
     {
       camera._syncWorld();
       const e = camera._wp;
-      const tgt = camera._lookTarget || new Vector3(0, 0, -1).add(e);
+      let tgt = camera._lookTarget;
+      if (!tgt) { const q = camera._wq; const fw = new Vector3(0, 0, -1).applyQuaternion({ x: q[0], y: q[1], z: q[2], w: q[3] }); tgt = new Vector3(e.x + fw.x, e.y + fw.y, e.z + fw.z); }
       const k = [e.x, e.y, e.z, tgt.x, tgt.y, tgt.z, camera.fov, camera.near, camera.far, this._size.w / this._size.h].join(',');
       if (k !== this._camKey) { this._camKey = k; w.setCamera([e.x, e.y, e.z], [tgt.x, tgt.y, tgt.z], [0, 1, 0], camera.fov * Math.PI / 180, camera.near, camera.far); }
       this._camPos = [e.x, e.y, e.z];

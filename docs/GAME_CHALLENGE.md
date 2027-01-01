@@ -682,3 +682,12 @@ Result: weblood page loads collision-world.glb (1 mesh 1754 tris), builds Octree
 2 draw calls / 3508 tris, 40 fps headless (three side ~23 fps same setup).
 OPEN parity check: initial camera framing looks pitched toward the sky vs the three screenshot (camera lookAt/world-matrix convention) — verify/fix
 before quoting visual parity; benchmark numbers not yet taken.
+
+### games-fps parity fixes (2027-01-02, pass 2)
+- `BufferGeometry.toNonIndexed()` was a stub returning `this` -> Octree built garbage from indexed vertex order. Now implements real index expansion (24119 tris, 8013 subtrees, collision hits verified: ray 12.24, capsule scan 11 hits).
+- `Object3D.updateWorldMatrix()` now composes `matrixWorld` from world pos/quat/scale (Octree reads `obj.matrixWorld`).
+- `Object3D._syncWorld()` honoured `rotation.order` (games_fps camera uses YXZ) and respects loader-set `quaternion` (glTF node quats) vs euler edits.
+- `_syncWorld()` bug: local position was multiplied by the object's OWN scale when composing with the parent (T*R*S means own scale must not scale own translation) -> collision world was at half offset; bounds now match three exactly `[-15.2,-2.9,-14.1, 19.2,5.7,20.2]`.
+- Camera sync: when `lookAt` was never called, target = eye + worldQuat*(0,0,-1) (rotation-driven cameras like games_fps).
+- Visual state after fixes: weblood = first-person collision world, stairs/walls/floor at same camera pose, 151 frames 0 errors, 40 fps headless vs three ~23 fps.
+- Known approximations still visible: baseColor grid TEXTURE on the world mesh not applied on weblood (flat grey-blue), directional shadows absent. Recorded for follow-up.

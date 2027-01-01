@@ -313,3 +313,7 @@ games-fps renders on real three (:8132) at ~23 fps headless; on weblood it fails
 Shim r160 parity chunk: math (Line3/Plane/Sphere/Triangle/Ray, Box3 helpers), loaders (LoadingManager/Loader/FileLoader/ImageBitmapLoader/LoaderUtils),
 skinning/animation stubs, BufferGeometry/Object3D/Vector3 API fills. games-fps: 506 frames, 0 errors, gaps empty, 2 calls / 3508 tris, 40 fps
 headless vs three ~23. Open: initial camera framing parity check; benchmark not yet run.
+
+
+## games-fps parity pass 2 (2027-01-02)
+Fixed toNonIndexed, updateWorldMatrix matrixWorld compose, rotation.order YXZ + loader quaternion, own-scale-applied-to-own-translation bug, camera forward from quaternion. Bounds match three exactly; collision works; page runs 151+ frames 0 errors 40 fps. Approximations: baseColor texture + shadows missing.
