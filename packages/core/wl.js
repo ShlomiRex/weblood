@@ -12,7 +12,7 @@ import { parseOBJ, parseMTL, parseSTL, parsePLY } from './wl_loaders.js';
 import { AnimationMixer, createTween } from './wl_anim.js';
 import { Raycaster } from './wl_pick.js?v=2';
 import { OrbitControls, TrackballControls, PointerLockControls } from './wl_controls.js?v=1';
-const _fsin = (x) => { let r = x - 6.2831853 * Math.trunc(x * 0.15915494); if (r > 3.14159265) r -= 6.2831853; else if (r < -3.14159265) r += 6.2831853; const y = r > 1.5707963 ? 3.14159265 - r : (r < -1.5707963 ? -3.14159265 - r : r); const y2 = y * y; return y * (1 - y2 * (0.16666667 - y2 * 0.008333333)); };
+const _fsin = (x) => { let r = x - 6.2831853 * Math.trunc(x * 0.15915494); if (r > 3.14159265) r -= 6.2831853; else if (r < -3.14159265) r += 6.2831853; const a = r < 0 ? -r : r; const y = a > 1.5707963 ? 3.14159265 - a : a; const y2 = y * y; const s = y * (1 - y2 * (0.16666667 - y2 * 0.008333333)); return r < 0 ? -s : s; };
 const _fcos = (x) => _fsin(x + 1.5707963);
 
 export const ABI = {
@@ -910,11 +910,12 @@ export class Weblood {
       off[n * 2] = mn; off[n * 2 + 1] = mx;
       this._batchOff[bi] = off;
     } else { mn = off[n * 2]; mx = off[n * 2 + 1]; }
+    const _big = n > 32768, sn = _big ? Math.sin : _fsin, cs = _big ? Math.cos : _fcos;
     for (let i = 0; i < n; i++) {
       const e = off[i * 2], o = off[i * 2 + 1];
       s[e] = x[i]; s[e + 1] = y[i]; s[e + 2] = z[i]; s[e + 7] = sx; s[e + 8] = sy; s[e + 9] = sz;
       const hx = rx[i] * 0.5, hy = ry[i] * 0.5, hz = rz[i] * 0.5;
-      const cx = _fcos(hx), snx = _fsin(hx), cy = _fcos(hy), sny = _fsin(hy), cz = _fcos(hz), snz = _fsin(hz);
+      const cx = cs(hx), snx = sn(hx), cy = cs(hy), sny = sn(hy), cz = cs(hz), snz = sn(hz);
       const qx = cy * snx * cz + cx * sny * snz, qy = cx * sny * cz - cy * snx * snz, qz = cy * cx * snz - sny * snx * cz, qw = cy * cx * cz + sny * snx * snz;
       s[o] = qx; s[o + 1] = qy; s[o + 2] = qz; s[o + 3] = qw; s[o + 4] = sx; s[o + 5] = sy; s[o + 6] = sz; s[o + 7] = 0; s[o + 8] = r[i]; s[o + 9] = g[i]; s[o + 10] = b[i]; s[o + 11] = 1;
     }
@@ -947,11 +948,12 @@ export class Weblood {
       }
       this._batchSig[bi] = sig;
     }
+    const _big = n > 32768, sn = _big ? Math.sin : _fsin, cs = _big ? Math.cos : _fcos;
     for (let i = 0; i < n; i++) {
       const e = off[i * 2], o = off[i * 2 + 1];
       s[e] = x[i]; s[e + 1] = y[i]; s[e + 2] = z[i];
       const hx = rx[i] * 0.5, hy = ry[i] * 0.5, hz = rz[i] * 0.5;
-      const cx = _fcos(hx), snx = _fsin(hx), cy = _fcos(hy), sny = _fsin(hy), cz = _fcos(hz), snz = _fsin(hz);
+      const cx = cs(hx), snx = sn(hx), cy = cs(hy), sny = sn(hy), cz = cs(hz), snz = sn(hz);
       s[o] = cy * snx * cz + cx * sny * snz; s[o + 1] = cx * sny * cz - cy * snx * snz; s[o + 2] = cy * cx * snz - sny * snx * cz; s[o + 3] = cy * cx * cz + sny * snx * snz;
     }
     this._quatOnly = this._quatOnly && true;
@@ -983,11 +985,12 @@ export class Weblood {
       }
       this._batchTintN[bi] = n; qOnly = false;   // first time for this n: full band upload carries scale+tint
     }
+    const _big = n > 32768, sn = _big ? Math.sin : _fsin, cs = _big ? Math.cos : _fcos;
     for (let i = 0; i < n; i++) {
       const e = off[i * 2], o = off[i * 2 + 1];
       s[e] = x[i]; s[e + 1] = y[i]; s[e + 2] = z[i];
       const hx = rx[i] * 0.5, hy = ry[i] * 0.5, hz = rz[i] * 0.5;
-      const cx = _fcos(hx), snx = _fsin(hx), cy = _fcos(hy), sny = _fsin(hy), cz = _fcos(hz), snz = _fsin(hz);
+      const cx = cs(hx), snx = sn(hx), cy = cs(hy), sny = sn(hy), cz = cs(hz), snz = sn(hz);
       s[o] = cy * snx * cz + cx * sny * snz; s[o + 1] = cx * sny * cz - cy * snx * snz; s[o + 2] = cy * cx * snz - sny * snx * cz; s[o + 3] = cy * cx * cz + sny * snx * snz;
     }
     this._quatOnly = qOnly;

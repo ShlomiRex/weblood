@@ -249,3 +249,10 @@ shader programs, deferred to avoid golden-hash risk) and legacy u_ld + WGSL ligh
   (w.dispose() + dispose() wired; freeGeometry/freeTexture LIFO; events/userData still absent).
 - GAPS.md §14 gained K8 (load/TTF deferred), K9 (legacy/WGSL lights), K10 (kernel wl_batch_euler not adopted); new §16 inventory
   table maps each optimization target before -> after -> status, plus the list of out-of-scope deferrals.
+
+
+## Quick-wins goal, item 1 / pass 22 — hybrid batch trig (2027-01-02)
+Pass-20 polynomial trig regressed large-N batch loops (~10% at 256k; external max N fell 320k -> 256k):
+Math.sin/cos restored for n > 32768, polynomial kept for n <= 32768 (10k stays 0.3 ms). External cubes ramp after:
+3 runs weblood 288,000 / 288,000 / 288,000 (three-instanced 256,000 x3; playcanvas 288-320k; littlejs-instanced 256-288k),
+ref-N CPU 1.50/1.35/1.70 vs three-instanced 1.50/1.60/1.45, sim 0.30-0.50 vs 0.20-0.40.
