@@ -314,6 +314,11 @@ node tools/convert/convert.mjs <three-project-dir> --out /tmp/conv [--mode repor
 Writes `conversion-report.{json,md}` (per-API auto/partial/manual status + counts + manual tasks), and in scaffold
 mode a valid `components.toml` (verified by `node scripts/gen_ecs.mjs --dir <out>`), `src/main.blood` with TODO
 comments for manual items, and a README. Example output on games-fps: auto 61.2% of 147 API uses, 4 manual APIs.
+Verify the scaffold (offline checks):
+```sh
+node tools/convert/verify.mjs --converted /tmp/conv [--project games/<name>]
+# checks: report schema+counts, manifest present, gen_ecs --dir/--check, manual TODOs cited, B0 UNMODIFIED.sha256 (if --project)
+```
 This is the assistive scaffold only — full B1 JS codemod (W6.2 core) is still planned.
 
 ## B1 — ECS-native JS/TS (planned, W6.2)
