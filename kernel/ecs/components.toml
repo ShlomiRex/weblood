@@ -117,3 +117,23 @@ components = ["Transform", "MeshRef", "Visibility"]
 # Systems are declared in the game manifest section `[[system]]` (name, set,
 # reads, writes, before, after) and checked at build time by gen_ecs.mjs --check
 # once schedules exist (P0.6). The core manifest lists only the layout above.
+
+# ── queries ─────────────────────────────────────────────────────────────────
+# Generated into kernel/ecs/gen/queries.blood: per query first/next/count slot iterators
+# (slots where every component in reads+writes+with is present and every `without` is absent)
+# and column-base helpers. Iteration scans slots (O(cap) per query, later dense-list optimised).
+
+[[query]]
+name = "PosVel"
+reads = ["Velocity"]
+writes = ["Position"]
+
+[[query]]
+name = "HealthDecay"
+reads = ["Position"]
+writes = ["Health"]
+without = ["Velocity"]
+
+[[query]]
+name = "VisibleMeshes"
+reads = ["Transform", "MeshRef", "Visibility"]

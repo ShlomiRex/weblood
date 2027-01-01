@@ -155,7 +155,16 @@ function layout(manifest, file) {
       throw new Error(`${file}: schedule conflict in set ${a.set}: "${a.name}" and "${b.name}" conflict without .before/.after ordering`);
     }
   }
-  return { C, R, E, P: prefabs, S: sys, version: manifest.version || 1, file };
+  // queries: reads/writes/with/without reference known components
+  const Q = (manifest.query || []).map((q) => {
+    if (typeof q.name !== 'string' || !IDENT.test(q.name)) throw new Error(`${file}: query: invalid name "${q.name}"`);
+    const reads = q.reads || [], writes = q.writes || [], withC = q.with || [], withoutC = q.without || [];
+    for (const c of [...reads, ...writes, ...withC, ...withoutC]) if (!C.find((x) => x.name === c)) throw new Error(`${file}: query ${q.name}: unknown component "${c}"`);
+    for (const c of writes) if (reads.includes(c)) throw new Error(`${file}: query ${q.name}: "${c}" both read and write`);
+    for (const c of writes) if (withoutC.includes(c)) throw new Error(`${file}: query ${q.name}: "${c}" written and without`);
+    return { name: q.name, reads, writes, with: withC, without: withoutC };
+  });
+  return { C, R, E, P: prefabs, S: sys, Q, version: manifest.version || 1, file };
 }
 
 // ── Blood emitter ──────────────────────────────────────────────────────────
@@ -165,61 +174,61 @@ function emit(l) {
   O.push('/// Source: kernel/ecs/components.toml (or --dir manifest). Regenerate: node scripts/gen_ecs.mjs');
   O.push('namespace wl.ecs.gen');
   O.push('');
-  O.push(`pub const MANIFEST_VERSION: u32 = ${l.version}u32`);
-  O.push(`pub const COMP_COUNT: u32 = ${l.C.length}u32`);
-  l.C.forEach((c, i) => O.push(`pub const COMP_${c.name}: u32 = ${i}u32`));
+  O.push(`pub const MANIFEST_VERSION: u64 = ${l.version}u64`);
+  O.push(`pub const COMP_COUNT: u64 = ${l.C.length}u64`);
+  l.C.forEach((c, i) => O.push(`pub const COMP_${c.name}: u64 = ${i}u64`));
   O.push('');
-  l.C.forEach((c) => O.push(`pub const CSTRIDE_${c.name}: u32 = ${c.stride}u32`));
-  O.push(`pub const MAX_COMP_STRIDE: u32 = ${Math.max(1, ...l.C.map((c) => c.stride))}u32`);
+  l.C.forEach((c) => O.push(`pub const CSTRIDE_${c.name}: u64 = ${c.stride}u64`));
+  O.push(`pub const MAX_COMP_STRIDE: u64 = ${Math.max(1, ...l.C.map((c) => c.stride))}u64`);
   O.push('');
   l.C.forEach((c) => {
-    for (const f of c.fields) O.push(`pub const OFF_${c.name}_${f}: u32 = ${c.offsets[f]}u32`);
+    for (const f of c.fields) O.push(`pub const OFF_${c.name}_${f}: u64 = ${c.offsets[f]}u64`);
   });
   O.push('');
-  l.C.forEach((c) => O.push(`pub const CHASH_${c.name}: u32 = ${c.hash}u32`));
+  l.C.forEach((c) => O.push(`pub const CHASH_${c.name}: u64 = ${c.hash}u64`));
   O.push('');
-  O.push(`pub const RES_COUNT: u32 = ${l.R.length}u32`);
-  l.R.forEach((r, i) => O.push(`pub const RES_${r.name}: u32 = ${i}u32`));
-  l.R.forEach((r) => O.push(`pub const RSTRIDE_${r.name}: u32 = ${r.stride}u32`));
-  O.push(`pub const MAX_RES_STRIDE: u32 = ${Math.max(1, ...l.R.map((r) => r.stride))}u32`);
+  O.push(`pub const RES_COUNT: u64 = ${l.R.length}u64`);
+  l.R.forEach((r, i) => O.push(`pub const RES_${r.name}: u64 = ${i}u64`));
+  l.R.forEach((r) => O.push(`pub const RSTRIDE_${r.name}: u64 = ${r.stride}u64`));
+  O.push(`pub const MAX_RES_STRIDE: u64 = ${Math.max(1, ...l.R.map((r) => r.stride))}u64`);
   O.push('');
-  O.push(`pub const EVT_COUNT: u32 = ${l.E.length}u32`);
-  l.E.forEach((e, i) => O.push(`pub const EVT_${e.name}: u32 = ${i}u32`));
-  l.E.forEach((e) => O.push(`pub const ESTRIDE_${e.name}: u32 = ${e.stride}u32`));
-  O.push(`pub const MAX_EVT_STRIDE: u32 = ${Math.max(1, ...l.E.map((e) => e.stride))}u32`);
+  O.push(`pub const EVT_COUNT: u64 = ${l.E.length}u64`);
+  l.E.forEach((e, i) => O.push(`pub const EVT_${e.name}: u64 = ${i}u64`));
+  l.E.forEach((e) => O.push(`pub const ESTRIDE_${e.name}: u64 = ${e.stride}u64`));
+  O.push(`pub const MAX_EVT_STRIDE: u64 = ${Math.max(1, ...l.E.map((e) => e.stride))}u64`);
   O.push('');
-  O.push(`pub const PREFAB_COUNT: u32 = ${l.P.length}u32`);
-  l.P.forEach((p, i) => O.push(`pub const PREFAB_${p.name}: u32 = ${i}u32`));
+  O.push(`pub const PREFAB_COUNT: u64 = ${l.P.length}u64`);
+  l.P.forEach((p, i) => O.push(`pub const PREFAB_${p.name}: u64 = ${i}u64`));
   O.push('');
   O.push('@inline');
-  O.push('pub fn comp_stride(id: u32) -> u32 {');
+  O.push('pub fn comp_stride(id: u64) -> u64 {');
   if (l.C.length) {
-    O.push('    if ' + l.C.map((c, i) => `id == ${i}u32 { ${c.stride}u32 }`).join(' else if ') + ' else { 0u32 }');
-  } else O.push('    0u32');
+    O.push('    if ' + l.C.map((c, i) => `id == ${i}u64 { ${c.stride}u64 }`).join(' else if ') + ' else { 0u64 }');
+  } else O.push('    0u64');
   O.push('}');
   O.push('');
   O.push('@inline');
-  O.push('pub fn res_stride(id: u32) -> u32 {');
+  O.push('pub fn res_stride(id: u64) -> u64 {');
   if (l.R.length) {
-    O.push('    if ' + l.R.map((r, i) => `id == ${i}u32 { ${r.stride}u32 }`).join(' else if ') + ' else { 0u32 }');
-  } else O.push('    0u32');
+    O.push('    if ' + l.R.map((r, i) => `id == ${i}u64 { ${r.stride}u64 }`).join(' else if ') + ' else { 0u64 }');
+  } else O.push('    0u64');
   O.push('}');
   O.push('');
   O.push('@inline');
-  O.push('pub fn evt_stride(id: u32) -> u32 {');
+  O.push('pub fn evt_stride(id: u64) -> u64 {');
   if (l.E.length) {
-    O.push('    if ' + l.E.map((e, i) => `id == ${i}u32 { ${e.stride}u32 }`).join(' else if ') + ' else { 0u32 }');
-  } else O.push('    0u32');
+    O.push('    if ' + l.E.map((e, i) => `id == ${i}u64 { ${e.stride}u64 }`).join(' else if ') + ' else { 0u64 }');
+  } else O.push('    0u64');
   O.push('}');
   O.push('');
   O.push('/// Default component value at field offset `off` (used by spawn_bundle / prefabs).');
   O.push('@inline');
-  O.push('pub fn comp_default(id: u32, off: u32) -> f32 {');
+  O.push('pub fn comp_default(id: u64, off: u64) -> f32 {');
   const arms = [];
   l.C.forEach((c, i) => {
     if (c.fields.length) {
-      const cond = `id == ${i}u32`;
-      const body = c.def.map((v, o) => `if off == ${o}u32 { ${fmtF32(v)} }`).join(' else ') + ' else { 0.0 }';
+      const cond = `id == ${i}u64`;
+      const body = c.def.map((v, o) => `if off == ${o}u64 { ${fmtF32(v)} }`).join(' else ') + ' else { 0.0 }';
       arms.push(`${cond} { ${body} }`);
     }
   });
@@ -229,6 +238,65 @@ function emit(l) {
   return O.join('\n');
 }
 function fmtF32(v) { const s = Number(v); return Number.isInteger(s) ? s.toFixed(1) : String(s); }
+
+function emitQueries(l) {
+  const O = [];
+  O.push('/// AUTO-GENERATED by scripts/gen_ecs.mjs — do not edit by hand.');
+  O.push('/// Source: kernel/ecs/components.toml [[query]] entries. Regenerate: node scripts/gen_ecs.mjs');
+  O.push('namespace wl.ecs.genqueries');
+  O.push('');
+  O.push('@inline');
+  O.push('fn slot_ok(w: [f32], cap: u64, slot: u64, mask_pos: u64, mask_neg: u64) -> bool {');
+  O.push('    if w[wl.ecs.world.alive_base(cap) + slot] < 0.5 { return false }');
+  O.push('    let hb: u64 = wl.ecs.world.has_base(cap) + slot');
+  O.push('    if mask_pos != 0u64 {');
+  O.push('        let c: u64 = 0u64');
+  O.push('        while c < wl.ecs.gen.COMP_COUNT {');
+  O.push('            if (mask_pos & (1u64 << c)) != 0u64 { if w[hb + c * cap] < 0.5 { return false } }');
+  O.push('            c += 1u64');
+  O.push('        }');
+  O.push('    }');
+  O.push('    if mask_neg != 0u64 {');
+  O.push('        let c2: u64 = 0u64');
+  O.push('        while c2 < wl.ecs.gen.COMP_COUNT {');
+  O.push('            if (mask_neg & (1u64 << c2)) != 0u64 { if w[hb + c2 * cap] > 0.5 { return false } }');
+  O.push('            c2 += 1u64');
+  O.push('        }');
+  O.push('    }');
+  O.push('    true');
+  O.push('}');
+  O.push('');
+  O.push('@inline');
+  O.push('fn first_ok(w: [f32], cap: u64, from: u64, mask_pos: u64, mask_neg: u64) -> u64 {');
+  O.push('    let s: u64 = from');
+  O.push('    while s < cap {');
+  O.push('        if slot_ok(w, cap, s, mask_pos, mask_neg) { return s }');
+  O.push('        s += 1u64');
+  O.push('    }');
+  O.push('    cap');
+  O.push('}');
+  O.push('');
+  l.Q.forEach((q) => {
+    const posList = [...new Set([...q.reads, ...q.writes, ...q.with])];
+    const posMask = posList.reduce((m, c) => m | (1n << BigInt(l.C.findIndex((x) => x.name === c))), 0n);
+    const negMask = q.without.reduce((m, c) => m | (1n << BigInt(l.C.findIndex((x) => x.name === c))), 0n);
+    const name = q.name;
+    O.push(`/// Query ${name}: reads [${q.reads.join(', ')}] writes [${q.writes.join(', ')}] with [${q.with.join(', ')}] without [${q.without.join(', ')}]`);
+    O.push(`@inline pub fn q_${name}_first(w: [f32], cap: u64) -> u64 { first_ok(w, cap, 0u64, ${posMask}u64, ${negMask}u64) }`);
+    O.push(`@inline pub fn q_${name}_next(w: [f32], cap: u64, slot: u64) -> u64 { first_ok(w, cap, slot + 1u64, ${posMask}u64, ${negMask}u64) }`);
+    O.push(`@inline pub fn q_${name}_count(w: [f32], cap: u64) -> u64 {`);
+    O.push('    let n: u64 = 0u64');
+    O.push('    let s: u64 = q_' + name + '_first(w, cap)');
+    O.push('    while s < cap { n += 1u64; s = q_' + name + '_next(w, cap, s) }');
+    O.push('    n');
+    O.push('}');
+    for (const c of posList) {
+      O.push(`@inline pub fn q_${name}_col_${c}(cap: u64) -> u64 { wl.ecs.world.col_base(wl.ecs.gen.COMP_${c}, cap) }`);
+    }
+    O.push('');
+  });
+  return O.join('\n');
+}
 
 // ── main ───────────────────────────────────────────────────────────────────
 const args = process.argv.slice(2);
@@ -243,23 +311,29 @@ for (let i = 0; i < args.length; i++) {
 }
 const manifestPath = path.resolve(ROOT, dir, 'components.toml');
 const outPath = path.resolve(ROOT, out || path.join(dir, 'gen', 'comp_ids.blood'));
+const outQueries = path.join(path.dirname(outPath), 'queries.blood');
 let text;
 try {
   const raw = fs.readFileSync(manifestPath, 'utf8');
   const manifest = parseToml(raw, manifestPath);
   const l = layout(manifest, manifestPath);
   text = emit(l);
-  if (printSize) console.log(`generated ${text.length} bytes (${l.C.length} components, ${l.R.length} resources, ${l.E.length} events, ${l.P.length} prefabs, ${l.S.length} systems)`);
+  const qtext = emitQueries(l);
+  if (printSize) console.log(`generated ${text.length + qtext.length} bytes (${l.C.length} components, ${l.R.length} resources, ${l.E.length} events, ${l.P.length} prefabs, ${l.S.length} systems, ${l.Q.length} queries)`);
+  const files = [[outPath, text], [outQueries, qtext]];
   if (check) {
-    if (!fs.existsSync(outPath)) { console.error(`gen_ecs --check: MISSING ${path.relative(ROOT, outPath)} — run node scripts/gen_ecs.mjs`); process.exit(1); }
-    const disk = fs.readFileSync(outPath, 'utf8');
-    if (disk !== text) { console.error(`gen_ecs --check: STALE ${path.relative(ROOT, outPath)} — run node scripts/gen_ecs.mjs`); process.exit(1); }
-    console.log(`gen_ecs --check: ok (${path.relative(ROOT, outPath)} up to date, ${l.C.length} components)`);
+    for (const [f, t] of files) {
+      if (!fs.existsSync(f)) { console.error(`gen_ecs --check: MISSING ${path.relative(ROOT, f)} — run node scripts/gen_ecs.mjs`); process.exit(1); }
+      if (fs.readFileSync(f, 'utf8') !== t) { console.error(`gen_ecs --check: STALE ${path.relative(ROOT, f)} — run node scripts/gen_ecs.mjs`); process.exit(1); }
+    }
+    console.log(`gen_ecs --check: ok (${files.length} files up to date, ${l.C.length} components, ${l.Q.length} queries)`);
   } else {
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    const prev = fs.existsSync(outPath) ? fs.readFileSync(outPath, 'utf8') : null;
-    if (prev !== text) { fs.writeFileSync(outPath, text); console.log(`gen_ecs: wrote ${path.relative(ROOT, outPath)} (${text.length} bytes)`); }
-    else console.log(`gen_ecs: unchanged (${path.relative(ROOT, outPath)})`);
+    for (const [f, t] of files) {
+      const prev = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null;
+      if (prev !== t) { fs.writeFileSync(f, t); console.log(`gen_ecs: wrote ${path.relative(ROOT, f)} (${t.length} bytes)`); }
+      else console.log(`gen_ecs: unchanged (${path.relative(ROOT, f)})`);
+    }
   }
 } catch (e) {
   console.error('gen_ecs: ' + (e && e.message ? e.message : e));
