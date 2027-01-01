@@ -66,6 +66,26 @@ pub fn tick_base(cap: u64) -> u64 { has_base(cap) + wl.ecs.gen.COMP_COUNT * cap 
 @inline
 pub fn floats(cap: u64) -> u64 { tick_base(cap) + wl.ecs.gen.COMP_COUNT * cap }
 
+/// Snapshot the whole world region (floats(cap)) into `out` (P6.3). returns false if out is too small.
+pub fn snapshot(w: [f32], cap: u64, mut out: [f32], out_cap: u64) -> bool {
+    let n: u64 = floats(cap)
+    if out_cap < n { return false }
+    let i: u64 = 0u64
+    while i < n { out[i] = w[i]; i += 1u64 }
+    true
+}
+
+/// Restore a snapshot into the world region. The header magic must match (guards against garbage buffers);
+/// callers must use snapshots taken with the same cap/manifest (snapshot length is floats(cap)).
+pub fn restore(mut w: [f32], cap: u64, src: [f32], src_cap: u64) -> bool {
+    let n: u64 = floats(cap)
+    if src_cap < n { return false }
+    if src[H_MAGIC] != MAGIC { return false }
+    let i: u64 = 0u64
+    while i < n { w[i] = src[i]; i += 1u64 }
+    true
+}
+
 /// Advances the change-detection frame counter (called once per schedule run).
 pub fn bump_frame(mut w: [f32]) { w[H_FRAME] = w[H_FRAME] + 1.0 }
 
@@ -373,5 +393,43 @@ test "hooks: on_add runs after add (Touched stamps the frame), on_remove clears 
         // re-add runs the hook again with the new frame (4)
         assert add(mut w, cap, e, wl.ecs.gen.COMP_Touched)
         assert get(w, cap, e, wl.ecs.gen.COMP_Touched, 0u64) == 4.0
+    }
+}
+
+
+test "snapshot/restore round-trips a populated world and rejects mismatched or short buffers" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 16u64
+        let w = std.slice.new<f32>(floats(cap), 0.0)
+        let snap = std.slice.new<f32>(floats(cap), 0.0)
+        init(mut w, cap)
+        bump_frame(mut w)
+        let a: f32 = spawn(mut w, cap)
+        let b: f32 = spawn(mut w, cap)
+        assert add(mut w, cap, a, wl.ecs.gen.COMP_Position)
+        assert add(mut w, cap, b, wl.ecs.gen.COMP_Velocity)
+        assert set(mut w, cap, a, wl.ecs.gen.COMP_Position, 0u64, 7.5)
+        assert set(mut w, cap, b, wl.ecs.gen.COMP_Velocity, 2u64, -3.0)
+        assert alive_count(w) == 2u64
+        assert !snapshot(w, cap, mut snap, floats(cap) - 1u64)          // too small
+        assert snapshot(w, cap, mut snap, floats(cap))
+        // mutate: despawn a, overwrite b's velocity
+        assert despawn(mut w, cap, a)
+        assert set(mut w, cap, b, wl.ecs.gen.COMP_Velocity, 2u64, 99.0)
+        assert !is_alive(w, cap, a)
+        // restore brings everything back including the tick stamps
+        assert restore(mut w, cap, snap, floats(cap))
+        assert is_alive(w, cap, a) && is_alive(w, cap, b)
+        assert alive_count(w) == 2u64
+        assert get(w, cap, a, wl.ecs.gen.COMP_Position, 0u64) == 7.5
+        assert get(w, cap, b, wl.ecs.gen.COMP_Velocity, 2u64) == -3.0
+        assert tick(w, cap, a, wl.ecs.gen.COMP_Position) == 1.0
+        // magic guard: corrupted header -> refused, world untouched
+        let bad = std.slice.new<f32>(floats(cap), 0.0)
+        assert snapshot(w, cap, mut bad, floats(cap))
+        bad[H_MAGIC] = 0.0
+        assert !restore(mut w, cap, bad, floats(cap))
+        assert alive_count(w) == 2u64
+        assert !restore(mut w, cap, snap, floats(cap) - 1u64)             // short src refused
     }
 }

@@ -16,7 +16,7 @@ const _fsin = (x) => { let r = x - 6.2831853 * Math.trunc(x * 0.15915494); if (r
 const _fcos = (x) => _fsin(x + 1.5707963);
 
 export const ABI = {
-  VERSION: 30,
+  VERSION: 31,
   // ABI 25 ECS regions (allocated lazily by ecsLoad(); mirrors kernel/ecs constants)
   ECS_CAP: 65536,
   ECS_EVT_CAP: 1024,
@@ -3964,6 +3964,26 @@ export function ecsInit(w, cap = 4096) {
     getState() { return e.wl_state_get(rp, resFloats); },
     setState(s) { return e.wl_state_set(rp, resFloats, ep, evtFloats, s); },
     alive() { return e.wl_world_alive_count(wp, worldFloats); },
+    // ABI 31: whole-world snapshot/restore (columns, ticks, generations, free list)
+    snapshot() {
+      const s = new Float32Array(worldFloats);
+      const p = e.blood_alloc(worldFloats * 4, 16) >>> 0;
+      w.refreshViews();
+      const ok = e.wl_world_snapshot(wp, worldFloats, capF, p, worldFloats);
+      if (ok) s.set(new Float32Array(buffer, p, worldFloats));
+      e.blood_free(p);
+      return ok ? s : null;
+    },
+    restore(snap) {
+      if (!snap || snap.length !== worldFloats) return false;
+      const p = e.blood_alloc(worldFloats * 4, 16) >>> 0;
+      w.refreshViews();
+      new Float32Array(buffer, p, worldFloats).set(snap);
+      const ok = e.wl_world_restore(wp, worldFloats, capF, p, worldFloats);
+      e.blood_free(p);
+      refreshViews();
+      return ok !== 0;
+    },
     run(dt) { return e.wl_schedule_run(wp, worldFloats, capF, rp, resFloats, ep, evtFloats, qp, cmdFloats, dt); },
     extract() { const n = e.wl_extract(wp, worldFloats, capF, op, outFloats); return { n, count: ecs.out[2] | 0, rec: ecs.out.subarray(8, n) }; },
   };

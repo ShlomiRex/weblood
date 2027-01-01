@@ -1,4 +1,4 @@
-# weblood ABI v30 (ECS exports + change ticks + states + plugins + asset registry; legacy state layout unchanged since v24)
+# weblood ABI v31 (ECS exports + change ticks + states + plugins + asset registry + world snapshot/restore; legacy state layout unchanged since v24)
 
 The complete host ↔ kernel contract. Three sources must stay in sync:
 `kernel/scene/caps.blood` (source of truth), `host/web/wl.js` (`ABI` object), this file.
@@ -16,7 +16,7 @@ no objects, no callbacks. The kernel has zero host imports.
 
 | export | JS call | returns |
 |---|---|---|
-| `wl_version` | `wl_version()` | ABI version (30) |
+| `wl_version` | `wl_version()` | ABI version (31) |
 | `wl_reset` | `wl_reset(statePtr, stateLen, seed)` | — |
 | `wl_step` | `wl_step(statePtr, stateLen, inputPtr, inputLen, dt, geoPtr, geoLen)` | substeps run (also advances the animator) |
 | `wl_render` | `wl_render(statePtr, stateLen, viewPtr, viewLen, dlPtr, dlLen, geoPtr, geoLen)` | instance count (geo slice supplies per-mesh cull radius) |
@@ -191,6 +191,7 @@ unchanged at ABI 25). Mirrors live in `host/web/wl.js` (`ABI.ECS_*`), `host/web/
 | `wl_world_set(w, cap, e, comp, off, v) -> u32` / `wl_world_get(...) -> f32` | | field write/read |
 | `wl_world_alive_count(w) -> u32` | | live entity count |
 | `wl_app_init(a, cap)`, `wl_app_register_builtins(a, cap) -> u32`, `wl_app_set_enabled(a, cap, id, on) -> u32`, `wl_app_is_enabled(a, cap, id) -> u32`, `wl_app_enabled_count(a, cap) -> u32`, `wl_app_apply_state(a, cap, r) -> f32` | ABI 28/29 | App/plugin registry over a caller slice (`wl.ecs.app.floats(cap) = 8 + 2*cap`); builtin plugin `core` (id 1) owns the 4 kernel systems; `apply_state` writes `FLAG(2^23) | Σ 2^(id-1)` into `GameState.plugin_mask` and `wl_schedule_run` gates plugin-owned systems on it (mask 0 = all enabled) |
+| `wl_world_snapshot(w, cap, out) -> u32`, `wl_world_restore(w, cap, src) -> u32` | ABI 31 | Whole-world snapshot/restore (P6.3): copies the world region (`wl.ecs.world.floats(cap)` f32: header, generations, alive flags, free list, columns, has-flags, ticks). Refuses short buffers and snapshots with a bad header magic; returns 1 on success |
 | `wl_asset_init(a, cap)`, `wl_asset_register(a, cap, kind) -> f32`, `wl_asset_set_state(a, cap, h, st) -> u32`, `wl_asset_state(a, cap, h) -> f32`, `wl_asset_kind(a, cap, h) -> f32`, `wl_asset_is_live(a, cap, h) -> u32`, `wl_asset_release(a, cap, h) -> u32`, `wl_asset_live_count(a, cap) -> u32` | ABI 30 | AssetId registry (`wl.ecs.assets.floats(cap) = 8 + 3*cap`; handle = gen*cap+slot+1; states 0 FREE / 1 LOADING / 2 LIVE / 3 FAILED; release bumps generation so old handles are stale); host wrapper `assetInit(w, cap)` with `ASSET` constants |
 | `wl_state_get(r) -> f32`, `wl_state_set(r, ev, to: f32) -> u32` | ABI 27 | read/change the GameState resource; `set` emits StateChanged (from→to) and returns 1 only when changed; `wl_schedule_run` skips systems whose manifest `run_if_state` != current state |
 | `wl_world_tick(w, cap, e, comp) -> f32` | ABI 26 | frame number of the last add/set of `comp` on `e` (0 = never); `wl_schedule_run` bumps the frame each run; generated queries have `q_<Name>_changed_{first,next,count}(w, cap, sinceFrame)` |

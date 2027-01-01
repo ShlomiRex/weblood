@@ -24,6 +24,7 @@ const EXPECTED_EXPORTS = [
   'wl_state_get', 'wl_state_set',
   'wl_app_init', 'wl_app_register_builtins', 'wl_app_set_enabled', 'wl_app_is_enabled', 'wl_app_enabled_count', 'wl_app_apply_state',
   'wl_asset_init', 'wl_asset_register', 'wl_asset_set_state', 'wl_asset_state', 'wl_asset_kind', 'wl_asset_is_live', 'wl_asset_release', 'wl_asset_live_count',
+  'wl_world_snapshot', 'wl_world_restore',
 ];
 
 // Host ABI mirrors parsed from host/web/wl.js (single source with the kernel caps).
@@ -59,7 +60,7 @@ const sp = allocF32(A.STATE_FLOATS), ip = allocF32(A.INPUT_FLOATS), vp = allocF3
 const dp = allocF32(A.DRAWLIST_FLOATS), geoCap = 1 << 22, gp = allocF32(geoCap);
 ok(view(sp, A.STATE_FLOATS).length === A.STATE_FLOATS, 'state region view');
 ok(typeof e.wl_version === 'function', 'wl_version present');
-ok(e.wl_version() === 30, 'wl_version() == 30, got ' + e.wl_version());
+ok(e.wl_version() === 31, 'wl_version() == 31, got ' + e.wl_version());
 ok(e.wl_root && e.wl_root(0) === e.wl_root(0), 'wl_root stable');
 
 // reset / zeroed / step / geo_build / render
@@ -175,6 +176,21 @@ ok(e.wl_schedule_run(wp, worldFloats, cap, rp, resFloats, ep, evtFloats, qp, cmd
   for (let i = 0; i < ac; i++) { e.wl_asset_register(aptr, AL, ac, 1); }
   ok(e.wl_asset_register(aptr, AL, ac, 1) === 0, 'full table -> 0');
   ok(e.wl_asset_live_count(aptr, AL, 0) === 0, 'cap 0 -> 0');
+  // ABI 31: world snapshot/restore
+  const snapP = allocF32(worldFloats);
+  const vBefore = e.wl_world_get(wp, worldFloats, cap, pe, 0, 0);
+  ok(e.wl_world_snapshot(wp, worldFloats, cap, snapP, worldFloats) === 1, 'snapshot world');
+  const before = e.wl_world_alive_count(wp, worldFloats, cap);
+  ok(e.wl_world_despawn(wp, worldFloats, cap, pe) === 1, 'despawn live entity after snapshot');
+  ok(e.wl_world_alive_count(wp, worldFloats, cap) < before, 'alive count dropped');
+  ok(e.wl_world_restore(wp, worldFloats, cap, snapP, worldFloats) === 1, 'restore world');
+  ok(e.wl_world_alive_count(wp, worldFloats, cap) === before, 'alive count restored');
+  ok(e.wl_world_get(wp, worldFloats, cap, pe, 0, 0) === vBefore, 'entity value restored (' + vBefore + ')');
+  ok(e.wl_world_snapshot(wp, worldFloats, cap, snapP, 4) === 0, 'short out buffer refused');
+  const badP = allocF32(worldFloats);
+  new Float32Array(e.memory.buffer, badP, 1)[0] = 0;
+  ok(e.wl_world_restore(wp, worldFloats, cap, badP, worldFloats) === 0, 'bad magic refused');
+  ok(e.wl_world_alive_count(wp, worldFloats, cap) === before, 'world untouched by refused restore');
 }
   ok(e.wl_app_enabled_count(ap, L, 0) === 0, 'cap 0 -> enabled 0');
 }
@@ -202,7 +218,7 @@ const called = new Set(['memory', '__wasm_call_ctors', '__blood_last_trap_ptr', 
   'wl_reset_zeroed', 'wl_step', 'wl_render', 'wl_geo_build', 'wl_gltf_load', 'wl_hero', 'wl_spawn', 'wl_despawn', 'wl_ecs_init',
   'wl_world_spawn_bundle', 'wl_world_despawn', 'wl_world_add', 'wl_world_set', 'wl_world_get', 'wl_world_tick', 'wl_world_alive_count',
   'wl_schedule_run', 'wl_extract', 'wl_extract_len', 'wl_state_get', 'wl_state_set',
-  'wl_app_init', 'wl_app_register_builtins', 'wl_app_set_enabled', 'wl_app_is_enabled', 'wl_app_enabled_count', 'wl_app_apply_state', 'wl_asset_init', 'wl_asset_register', 'wl_asset_set_state', 'wl_asset_state', 'wl_asset_kind', 'wl_asset_is_live', 'wl_asset_release', 'wl_asset_live_count', 'blood_free']);
+  'wl_app_init', 'wl_app_register_builtins', 'wl_app_set_enabled', 'wl_app_is_enabled', 'wl_app_enabled_count', 'wl_app_apply_state', 'wl_asset_init', 'wl_asset_register', 'wl_asset_set_state', 'wl_asset_state', 'wl_asset_kind', 'wl_asset_is_live', 'wl_asset_release', 'wl_asset_live_count', 'wl_world_snapshot', 'wl_world_restore', 'blood_free']);
 const uncalled = exportNames.filter((n) => !called.has(n));
 ok(uncalled.length === 0, 'uncalled exports: ' + uncalled.join(', '));
 

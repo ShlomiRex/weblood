@@ -14,7 +14,7 @@ namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 30u32 }
+pub fn version() -> u32 { 31u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).
@@ -300,6 +300,17 @@ pub fn wl_app_apply_state(a: [f32], cap: f32, mut r: [f32]) -> f32 {
     wl.ecs.app.apply_to_state(a, cap.to_u64(), mut r)
 }
 
+/// World snapshot/restore (P6.3, ABI 31): copies the whole world region (floats(cap) f32) out / back in.
+@export("wl_world_snapshot")
+pub fn wl_world_snapshot(w: [f32], cap: f32, mut out: [f32]) -> u32 {
+    if wl.ecs.world.snapshot(w, cap.to_u64(), mut out, out.len()) { 1u32 } else { 0u32 }
+}
+
+@export("wl_world_restore")
+pub fn wl_world_restore(mut w: [f32], cap: f32, src: [f32]) -> u32 {
+    if wl.ecs.world.restore(mut w, cap.to_u64(), src, src.len()) { 1u32 } else { 0u32 }
+}
+
 /// Asset registry exports (P1.5, ABI 30). Slice layout: wl.ecs.assets.floats(cap) = 8 + 3*cap.
 @export("wl_asset_init")
 pub fn wl_asset_init(mut a: [f32], cap: f32) { wl.ecs.assets.init(mut a, cap.to_u64()) }
@@ -378,6 +389,9 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         assert wl_app_apply_state(app, 8.0f32, mut r) >= 8388608.0
         assert wl.ecs.state.plugin_mask(r) >= 8388608.0
         wl.ecs.state.set_plugin_mask(mut r, 0.0)
+        let snap = std.slice.new<f32>(wl.ecs.world.floats(cap), 0.0)
+        assert wl_world_snapshot(w, cap.to_f32(), mut snap) == 1u32
+        assert wl.ecs.world.alive_count(w) >= 1u64
         let as = std.slice.new<f32>(32u64, 0.0)
         wl_asset_init(mut as, 8.0f32)
         let ah: f32 = wl_asset_register(mut as, 8.0f32, 2.0f32)
@@ -407,6 +421,6 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 1u32
         assert wl_world_alive_count(w) == 0u32
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 0u32
-        assert version() == 30u32
+        assert version() == 31u32
     }
 }
