@@ -14,7 +14,7 @@ namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 24u32 }
+pub fn version() -> u32 { 25u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).
@@ -197,5 +197,122 @@ test "wl_geo_build export returns the mesh count" {
         let geo = std.slice.new<f32>(wl.scene.GEO_FLOATS, 0.0)
         assert wl_geo_build(mut geo) == 3
         assert geo[wl.scene.G_MESH_COUNT] == 3.0
+    }
+}
+
+// ── ABI 25: ECS entry points (P0.7) ────────────────────────────────────────
+// The host allocates four ECS regions with blood_alloc and passes them as slices:
+//   world  = wl.ecs.world.floats(cap)          f32   (cap = 65536 by default)
+//   res    = wl.ecs.resources.floats()         f32
+//   events = wl.ecs.events.floats(EVT_CAP)     f32   (EVT_CAP = 1024)
+//   cmds   = wl.ecs.commands.floats(CMD_CAP)   f32   (CMD_CAP = 65536)
+// The legacy state/geo/view/drawlist regions are untouched; ECS is additive.
+
+/// Initialises the four ECS regions. `cap` is the world entity-slot capacity (f32).
+@export("wl_ecs_init")
+pub fn wl_ecs_init(mut w: [f32], cap: f32, mut r: [f32], mut ev: [f32], mut q: [f32]) {
+    wl.ecs.world.init(mut w, cap.to_u64())
+    wl.ecs.resources.init(mut r)
+    wl.ecs.events.init(mut ev, wl.ecs.events.EVT_CAP)
+    wl.ecs.commands.init(mut q, wl.ecs.commands.CMD_CAP)
+}
+
+/// Spawns an entity and (when `prefab >= 1`) adds the prefab's components with defaults.
+/// Prefabs are 1-based here (0 = plain entity) so the value maps to the 1-based prefab table.
+@export("wl_world_spawn_bundle")
+pub fn wl_world_spawn_bundle(mut w: [f32], cap: f32, prefab: f32) -> f32 {
+    let capu: u64 = cap.to_u64()
+    let e: f32 = wl.ecs.world.spawn(mut w, capu)
+    if e == 0.0 { return 0.0 }
+    if prefab >= 1.0 {
+        let p: u64 = (prefab - 1.0).to_u64()
+        if p < wl.ecs.gen.PREFAB_COUNT {
+            let n: u64 = wl.ecs.gen.prefab_count(p)
+            let k: u64 = 0u64
+            while k < n {
+                let c: u64 = wl.ecs.gen.prefab_component(p, k)
+                let _ = wl.ecs.world.add(mut w, capu, e, c)
+                k += 1u64
+            }
+        }
+    }
+    e
+}
+
+@export("wl_world_despawn")
+pub fn wl_world_despawn(mut w: [f32], cap: f32, e: f32) -> u32 {
+    if wl.ecs.world.despawn(mut w, cap.to_u64(), e) { 1u32 } else { 0u32 }
+}
+
+@export("wl_world_add")
+pub fn wl_world_add(mut w: [f32], cap: f32, e: f32, comp: f32) -> u32 {
+    if wl.ecs.world.add(mut w, cap.to_u64(), e, comp.to_u64()) { 1u32 } else { 0u32 }
+}
+
+@export("wl_world_set")
+pub fn wl_world_set(mut w: [f32], cap: f32, e: f32, comp: f32, off: f32, v: f32) -> u32 {
+    if wl.ecs.world.set(mut w, cap.to_u64(), e, comp.to_u64(), off.to_u64(), v) { 1u32 } else { 0u32 }
+}
+
+@export("wl_world_get")
+pub fn wl_world_get(w: [f32], cap: f32, e: f32, comp: f32, off: f32) -> f32 {
+    wl.ecs.world.get(w, cap.to_u64(), e, comp.to_u64(), off.to_u64())
+}
+
+@export("wl_world_alive_count")
+pub fn wl_world_alive_count(w: [f32]) -> u32 { wl.ecs.world.alive_count(w).to_u32() }
+
+/// Runs the generated system schedule once (fixed step dt) and ages the event rings.
+@export("wl_schedule_run")
+pub fn wl_schedule_run(mut w: [f32], cap: f32, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32) -> u32 {
+    wl.ecs.schedule.run(mut w, cap.to_u64(), mut r, mut ev, mut q, dt).to_u32()
+}
+
+/// RenderExtract v0: writes an 8-float header [version, alive_count, 0..0] into `out`.
+/// (P0.8 replaces this with the full drawlist packet.)
+@export("wl_extract")
+pub fn wl_extract(w: [f32], cap: f32, mut out: [f32]) -> u32 {
+    let _ = cap
+    out[0] = 1.0
+    out[1] = wl.ecs.world.alive_count(w).to_f32()
+    let i: u64 = 2u64
+    while i < 8u64 {
+        out[i] = 0.0
+        i += 1u64
+    }
+    8u32
+}
+
+@export("wl_extract_len")
+pub fn wl_extract_len() -> u32 { 8u32 }
+
+test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract header" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 64u64
+        let w = std.slice.new<f32>(wl.ecs.world.floats(cap), 0.0)
+        let r = std.slice.new<f32>(wl.ecs.resources.floats(), 0.0)
+        let ev = std.slice.new<f32>(wl.ecs.events.floats(wl.ecs.events.EVT_CAP), 0.0)
+        let q = std.slice.new<f32>(wl.ecs.commands.floats(wl.ecs.commands.CMD_CAP), 0.0)
+        let out = std.slice.new<f32>(8u64, 0.0)
+        wl_ecs_init(mut w, cap.to_f32(), mut r, mut ev, mut q)
+        let e: f32 = wl_world_spawn_bundle(mut w, cap.to_f32(), (wl.ecs.gen.PREFAB_Player + 1u64).to_f32())
+        assert e == 1.0
+        assert wl_world_alive_count(w) == 1u32
+        assert wl.ecs.world.has(w, cap, e, wl.ecs.gen.COMP_Health)
+        assert wl_world_set(mut w, cap.to_f32(), e, wl.ecs.gen.COMP_Position.to_f32(), wl.ecs.gen.OFF_Position_x.to_f32(), 3.0) == 1u32
+        assert wl_world_get(w, cap.to_f32(), e, wl.ecs.gen.COMP_Position.to_f32(), wl.ecs.gen.OFF_Position_x.to_f32()) == 3.0
+        assert wl.ecs.world.add(mut w, cap, e, wl.ecs.gen.COMP_Velocity)
+        let _ = wl_world_set(mut w, cap.to_f32(), e, wl.ecs.gen.COMP_Velocity.to_f32(), wl.ecs.gen.OFF_Velocity_x.to_f32(), 4.0)
+        assert wl_schedule_run(mut w, cap.to_f32(), mut r, mut ev, mut q, 0.5) == 4u32
+        // drag 4→2, move 3+2*0.5=4
+        assert wl_world_get(w, cap.to_f32(), e, wl.ecs.gen.COMP_Position.to_f32(), wl.ecs.gen.OFF_Position_x.to_f32()) == 4.0
+        assert wl_extract_len() == 8u32
+        assert wl_extract(w, cap.to_f32(), mut out) == 8u32
+        assert out[0] == 1.0
+        assert out[1] == 1.0
+        assert wl_world_despawn(mut w, cap.to_f32(), e) == 1u32
+        assert wl_world_alive_count(w) == 0u32
+        assert wl_world_despawn(mut w, cap.to_f32(), e) == 0u32
+        assert version() == 25u32
     }
 }

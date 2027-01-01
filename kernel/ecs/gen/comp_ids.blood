@@ -129,6 +129,17 @@ pub const MAX_EVT_STRIDE: u64 = 6u64
 pub const PREFAB_COUNT: u64 = 2u64
 pub const PREFAB_Player: u64 = 0u64
 pub const PREFAB_Crate: u64 = 1u64
+pub const PREFAB_Player_N: u64 = 4u64
+pub const PREFAB_Crate_N: u64 = 3u64
+@inline
+pub fn prefab_count(id: u64) -> u64 {
+    if id == 0u64 { 4u64 } else if id == 1u64 { 3u64 } else { 0u64 }
+}
+/// Component id at slot `k` of prefab `id` (returns COMP_COUNT when out of range).
+@inline
+pub fn prefab_component(id: u64, k: u64) -> u64 {
+    if id == 0u64 { if k == 0u64 { 0u64 } else if k == 1u64 { 9u64 } else if k == 2u64 { 10u64 } else if k == 3u64 { 11u64 } else { COMP_COUNT } } else if id == 1u64 { if k == 0u64 { 0u64 } else if k == 1u64 { 2u64 } else if k == 2u64 { 4u64 } else { COMP_COUNT } } else { COMP_COUNT }
+}
 
 @inline
 pub fn comp_stride(id: u64) -> u64 {

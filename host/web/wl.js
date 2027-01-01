@@ -16,7 +16,14 @@ const _fsin = (x) => { let r = x - 6.2831853 * Math.trunc(x * 0.15915494); if (r
 const _fcos = (x) => _fsin(x + 1.5707963);
 
 export const ABI = {
-  VERSION: 24,
+  VERSION: 25,
+  // ABI 25 ECS regions (allocated lazily by ecsLoad(); mirrors kernel/ecs constants)
+  ECS_CAP: 65536,
+  ECS_EVT_CAP: 1024,
+  ECS_CMD_CAP: 65536,
+  ECS_COMP_COUNT: 12,
+  ECS_RES_COUNT: 4,
+  ECS_EVT_COUNT: 2,
   STATE_FLOATS: 19400480, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 2129936,
   GEO_FLOATS: 8388608, MAX_GEO_FLOATS: 8388608, DEFAULT_GEO_FLOATS: 16384,
   // state header (absolute f32 offsets)

@@ -228,6 +228,22 @@ function emit(l) {
   O.push('');
   O.push(`pub const PREFAB_COUNT: u64 = ${l.P.length}u64`);
   l.P.forEach((p, i) => O.push(`pub const PREFAB_${p.name}: u64 = ${i}u64`));
+  l.P.forEach((p, i) => O.push(`pub const PREFAB_${p.name}_N: u64 = ${(p.components || []).length}u64`));
+  O.push('@inline');
+  O.push('pub fn prefab_count(id: u64) -> u64 {');
+  O.push(l.P.length ? '    if ' + l.P.map((p, i) => `id == ${i}u64 { ${(p.components || []).length}u64 }`).join(' else if ') + ' else { 0u64 }' : '    0u64');
+  O.push('}');
+  O.push('/// Component id at slot `k` of prefab `id` (returns COMP_COUNT when out of range).');
+  O.push('@inline');
+  O.push('pub fn prefab_component(id: u64, k: u64) -> u64 {');
+  const parms = [];
+  l.P.forEach((p, i) => {
+    const comps = (p.components || []).map((c) => l.C.findIndex((x) => x.name === c));
+    const body = comps.length ? ('if ' + comps.map((cid, k) => `k == ${k}u64 { ${cid}u64 }`).join(' else if ') + ` else { COMP_COUNT }`) : 'COMP_COUNT';
+    parms.push(`id == ${i}u64 { ${body} }`);
+  });
+  O.push(parms.length ? '    if ' + parms.join(' else if ') + ' else { COMP_COUNT }' : '    COMP_COUNT');
+  O.push('}');
   O.push('');
   O.push('@inline');
   O.push('pub fn comp_stride(id: u64) -> u64 {');

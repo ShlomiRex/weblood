@@ -12,8 +12,9 @@ Package {
         Dep { name: "wl.drawlist" }
         Dep { name: "wl.gltf" }
         Dep { name: "wl.anim" }
+        Dep { name: "wl.ecs" }
     ]
     caps: []
     test_caps: []
-    ffi: Ffi { symbols: ["wl_version", "wl_reset", "wl_step", "wl_render", "wl_geo_build", "wl_gltf_load", "wl_hero", "wl_spawn", "wl_despawn", "wl_reset_zeroed", "wl_root"] }
+    ffi: Ffi { symbols: ["wl_version", "wl_reset", "wl_step", "wl_render", "wl_geo_build", "wl_gltf_load", "wl_hero", "wl_spawn", "wl_despawn", "wl_reset_zeroed", "wl_root", "wl_ecs_init", "wl_world_spawn_bundle", "wl_world_despawn", "wl_world_add", "wl_world_set", "wl_world_get", "wl_world_alive_count", "wl_schedule_run", "wl_extract", "wl_extract_len"] }
 }
