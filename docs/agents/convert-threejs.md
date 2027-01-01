@@ -4,6 +4,13 @@ Three conversion levels. **B0 works today**; B1/B2 are planned in `docs/PLAN_BEV
 
 ## B0 — run an unmodified three.js page on weblood (available now)
 
+Scanner + launcher (shipped):
+
+```sh
+node tools/convert/scan.mjs games/<name>            # API usage, flags, B0/B1/B2 readiness scores (--json)
+node tools/convert/weblood-three.mjs games/<name>   # manifest + play-weblood-<name>.html + pair URLs (--dry-run)
+```
+
 1. Serve the repo on :8131 (`python3 -m http.server 8131`) and visit `/sw-helper.html` once (installs
    `sw-three.js`, which swaps `three` module imports for `games/three-compat/three.module.js`).
 2. Put your unmodified game under `games/<name>/` (byte-for-byte, plus an `UNMODIFIED.sha256` manifest)
