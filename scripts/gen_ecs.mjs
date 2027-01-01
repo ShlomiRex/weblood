@@ -408,10 +408,11 @@ function emitQueries(l) {
 // ── main ───────────────────────────────────────────────────────────────────
 const args = process.argv.slice(2);
 let dir = path.join('kernel', 'ecs');
-let out = null, check = false, printSize = false;
+let out = null, check = false, printSize = false, dumpJson = false;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--check') check = true;
   else if (args[i] === '--print-size') printSize = true;
+  else if (args[i] === '--json') dumpJson = true;
   else if (args[i] === '--dir') dir = args[++i];
   else if (args[i] === '--out') out = args[++i];
   else { console.error('gen_ecs: unknown arg ' + args[i]); process.exit(2); }
@@ -424,6 +425,20 @@ try {
   const raw = fs.readFileSync(manifestPath, 'utf8');
   const manifest = parseToml(raw, manifestPath);
   const l = layout(manifest, manifestPath);
+  if (dumpJson) {
+    console.log(JSON.stringify({
+      version: l.version,
+      components: l.C.map((c) => ({ name: c.name, stride: c.stride, fields: c.fields, offsets: c.offsets, default: c.def, hash: c.hash })),
+      resources: l.R.map((r) => ({ name: r.name, stride: r.stride, fields: r.fields, offsets: r.offsets, default: r.def })),
+      events: l.E.map((e) => ({ name: e.name, stride: e.stride, fields: e.fields })),
+      prefabs: l.P.map((p) => ({ name: p.name, components: p.components || [] })),
+      queries: l.Q.map((q) => ({ name: q.name, reads: q.reads, writes: q.writes, with: q.with, without: q.without })),
+      systems: l.S.map((sy) => ({ name: sy.name, set: sy.set, reads: sy.reads, writes: sy.writes, before: sy.before, after: sy.after, impl: sy.impl })),
+      order: l.order,
+      sets: ['First', 'FixedUpdate', 'Update', 'PostUpdate', 'Extract'],
+    }));
+    process.exit(0);
+  }
   text = emit(l);
   const qtext = emitQueries(l);
   const stext = emitSystems(l);

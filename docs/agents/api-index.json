@@ -1,0 +1,835 @@
+{
+ "schema": "weblood.agent.api-index/1",
+ "generatedAt": "deterministic (no timestamp)",
+ "generator": "scripts/gen-agent-docs.mjs",
+ "abiVersion": 25,
+ "kernel": {
+  "exports": [
+   {
+    "name": "wl_version",
+    "bloodName": "version",
+    "params": "",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_reset",
+    "bloodName": "wl_reset",
+    "params": "mut state: [f32], seed: f32",
+    "returns": "void"
+   },
+   {
+    "name": "wl_reset_zeroed",
+    "bloodName": "wl_reset_zeroed",
+    "params": "mut state: [f32], seed: f32",
+    "returns": "void"
+   },
+   {
+    "name": "wl_step",
+    "bloodName": "wl_step",
+    "params": "mut state: [f32], input: [f32], dt: f32, geo: [f32]",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_geo_build",
+    "bloodName": "wl_geo_build",
+    "params": "mut geo: [f32]",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_gltf_load",
+    "bloodName": "wl_gltf_load",
+    "params": "json: [u8], bin: [u8], mut geo: [f32]",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_despawn",
+    "bloodName": "wl_despawn",
+    "params": "mut state: [f32], id: f32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_spawn",
+    "bloodName": "wl_spawn",
+    "params": "mut state: [f32], mesh: f32, x: f32, y: f32, z: f32, scale: f32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_hero",
+    "bloodName": "wl_hero",
+    "params": "mut state: [f32], mesh: f32, scale: f32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_render",
+    "bloodName": "wl_render",
+    "params": "mut state: [f32], mut view: [f32], mut dl: [f32], geo: [f32]",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_root",
+    "bloodName": "root",
+    "params": "flag: u32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_ecs_init",
+    "bloodName": "wl_ecs_init",
+    "params": "mut w: [f32], cap: f32, mut r: [f32], mut ev: [f32], mut q: [f32]",
+    "returns": "void"
+   },
+   {
+    "name": "wl_world_spawn_bundle",
+    "bloodName": "wl_world_spawn_bundle",
+    "params": "mut w: [f32], cap: f32, prefab: f32",
+    "returns": "f32"
+   },
+   {
+    "name": "wl_world_despawn",
+    "bloodName": "wl_world_despawn",
+    "params": "mut w: [f32], cap: f32, e: f32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_world_add",
+    "bloodName": "wl_world_add",
+    "params": "mut w: [f32], cap: f32, e: f32, comp: f32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_world_set",
+    "bloodName": "wl_world_set",
+    "params": "mut w: [f32], cap: f32, e: f32, comp: f32, off: f32, v: f32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_world_get",
+    "bloodName": "wl_world_get",
+    "params": "w: [f32], cap: f32, e: f32, comp: f32, off: f32",
+    "returns": "f32"
+   },
+   {
+    "name": "wl_world_alive_count",
+    "bloodName": "wl_world_alive_count",
+    "params": "w: [f32]",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_schedule_run",
+    "bloodName": "wl_schedule_run",
+    "params": "mut w: [f32], cap: f32, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_extract",
+    "bloodName": "wl_extract",
+    "params": "w: [f32], cap: f32, mut out: [f32]",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_extract_len",
+    "bloodName": "wl_extract_len",
+    "params": "",
+    "returns": "u32"
+   }
+  ],
+  "wasm": "host/web/wl.wasm",
+  "zeroImports": true,
+  "sizeBytes": 81346
+ },
+ "host": {
+  "module": "host/web/wl.js",
+  "exports": [
+   "ABI",
+   "Weblood",
+   "ecsInit"
+  ],
+  "methods": [
+   "refreshViews",
+   "setCamera",
+   "setCameraOrtho",
+   "setCameraLayers",
+   "setClippingPlanes",
+   "_initUniformLocs",
+   "_resetUniformCache",
+   "setLogarithmicDepth",
+   "resize",
+   "reset",
+   "hero",
+   "_growGeo",
+   "_invalidateDlist",
+   "_bindU",
+   "_lightsSig",
+   "setMorphWeights",
+   "createMixer",
+   "tween",
+   "addTextTexture",
+   "addGeometry",
+   "freeTexture",
+   "freeGeometry",
+   "spawn",
+   "_entBase",
+   "_markScene",
+   "_dirtySlot",
+   "spawnBatch",
+   "batchCount",
+   "despawn",
+   "growBatch",
+   "shrinkBatch",
+   "setBatchTransforms",
+   "setBatchEuler",
+   "setBatchEulerConst",
+   "setBatchEulerTint",
+   "setPos",
+   "_staticBase",
+   "setQuat",
+   "setScale",
+   "setMesh",
+   "addLines",
+   "updateOverlay",
+   "addPoints",
+   "_evalScalarAnim",
+   "_updateMorphWeights",
+   "_countDraw",
+   "memBytes",
+   "info",
+   "_matVisible",
+   "_ensureCmdVao",
+   "_drawTransparent",
+   "addSprite",
+   "removeSprite",
+   "_drawSprites",
+   "_ensureLineProg",
+   "_drawOverlays",
+   "pick",
+   "createControls",
+   "createRaycaster",
+   "setTint",
+   "_normTexInfo",
+   "_texParams",
+   "setColorManagement",
+   "setTextureParams",
+   "addTextureData",
+   "addTextureCanvas",
+   "addTextureVideo",
+   "updateTexture",
+   "setEnvCube",
+   "_parseHDR",
+   "setMaterialTex",
+   "addRenderTarget",
+   "renderTo",
+   "readRenderTarget",
+   "setScissor",
+   "setViewport",
+   "setPostShader",
+   "_ensurePost",
+   "renderPost",
+   "compile",
+   "_mat4Inv",
+   "setSky",
+   "setBackground",
+   "_drawBackground",
+   "_drawSky",
+   "createGPGPU",
+   "readRenderTargetFloat",
+   "_runFullscreenPass",
+   "_unbindPostUnits",
+   "_getPassProg",
+   "setPostPasses",
+   "clearPostPasses",
+   "renderChain",
+   "renderBloom",
+   "setShadows",
+   "_makeShadowMoments",
+   "setMaps",
+   "setToneMapping",
+   "setFogExp2",
+   "setClear",
+   "setAmbient",
+   "setEnv",
+   "setEnvMap",
+   "setSun",
+   "setFog",
+   "setFogLinear",
+   "addLightHelper",
+   "setLightProbe",
+   "setDirectionalLight",
+   "setLights",
+   "setKey",
+   "enablePointerLock",
+   "step",
+   "startRecording",
+   "stopRecording",
+   "startReplay",
+   "stopReplay",
+   "replayVerified",
+   "stateHash",
+   "pollGamepad",
+   "enableGamepad",
+   "drainEvents",
+   "unlockAudio",
+   "beep",
+   "render",
+   "setMaterialShader",
+   "_compileMatShader",
+   "_mat",
+   "setMaterial",
+   "material",
+   "_matSig",
+   "_bindMaterial",
+   "golden",
+   "dispose",
+   "_pushMeshVao",
+   "initGL"
+  ]
+ },
+ "ecs": {
+  "manifest": "kernel/ecs/components.toml",
+  "generator": "scripts/gen_ecs.mjs",
+  "components": [
+   {
+    "name": "Transform",
+    "stride": 10,
+    "fields": [
+     "x",
+     "y",
+     "z",
+     "qx",
+     "qy",
+     "qz",
+     "qw",
+     "sx",
+     "sy",
+     "sz"
+    ],
+    "offsets": {
+     "x": 0,
+     "y": 1,
+     "z": 2,
+     "qx": 3,
+     "qy": 4,
+     "qz": 5,
+     "qw": 6,
+     "sx": 7,
+     "sy": 8,
+     "sz": 9
+    },
+    "default": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     1,
+     1
+    ],
+    "hash": 2911022011
+   },
+   {
+    "name": "GlobalTransform",
+    "stride": 10,
+    "fields": [
+     "x",
+     "y",
+     "z",
+     "qx",
+     "qy",
+     "qz",
+     "qw",
+     "sx",
+     "sy",
+     "sz"
+    ],
+    "offsets": {
+     "x": 0,
+     "y": 1,
+     "z": 2,
+     "qx": 3,
+     "qy": 4,
+     "qz": 5,
+     "qw": 6,
+     "sx": 7,
+     "sy": 8,
+     "sz": 9
+    },
+    "default": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     1,
+     1
+    ],
+    "hash": 243104902
+   },
+   {
+    "name": "MeshRef",
+    "stride": 3,
+    "fields": [
+     "mesh",
+     "material",
+     "visible"
+    ],
+    "offsets": {
+     "mesh": 0,
+     "material": 1,
+     "visible": 2
+    },
+    "default": [
+     0,
+     0,
+     1
+    ],
+    "hash": 2300171585
+   },
+   {
+    "name": "MaterialRef",
+    "stride": 2,
+    "fields": [
+     "material",
+     "dirty"
+    ],
+    "offsets": {
+     "material": 0,
+     "dirty": 1
+    },
+    "default": [
+     0,
+     0
+    ],
+    "hash": 2783007037
+   },
+   {
+    "name": "Visibility",
+    "stride": 2,
+    "fields": [
+     "flags",
+     "layers"
+    ],
+    "offsets": {
+     "flags": 0,
+     "layers": 1
+    },
+    "default": [
+     1,
+     1
+    ],
+    "hash": 1286637829
+   },
+   {
+    "name": "Light",
+    "stride": 12,
+    "fields": [
+     "kind",
+     "r",
+     "g",
+     "b",
+     "intensity",
+     "range",
+     "x",
+     "y",
+     "z",
+     "dirx",
+     "diry",
+     "dirz"
+    ],
+    "offsets": {
+     "kind": 0,
+     "r": 1,
+     "g": 2,
+     "b": 3,
+     "intensity": 4,
+     "range": 5,
+     "x": 6,
+     "y": 7,
+     "z": 8,
+     "dirx": 9,
+     "diry": 10,
+     "dirz": 11
+    },
+    "default": [
+     0,
+     1,
+     1,
+     1,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     -1,
+     0
+    ],
+    "hash": 2329082063
+   },
+   {
+    "name": "Camera",
+    "stride": 10,
+    "fields": [
+     "x",
+     "y",
+     "z",
+     "tx",
+     "ty",
+     "tz",
+     "fov",
+     "near",
+     "far",
+     "aspect"
+    ],
+    "offsets": {
+     "x": 0,
+     "y": 1,
+     "z": 2,
+     "tx": 3,
+     "ty": 4,
+     "tz": 5,
+     "fov": 6,
+     "near": 7,
+     "far": 8,
+     "aspect": 9
+    },
+    "default": [
+     0,
+     0,
+     -4,
+     0,
+     0,
+     0,
+     1.0471976,
+     0.1,
+     100,
+     1.7777778
+    ],
+    "hash": 3880549230
+   },
+   {
+    "name": "ChildOf",
+    "stride": 1,
+    "fields": [
+     "parent"
+    ],
+    "offsets": {
+     "parent": 0
+    },
+    "default": [
+     0
+    ],
+    "hash": 2711670768
+   },
+   {
+    "name": "Batch",
+    "stride": 5,
+    "fields": [
+     "mesh",
+     "material",
+     "first",
+     "count",
+     "dirty"
+    ],
+    "offsets": {
+     "mesh": 0,
+     "material": 1,
+     "first": 2,
+     "count": 3,
+     "dirty": 4
+    },
+    "default": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "hash": 3959317147
+   },
+   {
+    "name": "Position",
+    "stride": 3,
+    "fields": [
+     "x",
+     "y",
+     "z"
+    ],
+    "offsets": {
+     "x": 0,
+     "y": 1,
+     "z": 2
+    },
+    "default": [
+     0,
+     0,
+     0
+    ],
+    "hash": 3799987242
+   },
+   {
+    "name": "Velocity",
+    "stride": 3,
+    "fields": [
+     "x",
+     "y",
+     "z"
+    ],
+    "offsets": {
+     "x": 0,
+     "y": 1,
+     "z": 2
+    },
+    "default": [
+     0,
+     0,
+     0
+    ],
+    "hash": 3124789842
+   },
+   {
+    "name": "Health",
+    "stride": 2,
+    "fields": [
+     "hp",
+     "max"
+    ],
+    "offsets": {
+     "hp": 0,
+     "max": 1
+    },
+    "default": [
+     100,
+     100
+    ],
+    "hash": 2556511663
+   }
+  ],
+  "resources": [
+   {
+    "name": "Time",
+    "stride": 4,
+    "fields": [
+     "dt",
+     "elapsed",
+     "frame",
+     "scale"
+    ],
+    "offsets": {
+     "dt": 0,
+     "elapsed": 1,
+     "frame": 2,
+     "scale": 3
+    },
+    "default": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   {
+    "name": "Input",
+    "stride": 6,
+    "fields": [
+     "movex",
+     "movey",
+     "lookx",
+     "looky",
+     "action",
+     "flags"
+    ],
+    "offsets": {
+     "movex": 0,
+     "movey": 1,
+     "lookx": 2,
+     "looky": 3,
+     "action": 4,
+     "flags": 5
+    },
+    "default": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "name": "GameState",
+    "stride": 1,
+    "fields": [
+     "state"
+    ],
+    "offsets": {
+     "state": 0
+    },
+    "default": [
+     0
+    ]
+   },
+   {
+    "name": "ActiveCamera",
+    "stride": 1,
+    "fields": [
+     "entity"
+    ],
+    "offsets": {
+     "entity": 0
+    },
+    "default": [
+     0
+    ]
+   }
+  ],
+  "events": [
+   {
+    "name": "Collision",
+    "stride": 6,
+    "fields": [
+     "a",
+     "b",
+     "nx",
+     "ny",
+     "nz",
+     "depth"
+    ]
+   },
+   {
+    "name": "StateChanged",
+    "stride": 2,
+    "fields": [
+     "from",
+     "to"
+    ]
+   }
+  ],
+  "prefabs": [
+   {
+    "name": "Player",
+    "components": [
+     "Transform",
+     "Position",
+     "Velocity",
+     "Health"
+    ]
+   },
+   {
+    "name": "Crate",
+    "components": [
+     "Transform",
+     "MeshRef",
+     "Visibility"
+    ]
+   }
+  ],
+  "queries": [
+   {
+    "name": "PosVel",
+    "reads": [
+     "Velocity"
+    ],
+    "writes": [
+     "Position"
+    ],
+    "with": [],
+    "without": []
+   },
+   {
+    "name": "HealthDecay",
+    "reads": [
+     "Position"
+    ],
+    "writes": [
+     "Health"
+    ],
+    "with": [],
+    "without": [
+     "Velocity"
+    ]
+   },
+   {
+    "name": "VisibleMeshes",
+    "reads": [
+     "Transform",
+     "MeshRef",
+     "Visibility"
+    ],
+    "writes": [],
+    "with": [],
+    "without": []
+   }
+  ],
+  "systems": [
+   {
+    "name": "time_tick",
+    "set": "First",
+    "reads": [],
+    "writes": [
+     "Time"
+    ],
+    "before": [],
+    "after": [],
+    "impl": "wl.ecs.systems.time_tick"
+   },
+   {
+    "name": "drag_velocity",
+    "set": "FixedUpdate",
+    "reads": [],
+    "writes": [
+     "Velocity"
+    ],
+    "before": [
+     "move_posvel"
+    ],
+    "after": [],
+    "impl": "wl.ecs.systems.drag_velocity"
+   },
+   {
+    "name": "move_posvel",
+    "set": "FixedUpdate",
+    "reads": [
+     "Velocity"
+    ],
+    "writes": [
+     "Position"
+    ],
+    "before": [],
+    "after": [],
+    "impl": "wl.ecs.systems.move_posvel"
+   },
+   {
+    "name": "health_decay",
+    "set": "Update",
+    "reads": [
+     "Position"
+    ],
+    "writes": [
+     "Health"
+    ],
+    "before": [],
+    "after": [
+     "move_posvel"
+    ],
+    "impl": "wl.ecs.systems.health_decay"
+   }
+  ],
+  "runOrder": [
+   0,
+   1,
+   2,
+   3
+  ],
+  "sets": [
+   "First",
+   "FixedUpdate",
+   "Update",
+   "PostUpdate",
+   "Extract"
+  ]
+ }
+}
