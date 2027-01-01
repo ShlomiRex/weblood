@@ -3985,7 +3985,7 @@ export function ecsInit(w, cap = 4096) {
       return ok !== 0;
     },
     run(dt) { return e.wl_schedule_run(wp, worldFloats, capF, rp, resFloats, ep, evtFloats, qp, cmdFloats, dt); },
-    extract() { const n = e.wl_extract(wp, worldFloats, capF, op, outFloats); return { n, count: ecs.out[2] | 0, rec: ecs.out.subarray(8, n) }; },
+    extract() { const n = e.wl_extract(wp, worldFloats, capF, op, outFloats); const o = ecs.out; return { n, count: o[2] | 0, rec: o.subarray(8, n), phases: { opaque: o[3] | 0, transparent: o[4] | 0, overlay: o[5] | 0 } }; },
   };
   w.ecs = ecs;
   return ecs;

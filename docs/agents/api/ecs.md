@@ -89,4 +89,4 @@ handle = (gen * cap + slot) + 1.0  (0.0 = none)    slot_of/gen_of decode it
 ```
 `wl.ecs.world`: `init/spawn/despawn/is_alive/has/add/remove/set/get/alive_count`, `col_base(id, cap)`, `has_base(cap)`, `alive_base(cap)`, `gen_base(cap)`, `free_base(cap)`, `val_base(cap)`, `floats(cap)`.
 `wl.ecs.commands`: queue of 5-float commands `OP_SPAWN/DESPAWN/ADD/REMOVE/SET`; `init/push/count/clear/apply`.
-`wl.ecs.extract`: RenderExtract v1 — header `[version=2, alive, records, 0..]` + 12-float records `[mesh, material, x,y,z, qx,qy,qz,qw, sx,sy,sz]`.
+`wl.ecs.extract`: RenderExtract v1 with phase list (P2.1) — header `[version=3, alive, records, opaque, transparent, overlay, 0, 0]` + 12-float records `[mesh, material, x,y,z, qx,qy,qz,qw, sx,sy,sz]` grouped opaque → transparent → overlay; phase from Visibility.flags bits: bit0 visible, bit1 transparent, bit2 overlay. Host `ecs.extract()` returns `{n, count, rec, phases:{opaque,transparent,overlay}}`.

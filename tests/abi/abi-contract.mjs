@@ -198,7 +198,7 @@ ok(e.wl_world_tick(wp, worldFloats, cap, pe, 0) <= 1, 'tick frame after schedule
 ok(e.wl_extract_len() === 12, 'wl_extract_len() == 12 record stride');
 const nf = e.wl_extract(wp, worldFloats, cap, op, outFloats);
 ok(nf === 8, 'extract of non-mesh entities -> header only (8 floats), got ' + nf);
-ok(view(op, 8)[0] === 2 && view(op, 8)[1] === 2 && view(op, 8)[2] === 0, 'extract header [v2, alive 2, records 0]');
+ok(view(op, 8)[0] === 3 && view(op, 8)[1] === 2 && view(op, 8)[2] === 0 && view(op, 8)[3] === 0 && view(op, 8)[4] === 0 && view(op, 8)[5] === 0, 'extract header [v3, alive 2, records 0, phases 0/0/0]');
 ok(e.wl_world_despawn(wp, worldFloats, cap, pe) === 1, 'despawn live entity -> 1');
 ok(e.wl_world_despawn(wp, worldFloats, cap, pe) === 0, 'double despawn -> 0');
 ok(e.wl_world_alive_count(wp, worldFloats) === 1, 'alive count 1 after despawn');

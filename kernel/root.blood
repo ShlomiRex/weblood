@@ -415,7 +415,7 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         assert wl_extract_len() == 12u32
         let out2 = std.slice.new<f32>(8u64 + 12u64, 0.0)
         assert wl_extract(w, cap.to_f32(), mut out2) == 8u32
-        assert out2[0] == 2.0
+        assert out2[0] == 3.0   // extract VERSION 3: header [ver, alive, records, opaque, transparent, overlay]
         assert out2[1] == 1.0
         assert out2[2] == 0.0
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 1u32

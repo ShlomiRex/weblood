@@ -196,6 +196,7 @@ unchanged at ABI 25). Mirrors live in `host/web/wl.js` (`ABI.ECS_*`), `host/web/
 | `wl_state_get(r) -> f32`, `wl_state_set(r, ev, to: f32) -> u32` | ABI 27 | read/change the GameState resource; `set` emits StateChanged (from→to) and returns 1 only when changed; `wl_schedule_run` skips systems whose manifest `run_if_state` != current state |
 | `wl_world_tick(w, cap, e, comp) -> f32` | ABI 26 | frame number of the last add/set of `comp` on `e` (0 = never); `wl_schedule_run` bumps the frame each run; generated queries have `q_<Name>_changed_{first,next,count}(w, cap, sinceFrame)` |
 | `wl_schedule_run(w, cap, res, ev, cmds, dt) -> u32` | | runs the generated schedule once + ages event rings |
+| RenderExtract v1 (phase list, extract header VERSION 3): header `[ver, alive, records, opaque, transparent, overlay, 0, 0]`; records grouped opaque → transparent → overlay by Visibility.flags bits (bit0 visible, bit1 transparent, bit2 overlay) | ABI 31 (format rev) | uses `wl_extract` / `wl_extract_len` |
 | `wl_extract(w, cap, out) -> u32`, `wl_extract_len() -> u32` | | RenderExtract **v1**: 8-float header `[version=2, alive_count, record_count, 0..]` followed by `record_count` records of `EXTRACT_STRIDE=12` floats `[mesh, material, x,y,z, qx,qy,qz,qw, sx,sy,sz]` for every live entity with Transform+MeshRef+Visibility, visible>0.5 and flags&1. Returns floats written. `wl_extract_len()` returns the record stride (12). |
 
 Region sizes (floats, cap = 65536):

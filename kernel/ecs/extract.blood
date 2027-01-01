@@ -1,18 +1,30 @@
-/// wl.ecs.extract — RenderExtract v1: ECS entities → flat render packet (P0.8).
+/// wl.ecs.extract — RenderExtract v1 (phase list, P2.1): ECS entities → flat render packet.
 ///
 /// Packet layout (f32, written into host-provided `out`):
-///   header 8 floats: [version=2, alive_count, record_count, 0, 0, 0, 0, 0]
+///   header 8 floats: [version=3, alive_count, record_count, opaque_count, transparent_count, overlay_count, 0, 0]
 ///   then `record_count` records of EXTRACT_STRIDE = 12 floats:
 ///     [mesh, material, x, y, z, qx, qy, qz, qw, sx, sy, sz]
-///   A record is emitted for every live entity that has Transform + MeshRef + Visibility,
-///   with MeshRef.visible > 0.5 and (Visibility.flags & VISIBLE_BIT) != 0.
-/// Hosts only read this packet (never ECS internals). Host phases consume the records.
+///   Records are grouped into render phases, in this order: opaque → transparent → overlay, and the
+///   header carries the per-phase counts (so phase k is the slice [sum(prev counts), sum(..k)]) — host
+///   phases consume those slices. Phase comes from Visibility.flags bits: bit0 visible (must be 1),
+///   bit1 transparent, bit2 overlay (priority: overlay > transparent > opaque).
 namespace wl.ecs.extract
 
 pub const HDR: u64 = 8u64
 pub const EXTRACT_STRIDE: u64 = 12u64
-pub const VERSION: f32 = 2.0
+pub const VERSION: f32 = 3.0
 pub const VISIBLE_BIT: f32 = 1.0
+pub const TRANSPARENT_BIT: u64 = 2u64
+pub const OVERLAY_BIT: u64 = 4u64
+
+/// Phase classification for a flags value: 0 opaque, 1 transparent, 2 overlay.
+@inline
+pub fn phase_of(flags: f32) -> u64 {
+    let f: u64 = flags.to_u64()
+    if (f & 4u64) != 0u64 { return 2u64 }
+    if (f & 2u64) != 0u64 { return 1u64 }
+    0u64
+}
 
 /// Builds the packet. Returns the number of floats written (HDR + record_count*EXTRACT_STRIDE).
 pub fn build(w: [f32], cap: u64, mut out: [f32]) -> u64 {
@@ -25,40 +37,67 @@ pub fn build(w: [f32], cap: u64, mut out: [f32]) -> u64 {
     out[6] = 0.0
     out[7] = 0.0
     let n: u64 = 0u64
+    let p0: u64 = emit_phase(w, cap, mut out, n, 0u64)
+    n = p0
+    let p1: u64 = emit_phase(w, cap, mut out, n, 1u64)
+    n = p1
+    let p2: u64 = emit_phase(w, cap, mut out, n, 2u64)
+    n = p2
+    out[2] = n.to_f32()
+    out[3] = (p0).to_f32()
+    out[4] = (p1 - p0).to_f32()
+    out[5] = (p2 - p1).to_f32()
+    HDR + n * EXTRACT_STRIDE
+}
+
+/// Emits all visible mesh records whose phase equals `want`, starting at record index `n`. Returns the new count.
+fn emit_phase(w: [f32], cap: u64, mut out: [f32], n0: u64, want: u64) -> u64 {
+    let n: u64 = n0
     let ab: u64 = wl.ecs.world.alive_base(cap)
+    let mb: u64 = wl.ecs.world.has_base(cap)
+    let ct: u64 = wl.ecs.gen.COMP_Transform
+    let cm: u64 = wl.ecs.gen.COMP_MeshRef
+    let cv: u64 = wl.ecs.gen.COMP_Visibility
+    let tr_b: u64 = wl.ecs.world.col_base(ct, cap)
+    let mr_b: u64 = wl.ecs.world.col_base(cm, cap)
+    let vis_b: u64 = wl.ecs.world.col_base(cv, cap)
     let s: u64 = 0u64
     while s < cap {
         if w[ab + s] > 0.5 {
-            if wl.ecs.world.has(w, cap, slot_handle(w, cap, s), wl.ecs.gen.COMP_Transform) {
-                if wl.ecs.world.has(w, cap, slot_handle(w, cap, s), wl.ecs.gen.COMP_MeshRef) {
-                    if wl.ecs.world.has(w, cap, slot_handle(w, cap, s), wl.ecs.gen.COMP_Visibility) {
-                        let e: f32 = slot_handle(w, cap, s)
-                        let vis: f32 = w[wl.ecs.world.col_base(wl.ecs.gen.COMP_MeshRef, cap) + s * 3u64 + wl.ecs.gen.OFF_MeshRef_visible]
-                        let flags: f32 = w[wl.ecs.world.col_base(wl.ecs.gen.COMP_Visibility, cap) + s * 2u64 + wl.ecs.gen.OFF_Visibility_flags]
-                        if vis > 0.5 { if (flags.to_u64() & 1u64) != 0u64 {
-                            let p: u64 = HDR + n * EXTRACT_STRIDE
-                            out[p] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_MeshRef, wl.ecs.gen.OFF_MeshRef_mesh)
-                            out[p + 1u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_MeshRef, wl.ecs.gen.OFF_MeshRef_material)
-                            out[p + 2u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_x)
-                            out[p + 3u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_y)
-                            out[p + 4u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_z)
-                            out[p + 5u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_qx)
-                            out[p + 6u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_qy)
-                            out[p + 7u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_qz)
-                            out[p + 8u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_qw)
-                            out[p + 9u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_sx)
-                            out[p + 10u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_sy)
-                            out[p + 11u64] = wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_sz)
-                            n += 1u64
-                        } }
+            if w[mb + ct * cap + s] > 0.5 {
+                if w[mb + cm * cap + s] > 0.5 {
+                    if w[mb + cv * cap + s] > 0.5 {
+                        let vis: f32 = w[mr_b + s * 3u64 + wl.ecs.gen.OFF_MeshRef_visible]
+                        let flags: f32 = w[vis_b + s * 2u64 + wl.ecs.gen.OFF_Visibility_flags]
+                        if vis > 0.5 {
+                            if (flags.to_u64() & 1u64) != 0u64 {
+                                if phase_of(flags) == want {
+                                    let p: u64 = HDR + n * EXTRACT_STRIDE
+                                    let mt: u64 = tr_b + s * 10u64
+                                    let mm: u64 = mr_b + s * 3u64
+                                    out[p] = w[mm + 0u64]
+                                    out[p + 1u64] = w[mm + 1u64]
+                                    out[p + 2u64] = w[mt + 0u64]
+                                    out[p + 3u64] = w[mt + 1u64]
+                                    out[p + 4u64] = w[mt + 2u64]
+                                    out[p + 5u64] = w[mt + 3u64]
+                                    out[p + 6u64] = w[mt + 4u64]
+                                    out[p + 7u64] = w[mt + 5u64]
+                                    out[p + 8u64] = w[mt + 6u64]
+                                    out[p + 9u64] = w[mt + 7u64]
+                                    out[p + 10u64] = w[mt + 8u64]
+                                    out[p + 11u64] = w[mt + 9u64]
+                                    n += 1u64
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
         s += 1u64
     }
-    out[2] = n.to_f32()
-    HDR + n * EXTRACT_STRIDE
+    n
 }
 
 /// Reconstructs the current handle of slot `slot` (gen unchanged while alive).
