@@ -1,0 +1,5 @@
+# Paths referenced by agent docs that are planned (not shipped yet) — remove an entry when shipped.
+docs/BENCHMARK_AUDIT.md
+docs/BEVY_COMPARISON.md
+examples/28-ecs-world
+skills/

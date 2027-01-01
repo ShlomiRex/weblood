@@ -127,6 +127,19 @@ const outputs = [
   ['docs/agents/api/ecs.md', mdEcs.join('\n')],
   ['docs/agents/api/abi.md', mdAbi.join('\n')],
 ];
+// W7.8 freshness hook: --check-release also verifies the ABI version mirrors agree
+// (kernel/root.blood wl_version == host/web/wl.js VERSION == docs/ABI.md "ABI vN").
+if (process.argv.includes('--check-release')) {
+  const rootVer = Number((rootBlood.match(/pub fn version\(\) -> u32 \{ (\d+)u32 \}/) || [])[1] || 0);
+  const abiDoc = read('docs/ABI.md');
+  const docVer = Number((abiDoc.match(/ABI v(\d+)/) || [])[1] || 0);
+  const problems = [];
+  if (rootVer !== abiVersion) problems.push(`kernel wl_version=${rootVer} != host VERSION=${abiVersion}`);
+  if (docVer !== abiVersion) problems.push(`docs/ABI.md says ABI v${docVer} != host VERSION=${abiVersion}`);
+  if (index.abiVersion !== abiVersion) problems.push('api-index ABI mismatch');
+  if (problems.length) { console.error('gen-agent-docs --check-release: ' + problems.join('; ')); process.exit(1); }
+  console.log(`gen-agent-docs --check-release: ok (ABI ${abiVersion} consistent across kernel/host/docs/agent-index)`);
+}
 if (CHECK) {
   let stale = 0;
   for (const [rel, text] of outputs) {
