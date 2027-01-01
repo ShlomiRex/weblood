@@ -1253,11 +1253,12 @@ export class WebGLRenderer {
         if (o.isPoints) continue;
         let key = this._ecsIds.get(o);
         if (key === undefined) { key = 'o' + (this._ecsNext++); this._ecsIds.set(o, key); }
-        objs.push({ key, mesh: 0, pos: [o._wp.x, o._wp.y, o._wp.z], quat: [o._wq[0], o._wq[1], o._wq[2], o._wq[3]], scale: [o._ws.x, o._ws.y, o._ws.z], visible: o.visible !== false, flags: 1 });
+        objs.push({ key, mesh: (o._ecsMesh|0), pos: [o._wp.x, o._wp.y, o._wp.z], quat: [o._wq[0], o._wq[1], o._wq[2], o._wq[3]], scale: [o._ws.x, o._ws.y, o._ws.z], visible: o.visible !== false, flags: 1 });
       }
       const n = this._ecsBridge.sync(objs);
       const st = window.__threeCompat.stats;
-      st.ecs = { entities: n, spawned: this._ecsBridge.stats.spawned, despawned: this._ecsBridge.stats.despawned, fieldsWritten: this._ecsBridge.stats.fieldsWritten, alive: this._ecs.alive() };
+      const ex = this._ecs.extract();
+      st.ecs = { entities: n, spawned: this._ecsBridge.stats.spawned, despawned: this._ecsBridge.stats.despawned, fieldsWritten: this._ecsBridge.stats.fieldsWritten, alive: this._ecs.alive(), extract: { count: ex.count, opaque: ex.phases.opaque, transparent: ex.phases.transparent, overlay: ex.phases.overlay } };
     } catch (e) { if (!this._ecsErr) { this._ecsErr = 1; this._gap('ecs shadow: ' + (e && e.message)); } }
   }
   _syncInstances(o, seen) {
@@ -1304,6 +1305,7 @@ export class WebGLRenderer {
       if (cap && this._objects.size >= cap) { this._gap('bisect object cap ' + cap); return; }
       const id = this._meshIdFor(o.geometry, o.material);
       if (id < 0) return;
+      if (this._ecsBridge) o._ecsMesh = id;
       try { ent = w.spawn(id, o._wp.x, o._wp.y, o._wp.z, 1); } catch (e) { this._gap('spawn failed: ' + (e && e.message)); return; }
       this._objects.set(o, ent);
     }
