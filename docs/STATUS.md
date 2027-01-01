@@ -2,6 +2,33 @@
 
 Updated 2027-01-01 (after G1–G13 close, Phase 2, benchmark campaign + optimization campaign closed).
 
+## Bevy-like transition (docs/PLAN_BEVY_TRANSITION.md) — progress 2027-01-03 (ABI 31)
+
+Done and gate-covered: **P0** ECS core (manifest `kernel/ecs/components.toml` → 5 generated files via
+`scripts/gen_ecs.mjs --check`: 13 components, 4 resources, 2 events, 2 prefabs, 3 queries, 4 systems,
+1 hook, 1 plugin; world with generations/columns/ticks; queries; deferred commands; resources/events;
+static schedule DAG + cycle/conflict gates; RenderExtract; host `ecsInit`; `examples/28-ecs-world`).
+**P1 parts**: change ticks (`wl_world_tick`, changed queries), hooks (`[[hook]]`), states + `run_if_state`
+(`wl_state_get/set`), plugins (`[[plugin]]`, `appInit`, `applyToState`, plugin-gated `schedule.run`),
+AssetId registry (`assetInit`, `wl_asset_*`). **P6.3 slice**: world `snapshot()/restore()`
+(`wl_world_snapshot/restore`). **P2.1 parts**: RenderExtract v3 phase list (opaque/transparent/overlay
+buckets from Visibility flags, 2-pass emit measured 0.168 ms @10k), host `mirrorExtract`.
+
+Tooling/authoring: `bench/matrix/{stats,runner,report}.mjs` + tests, `bench/ecs.js` (schedule 0.178 ms @10k
+budget ≤0.35 MET; extract 0.168 ms @10k), `bench/size.mjs` (sections; raw gate 160 KB / gzip 48 KB by user
+sign-off 2027-01-02 — performance is the only gate), `tests/abi/abi-contract.mjs` (112/112, 45 exports),
+`weblood` CLI (`version/new/scan/convert/three/verify`), three.js scanner, conversion report + B2 scaffold +
+offline verify + corpus scorecard, B0 launcher, `templates/minimal`, 3 cookbook recipes with verified
+fixtures (`hello-ecs`, `changed-ticks`, `orbit-camera`), agent docs + generated `api-index.json`/`api/*.md`
++ `docs/agents/.planned-paths`, `scripts/doctest.mjs` (32/32), `scripts/gen-llms.mjs` (site/llms*.txt),
+`scripts/doc-walkthrough.mjs` (9/9), `bench/agent-eval/` grader (13 tasks).
+
+Not yet done: **P1.6** three-compat→ECS importer; **P2.2** K8 shader-family split; **P2.1** per-phase GL
+state (needs host pass hooks); **P2.3/P2.4** WebGPU/native ECS bindings (no wasm binding today); **P3**
+desktop product; **P4** Bevy/Babylon/PlayCanvas suites (**needs user version pins**); **P5** games CPU
+parity + K9; **P6** rest (audio/physics adapters, WebXR, HUD, npm); **W6.2–W6.6**; **W5** fps/platformer
+templates + dev/build/test + HUD; **W7.3** remaining recipes, **W7.7** model-driven eval; **L0–L12** e2e.
+
 ## Milestones G1–G13 — DONE (with recorded waivers/tracked debt)
 G1 materials · G2 textures · G3 geometry · G4 render state · G5 lighting/shadows · G6 loaders ·
 G7 post-processing · G8 animation · G9 morph · G10 picking & controls · G11 backend-parity debt
