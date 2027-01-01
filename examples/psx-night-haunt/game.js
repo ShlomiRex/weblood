@@ -17,6 +17,9 @@ const PSX = ['blocky_01_hero','blocky_05_wizard','blocky_06_pirate','blocky_09_z
 w.setMaps(true);
 const M = {};
 for (const name of PSX) { const before = w.meshCount; const total = await w.loadGlb(`../../assets/psx/${name}.glb`); M[name] = before; if (total <= before) throw new Error('glb load failed ' + name); }
+// static bind-pose bakes of the rigged NPC GLBs (tools/psx/bake_static_glb.py): same characters in both engines
+const STATIC_NPCS = ['blocky_09_zombie', 'blocky_05_wizard', 'blocky_06_pirate', 'monster_03_ghost', 'monster_10_skeleton'];
+for (const name of STATIC_NPCS) { const before = w.meshCount; await w.loadGlb(`../../assets/psx/static/${name}.glb`); M[name] = before; }
 
 if (Q.has('noemis')) for (let mi = 2; mi < w.materials.length; mi++) w.setMaterial(mi, { emissiveIntensity: 0 });
 // ── renderer setup: fog, lights, shadows, tone mapping ──────────────────────
@@ -54,13 +57,23 @@ const notes = NOTES.map(([x, z], i) => spawn(i < 2 ? 'px_note_paper' : 'px_vhs_t
 // NOTE: weblood's kernel has one global skin bone palette (wl_hero = the player), so rigged character
 // GLBs only render as the player. The rigged NPCs (zombie/ghost/skeleton/wizard/pirate) are kept in
 // assets/psx for the Bevy twin; here the "haunts" are non-skinned PSX props that patrol/chase.
-const NPCS = [
+// Default NPC set = the rigged PSX characters (static bind-pose bakes; the kernel renders the live skinned
+// hero via its single bone palette). `?npc=haunts` falls back to the non-skinned PSX prop haunts.
+const NPCS_RIGGED = [
+  { mesh: 'blocky_09_zombie', cx: -4, cz: 4, r: 3.2, w: 0.55, ph: 0.0, y: 0.0, s: 1.0 },
+  { mesh: 'monster_03_ghost', cx: 4.5, cz: -3.5, r: 2.8, w: -0.7, ph: 1.3, y: 0.0, s: 1.0 },
+  { mesh: 'monster_10_skeleton', cx: 0, cz: 0, r: 0, w: 0, ph: 0.5, chase: true, y: 0.0, s: 1.0 },
+  { mesh: 'blocky_05_wizard', cx: 7, cz: 5, r: 2.4, w: 0.45, ph: 2.2, y: 0.0, s: 1.0 },
+  { mesh: 'blocky_06_pirate', cx: -7, cz: -1, r: 2.0, w: -0.5, ph: 3.1, y: 0.0, s: 1.0 },
+];
+const NPCS_HAUNTS = [
   { mesh: 'prop_04_jackolantern', cx: -4, cz: 4, r: 3.2, w: 0.55, ph: 0.0, y: 0.9, s: 1.3 },
   { mesh: 'prop_20_skull', cx: 4.5, cz: -3.5, r: 2.8, w: -0.7, ph: 1.3, y: 1.1, s: 2.0 },
   { mesh: 'prop_02_pumpkin_medium', cx: 0, cz: 0, r: 0, w: 0, ph: 0.5, chase: true, y: 0.8, s: 1.5 },
   { mesh: 'prop_20_skull', cx: 7, cz: 5, r: 2.4, w: 0.45, ph: 2.2, y: 1.0, s: 1.8 },
   { mesh: 'prop_04_jackolantern', cx: -7, cz: -1, r: 2.0, w: -0.5, ph: 3.1, y: 0.9, s: 1.2 },
 ];
+const NPCS = Q.get('npc') === 'haunts' ? NPCS_HAUNTS : NPCS_RIGGED;
 const npcs = NPCS.map((n) => ({ ...n, ent: spawn(n.mesh, n.cx, n.y, n.cz, n.s, 0) }));
 // hero: the one skinned character, rendered through the kernel skin palette (wl_hero) + animated by wl_step
 const hero = w.hero(M.blocky_01_hero, 1.15) >>> 0;

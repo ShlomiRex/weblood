@@ -47,7 +47,7 @@ fn main() {
                 primary_window: Some(Window { title: "PSX Night Haunt — Bevy 0.19.1".into(), resolution: (1280, 720).into(), present_mode: bevy::window::PresentMode::AutoNoVsync, ..default() }),
                 ..default()
             }))
-        .insert_resource(GlobalAmbientLight { color: Color::srgb(0.22, 0.24, 0.34), brightness: 26.0, ..default() })
+        .insert_resource(GlobalAmbientLight { color: Color::srgb(0.22, 0.24, 0.34), brightness: 8.0, ..default() })
         .insert_resource(FrameLimit { max: max_frames, seen: 0, t0: None, last: None, cpu_t0: None, cpu_samples: Vec::new(), trace_at: 0 })
         .add_systems(Startup, setup)
         .add_systems(First, cpu_start)
@@ -85,13 +85,13 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, mut meshes: Res
     ));
     // moon directional light + shadows
     commands.spawn((
-        DirectionalLight { color: Color::srgb(0.62, 0.72, 1.0), illuminance: 260.0, shadow_maps_enabled: true, ..default() },
+        DirectionalLight { color: Color::srgb(0.62, 0.72, 1.0), illuminance: 35.0, shadow_maps_enabled: true, ..default() },
         Transform::from_xyz(-9.0, 14.0, 6.0).looking_at(Vec3::ZERO, Vec3::Y),
         CascadeShadowConfigBuilder { first_cascade_far_bound: 8.0, maximum_distance: 40.0, ..default() }.build(),
     ));
     // 4 warm candle point lights
     for p in CANDLE_LIGHTS {
-        commands.spawn((PointLight { color: Color::srgb(1.0, 0.55, 0.22), intensity: 2600.0, range: 8.5, shadow_maps_enabled: false, ..default() }, Transform::from_xyz(p[0], p[1], p[2])));
+        commands.spawn((PointLight { color: Color::srgb(1.0, 0.55, 0.22), intensity: 1200.0, range: 8.5, shadow_maps_enabled: false, ..default() }, Transform::from_xyz(p[0], p[1], p[2])));
     }
     // ground
     commands.spawn((
@@ -108,7 +108,7 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, mut meshes: Res
     let hero: Handle<WorldAsset> = asset_server.load("psx/blocky_01_hero.glb#Scene0");
     commands.spawn((WorldAssetRoot(hero), Transform::from_xyz(0.0, 0.0, 1.5).with_scale(Vec3::splat(1.15))));
     // (mesh, x, y, z, scale, cx, cz, r, w, ph, chase) — identical to NPCS in examples/psx-night-haunt/game.js
-    let npcs = [("prop_04_jackolantern", -4.0, 0.9, 4.0, 1.3, -4.0, 4.0, 3.2, 0.55, 0.0, false), ("prop_20_skull", 4.5, 1.1, -3.5, 2.0, 4.5, -3.5, 2.8, -0.7, 1.3, false), ("prop_02_pumpkin_medium", 0.0, 0.8, 0.0, 1.5, 0.0, 0.0, 0.0, 0.0, 0.5, true), ("prop_20_skull", 7.0, 1.0, 5.0, 1.8, 7.0, 5.0, 2.4, 0.45, 2.2, false), ("prop_04_jackolantern", -7.0, 0.9, -1.0, 1.2, -7.0, -1.0, 2.0, -0.5, 3.1, false)];
+    let npcs = [("static/blocky_09_zombie", -4.0, 0.0, 4.0, 1.0, -4.0, 4.0, 3.2, 0.55, 0.0, false), ("static/monster_03_ghost", 4.5, 0.0, -3.5, 1.0, 4.5, -3.5, 2.8, -0.7, 1.3, false), ("static/monster_10_skeleton", 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.5, true), ("static/blocky_05_wizard", 7.0, 0.0, 5.0, 1.0, 7.0, 5.0, 2.4, 0.45, 2.2, false), ("static/blocky_06_pirate", -7.0, 0.0, -1.0, 1.0, -7.0, -1.0, 2.0, -0.5, 3.1, false)];
     for (name, x, y, z, s, cx, cz, r, w, ph, chase) in npcs {
         let sc: Handle<WorldAsset> = asset_server.load(format!("psx/{name}.glb#Scene0"));
         commands.spawn((WorldAssetRoot(sc), Transform::from_xyz(x, y, z).with_scale(Vec3::splat(s)), Haunt { cx, cz, r, w, ph, y, chase }));
