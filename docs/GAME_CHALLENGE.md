@@ -746,3 +746,10 @@ With EXT_disjoint_timer_query_webgl2 added to bench/game-frame.html: games-fps G
 1.076 ms (three r160) = 0.61x; cannon-fps GPU med 0.477 vs 1.120 ms = 0.43x. CPU in the same pass reproduced:
 games-fps 4.4 vs 3.7 ms (weblood 1.19x slower CPU), cannon-fps 0.8 vs 0.8 ms (par). Play URLs accept the
 ?game=<name>&mode=play pattern (verified fresh: games-fps 180 frames, cannon-fps 220 frames, 0 errors).
+
+### Optimization pass + post-opt bench (2027-01-02)
+Profiling: host setPos only 0.045 ms/frame; shim _syncMesh 0.58 ms (profile-inflated) dominated; root cause per-object
+localStorage reads (4/frame/object), _last array alloc, regex per frame. Fixed -> sync 0.43->0.35 ms. An earlier
+attempt to rewrite _syncWorld allocation-free broke camera sync (regression caught by A/B screenshot + cam value)
+and was reverted; the math itself verified exact. Post-opt bench: games-fps CPU 4.2 vs 3.4 (1.24x), GPU 0.64 vs 0.97
+(0.67x); cannon-fps CPU 0.8 vs 0.8, GPU 0.35 vs 0.73 (0.47x). Octree physics identical (0.402 vs 0.405 ms).

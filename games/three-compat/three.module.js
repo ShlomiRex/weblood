@@ -1090,6 +1090,11 @@ export class WebGLRenderer {
   }
   _sync(scene, camera) {
     const w = this._engine;
+    // diagnostic bisect flags: localStorage is synchronous IPC in Chrome — read them ONCE per frame, not per object
+    const ls = this._ls || (this._ls = {});
+    ls.nobasic = localStorage.getItem('wl_nobasic'); ls.noterrain = localStorage.getItem('wl_noterrain');
+    ls.onlyterrain = localStorage.getItem('wl_onlyterrain'); ls.nosky = localStorage.getItem('wl_nosky');
+    ls.maxmesh = +(localStorage.getItem('wl_maxmesh') || 0);
     // scene background / fog
     if (scene.background && scene.background.isColor) {
       const c = scene.background;
@@ -1263,28 +1268,29 @@ export class WebGLRenderer {
     o._syncWorld();
     let ent = this._objects.get(o);
     if (o.visible === false) { if (ent !== undefined) w.setScale(ent, 0); return; }
-    if (localStorage.getItem('wl_nobasic') && o.material && o.material.type === 'MeshBasicMaterial') { if (ent !== undefined) w.setScale(ent, 0); return; }
-    if (localStorage.getItem('wl_noterrain') && o.geometry && o.geometry.attributes && o.geometry.attributes.position && o.geometry.attributes.position.count > 10000) { if (ent !== undefined) w.setScale(ent, 0); return; }
-    if (localStorage.getItem('wl_onlyterrain') && !(o.geometry && o.geometry.attributes && o.geometry.attributes.position && o.geometry.attributes.position.count > 10000) && !(o.material && o.material.type === 'ShaderMaterial')) { if (ent !== undefined) w.setScale(ent, 0); return; }
-    if (o.material && o.material.type === 'ShaderMaterial' && localStorage.getItem('wl_nosky')) { if (ent !== undefined) w.setScale(ent, 0); return; }
+    const ls = this._ls;
+    const mt = o.material && o.material.type;
+    if (ls.nobasic && mt === 'MeshBasicMaterial') { if (ent !== undefined) w.setScale(ent, 0); return; }
+    if (ls.noterrain && o.geometry && o.geometry.attributes && o.geometry.attributes.position && o.geometry.attributes.position.count > 10000) { if (ent !== undefined) w.setScale(ent, 0); return; }
+    if (ls.onlyterrain && !(o.geometry && o.geometry.attributes && o.geometry.attributes.position && o.geometry.attributes.position.count > 10000)) { if (ent !== undefined) w.setScale(ent, 0); return; }
+    if (mt === 'ShaderMaterial' && ls.nosky) { if (ent !== undefined) w.setScale(ent, 0); return; }
     if (ent === undefined) {
-      const cap = +(localStorage.getItem('wl_maxmesh') || 0);
+      const cap = ls.maxmesh;
       if (cap && this._objects.size >= cap) { this._gap('bisect object cap ' + cap); return; }
       const id = this._meshIdFor(o.geometry, o.material);
       if (id < 0) return;
       try { ent = w.spawn(id, o._wp.x, o._wp.y, o._wp.z, 1); } catch (e) { this._gap('spawn failed: ' + (e && e.message)); return; }
       this._objects.set(o, ent);
     }
-    const L = o._last, wp = o._wp, wq = o._wq, ws = o._ws;
-    const skyFollow = o.material && o.material.isShaderMaterial && /cameraPosition/.test(o.material.vertexShader || '');
+    const wp = o._wp, wq = o._wq, ws = o._ws;
+    let sf = o._sf;
+    if (sf === undefined) { const m = o.material; sf = o._sf = !!(m && m.isShaderMaterial && /cameraPosition/.test(m.vertexShader || '')); }
     let px = wp.x, py = wp.y, pz = wp.z, q0 = wq[0], q1 = wq[1], q2 = wq[2], q3 = wq[3], sx = ws.x, sy = ws.y, sz = ws.z;
-    if (skyFollow) { const c = this._camPos || [0, 0, 0]; px = c[0]; py = c[1]; pz = c[2]; q0 = 0; q1 = 0; q2 = 0; q3 = 1; sx = sy = sz = 1; }
-    if (!L || L[0] !== px || L[1] !== py || L[2] !== pz) { w.setPos(ent, px, py, pz); }
-    if (!L || L[3] !== q0 || L[4] !== q1 || L[5] !== q2 || L[6] !== q3) { w.setQuat(ent, q0, q1, q2, q3); }
-    if (!L || L[7] !== sx || L[8] !== sy || L[9] !== sz) { w.setScale(ent, sx, sy, sz); }
-    o._last = [px, py, pz, q0, q1, q2, q3, sx, sy, sz];
+    if (sf) { const c = this._camPos || [0, 0, 0]; px = c[0]; py = c[1]; pz = c[2]; q0 = 0; q1 = 0; q2 = 0; q3 = 1; sx = sy = sz = 1; }
+    if (o._lpx !== px || o._lpy !== py || o._lpz !== pz) { w.setPos(ent, px, py, pz); o._lpx = px; o._lpy = py; o._lpz = pz; }
+    if (o._lq0 !== q0 || o._lq1 !== q1 || o._lq2 !== q2 || o._lq3 !== q3) { w.setQuat(ent, q0, q1, q2, q3); o._lq0 = q0; o._lq1 = q1; o._lq2 = q2; o._lq3 = q3; }
+    if (o._lsx !== sx || o._lsy !== sy || o._lsz !== sz) { w.setScale(ent, sx, sy, sz); o._lsx = sx; o._lsy = sy; o._lsz = sz; }
     seen.add(o);
-    if (o.castShadow || o.receiveShadow) { /* shadow flags are global (single shadow pass) */ }
   }
   _syncLines(o, seen) {
     const w = this._engine;

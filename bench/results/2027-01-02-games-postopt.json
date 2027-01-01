@@ -1,0 +1,201 @@
+{
+ "date": "2027-01-02",
+ "tag": "postopt-shim-sync-2027-01-02",
+ "protocol": "bench/game-frame.html probe, R=3 order-balanced 200-frame blocks after 40-frame warmup, gl.finish()+1x1 readPixels drain, CPU = rAF callback duration, GPU = EXT_disjoint_timer_query_webgl2 TIME_ELAPSED, 1280x720 DPR1, ANGLE Metal M1 (headless)",
+ "change": "shim _syncMesh: diagnostic localStorage flags read once per frame (was 4x per object per frame), _last array allocation removed (numeric fields), skyFollow regex cached per object",
+ "games-fps": {
+  "blocks": [
+   {
+    "round": 0,
+    "side": "blood",
+    "cpuMed": 4.1,
+    "cpuP95": 6.6,
+    "gpuMed": 0.6524,
+    "gpuP95": 2.1905,
+    "calls": 2,
+    "tris": 3508,
+    "heapMB": 43.53,
+    "vram": 5.47
+   },
+   {
+    "round": 0,
+    "side": "three",
+    "cpuMed": 3.4,
+    "cpuP95": 5.3,
+    "gpuMed": 0.9681,
+    "gpuP95": 2.1772,
+    "calls": 4,
+    "tris": 3508,
+    "heapMB": 47.89,
+    "vram": 23.5
+   },
+   {
+    "round": 1,
+    "side": "three",
+    "cpuMed": 3.2,
+    "cpuP95": 4.4,
+    "gpuMed": 0.961,
+    "gpuP95": 2.1069,
+    "calls": 4,
+    "tris": 3508,
+    "heapMB": 43.11,
+    "vram": 23.5
+   },
+   {
+    "round": 1,
+    "side": "blood",
+    "cpuMed": 4.2,
+    "cpuP95": 6.0,
+    "gpuMed": 0.6438,
+    "gpuP95": 1.838,
+    "calls": 2,
+    "tris": 3508,
+    "heapMB": 36.1,
+    "vram": 5.47
+   },
+   {
+    "round": 2,
+    "side": "blood",
+    "cpuMed": 4.3,
+    "cpuP95": 5.5,
+    "gpuMed": 0.6231,
+    "gpuP95": 1.9266,
+    "calls": 2,
+    "tris": 3508,
+    "heapMB": 33.31,
+    "vram": 5.47
+   },
+   {
+    "round": 2,
+    "side": "three",
+    "cpuMed": 3.6,
+    "cpuP95": 5.5,
+    "gpuMed": 0.9796,
+    "gpuP95": 3.1113,
+    "calls": 4,
+    "tris": 3508,
+    "heapMB": 45.71,
+    "vram": 23.5
+   }
+  ],
+  "medians": {
+   "blood": {
+    "cpuMed": 4.2,
+    "cpuP95": 6.0,
+    "gpuMed": 0.6438,
+    "gpuP95": 1.9266
+   },
+   "three": {
+    "cpuMed": 3.4,
+    "cpuP95": 5.3,
+    "gpuMed": 0.9681,
+    "gpuP95": 2.1772
+   },
+   "cpuRatio": 1.24,
+   "gpuRatio": 0.665
+  }
+ },
+ "cannon-fps": {
+  "blocks": [
+   {
+    "round": 0,
+    "side": "blood",
+    "cpuMed": 0.8,
+    "cpuP95": 2.8,
+    "gpuMed": 0.3561,
+    "gpuP95": 1.9719,
+    "calls": 2,
+    "tris": 20060,
+    "heapMB": 38.55,
+    "vram": 4.81
+   },
+   {
+    "round": 0,
+    "side": "three",
+    "cpuMed": 0.8,
+    "cpuP95": 1.8,
+    "gpuMed": 0.7308,
+    "gpuP95": 3.061,
+    "calls": 15,
+    "tris": 20168,
+    "heapMB": 29.66,
+    "vram": 31.57
+   },
+   {
+    "round": 1,
+    "side": "three",
+    "cpuMed": 0.7,
+    "cpuP95": 1.5,
+    "gpuMed": 0.7258,
+    "gpuP95": 2.6774,
+    "calls": 15,
+    "tris": 20168,
+    "heapMB": 41.77,
+    "vram": 31.57
+   },
+   {
+    "round": 1,
+    "side": "blood",
+    "cpuMed": 0.7,
+    "cpuP95": 1.7,
+    "gpuMed": 0.3449,
+    "gpuP95": 1.9601,
+    "calls": 2,
+    "tris": 20036,
+    "heapMB": 31.9,
+    "vram": 4.81
+   },
+   {
+    "round": 2,
+    "side": "blood",
+    "cpuMed": 0.8,
+    "cpuP95": 1.4,
+    "gpuMed": 0.3458,
+    "gpuP95": 2.0845,
+    "calls": 2,
+    "tris": 20012,
+    "heapMB": 31.68,
+    "vram": 4.81
+   },
+   {
+    "round": 2,
+    "side": "three",
+    "cpuMed": 0.8,
+    "cpuP95": 1.7,
+    "gpuMed": 0.7954,
+    "gpuP95": 2.7655,
+    "calls": 17,
+    "tris": 20192,
+    "heapMB": 45.26,
+    "vram": 31.57
+   }
+  ],
+  "medians": {
+   "blood": {
+    "cpuMed": 0.8,
+    "cpuP95": 1.7,
+    "gpuMed": 0.3458,
+    "gpuP95": 1.9719
+   },
+   "three": {
+    "cpuMed": 0.8,
+    "cpuP95": 1.7,
+    "gpuMed": 0.7308,
+    "gpuP95": 2.7655
+   },
+   "cpuRatio": 1.0,
+   "gpuRatio": 0.473
+  }
+ },
+ "diagnostics": {
+  "syncMsBefore": 0.43,
+  "syncMsAfter": 0.35,
+  "hostRenderMs": 0.22,
+  "gamePhysicsMsPerFrame": {
+   "blood": 0.402,
+   "three": 0.405
+  },
+  "finding": "hot path was 4x localStorage.getItem per object per frame + per-object _last array alloc + skyFollow regex in _syncMesh; _syncWorld euler->quat allocs secondary (0.12 ms total)",
+  "unchanged": "games-fps CPU still ~1.24x slower; not explained by physics (identical) or sync alone; three renderer.render cost could not be instrumented (prototype patch did not intercept)"
+ }
+}

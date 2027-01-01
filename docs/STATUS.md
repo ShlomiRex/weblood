@@ -336,3 +336,8 @@ blocks: games-fps CPU med 4.3 vs 3.4 ms (1.26x slower) but calls 2 vs 4, VRAM 5.
 ## Game challenge — GPU pass (2027-01-02)
 GPU timer (EXT_disjoint_timer_query_webgl2): games-fps 0.652 vs 1.076 ms (0.61x), cannon-fps 0.477 vs 1.120 ms
 (0.43x) — weblood faster on GPU. CPU same pass: games-fps 4.4 vs 3.7 (1.19x slower, shim sync), cannon-fps par.
+
+## Shim sync micro-opt + post-opt bench (2027-01-02)
+Removed 4x localStorage.getItem/object/frame, per-object _last array alloc, skyFollow regex from _syncMesh.
+sync EMA 0.43->0.35 ms; all 4 games 0 errors, visuals unchanged (games-fps cam eye -0.7448). Post-opt R=3 bench:
+games-fps CPU 4.2 vs 3.4 (still 1.24x slower; GPU 0.64 vs 0.97 = 0.67x); cannon-fps CPU 0.8 vs 0.8 par (GPU 0.35 vs 0.73 = 0.47x). Physics identical. Raw bench/results/2027-01-02-games-postopt.json.

@@ -790,3 +790,24 @@ GPU_DISJOINT_EXT checked). Headless ANGLE Metal M1; 1280x720 DPR 1.
 | | ratio | **0.43 x (weblood faster)** | 0.96 x | 1.0 (par) |
 
 Load/TTF: not instrumented by the game probe in this run (n/a; engine-load numbers are in the campaign section above).
+
+### Post-optimization pass (2027-01-02): shim sync micro-optimization
+
+Change: bench/game-frame.html + profile showed _syncMesh called 4x localStorage.getItem per object per frame
+(diagnostic bisect flags), allocated a fresh `_last` array per object per frame, and ran a regex for skyFollow
+per object. Now flags are read once per frame, last-write values are scalar fields, skyFollow cached per object.
+Measured sync EMA: 0.43 -> 0.35 ms (games-fps), host render 0.22 ms; 0 errors / unchanged visuals on all 4 games.
+
+| game | side | CPU med | CPU p95 | GPU med | GPU p95 | calls | VRAM |
+|---|---|---|---|---|---|---|---|
+| games-fps | weblood | 4.2 | 6.0 | 0.644 | 1.93 | 2 | 5.5 |
+| | three r160 | 3.4 | 5.3 | 0.968 | 2.18 | 4 | 23.5 |
+| | ratio | **1.24 x (three faster)** | 1.13 x | 0.67 x | 0.89 x | 0.50 x | 0.23 x |
+| cannon-fps | weblood | 0.8 | 1.7 | 0.346 | 1.97 | 2 | 4.8 |
+| | three r122 | 0.8 | 1.7 | 0.731 | 2.77 | 15 | 31.6 |
+| | ratio | 1.00 x (par) | 1.00 x | 0.47 x | 0.71 x | 0.13 x | 0.15 x |
+
+Honest verdict: the optimization closed ~0.08 ms of the sync and left games-fps CPU at 1.24x slower than three
+(vs 1.19-1.26x before — within noise); physics (Octree.capsuleIntersect) measured identical on both engines
+(0.402 vs 0.405 ms/frame); remaining frame gap is engine submit-side per-frame overhead that three does not pay.
+Raw: bench/results/2027-01-02-games-postopt.json.
