@@ -276,3 +276,10 @@ Catapult 164 frames, 0 errors; games unmodified.
 ## Quick-wins goal, item 3 — scene.background Texture/CubeTexture (2027-01-02)
 Host setBackground + _drawBackground (2D cover-fit / cube direction-sampled fullscreen, unit 2, lazy programs) drawn after clear before sky;
 shim scene.background Color/Texture/CubeTexture + new CubeTexture class. Probes: colour path exact, tex + cube draw, gaps empty; games clean.
+
+
+## Quick-wins goal, item 4 — helpers + LineSegments (2027-01-02)
+Shim: LineBasicMaterial, LineSegments, _syncLines (overlays via addLines/updateOverlay, world-transformed, removed -> count 0),
+GridHelper/AxesHelper/BoxHelper. Demo examples/27-helpers verified visually (screenshot: grid, RGB axes, cyan LineSegments, yellow BoxHelper).
+Observation: a plain Mesh in that hand-written shim demo counted triangles but rasterized no pixels; not reproduced in games
+(Turbo 105+, Catapult 179 frames, 0 errors) — noted as follow-up, not blocking helpers.

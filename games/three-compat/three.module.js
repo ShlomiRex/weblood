@@ -660,6 +660,8 @@ export class ShaderMaterial extends Material {
   constructor(o = {}) { super(o); this.type = 'ShaderMaterial'; this.isShaderMaterial = true; this.uniforms = o.uniforms || {}; this.vertexShader = o.vertexShader || ''; this.fragmentShader = o.fragmentShader || ''; this.defines = o.defines || {}; }
 }
 
+export class LineBasicMaterial extends Material { constructor(o = {}) { super(o); this.type = 'LineBasicMaterial'; this.isLineBasicMaterial = true; } }
+export class LineDashedMaterial extends LineBasicMaterial { constructor(o = {}) { super(o); this.type = 'LineDashedMaterial'; } }
 export class Mesh extends Object3D {
   constructor(geometry, material) { super(); this.type = 'Mesh'; this.isMesh = true; this.geometry = geometry || new BufferGeometry(); this.material = material || new MeshBasicMaterial(); }
 }
@@ -681,7 +683,10 @@ export class Points extends Object3D {
   constructor(geometry, material) { super(); this.type = 'Points'; this.isPoints = true; this.geometry = geometry || new BufferGeometry(); this.material = material || new PointsMaterial(); }
 }
 export class Line extends Object3D {
-  constructor(geometry, material) { super(); this.type = 'Line'; this.geometry = geometry; this.material = material; }
+  constructor(geometry, material) { super(); this.type = 'Line'; this.isLine = true; this.geometry = geometry; this.material = material; }
+}
+export class LineSegments extends Line {
+  constructor(geometry, material) { super(geometry, material); this.type = 'LineSegments'; this.isLineSegments = true; }
 }
 
 // lights
@@ -1170,10 +1175,14 @@ export class WebGLRenderer {
       if (o.isInstancedMesh) this._syncInstances(o, seen);
       else if (o.isMesh) this._syncMesh(o, seen);
       else if (o.isPoints) this._syncPoints(o, seen);
+      else if (o.isLine) this._syncLines(o, seen);
     });
     // hide removed entities
     for (const [o, ent] of this._objects) {
       if (!seen.has(o) && !o.isPoints) { w.setScale(ent, 0); }
+    }
+    for (const [o, ov] of this._overlays) {
+      if (!seen.has(o) && o.isLine && ov.count !== 0) { ov.count = 0; try { w._invalidateDlist && w._invalidateDlist(); } catch (e) {} }
     }
   }
   _syncInstances(o, seen) {
@@ -1232,6 +1241,32 @@ export class WebGLRenderer {
     seen.add(o);
     if (o.castShadow || o.receiveShadow) { /* shadow flags are global (single shadow pass) */ }
   }
+  _syncLines(o, seen) {
+    const w = this._engine;
+    if (o.visible === false) return;
+    o._syncWorld();
+    const posAttr = o.geometry && o.geometry.attributes && o.geometry.attributes.position;
+    if (!posAttr) return;
+    const arr = posAttr.array, n = Math.floor(arr.length / 3);
+    const tx = o._wp.x, ty = o._wp.y, tz = o._wp.z, sx = o._ws.x, sy = o._ws.y, sz = o._ws.z;
+    const q = { x: o._wq[0], y: o._wq[1], z: o._wq[2], w: o._wq[3] };
+    const outCount = o.isLineSegments ? n : Math.max(0, n - 1) * 2;
+    const out = new Float32Array(outCount * 3);
+    const v = new Vector3();
+    const put = (dst, src) => {
+      v.set(arr[src * 3] * sx, arr[src * 3 + 1] * sy, arr[src * 3 + 2] * sz).applyQuaternion(q);
+      out[dst * 3] = v.x + tx; out[dst * 3 + 1] = v.y + ty; out[dst * 3 + 2] = v.z + tz;
+    };
+    if (o.isLineSegments) { for (let i = 0; i < n; i++) put(i, i); }
+    else { let k = 0; for (let i = 0; i < n - 1; i++) { put(k++, i); put(k++, i + 1); } }
+    const col = o.material && o.material.color ? [o.material.color.r, o.material.color.g, o.material.color.b] : [1, 1, 1];
+    let ov = this._overlays.get(o);
+    try {
+      if (ov === undefined) { ov = w.addLines(out, col); this._overlays.set(o, ov); }
+      else { w.updateOverlay(ov, out); if (ov.color) { ov.color[0] = col[0]; ov.color[1] = col[1]; ov.color[2] = col[2]; } }
+    } catch (e) { this._gap('lines: ' + (e && e.message)); return; }
+    seen.add(o);
+  }
   _syncPoints(o, seen) {
     const w = this._engine;
     o._syncWorld();
@@ -1266,4 +1301,69 @@ export class WebGLRenderer {
     seen.add(o);
   }
 }
+export class GridHelper extends LineSegments {
+  constructor(size = 10, divisions = 10, color1 = 0x444444, color2 = 0x888888) {
+    super(new BufferGeometry(), new LineBasicMaterial({ color: color1 }));
+    this.type = 'GridHelper';
+    divisions = Math.max(1, divisions | 0);
+    const half = size / 2, step = size / divisions, pts = [];
+    for (let i = 0, k = -half; i <= divisions; i++, k += step) {
+      pts.push(-half, 0, k, half, 0, k);
+      pts.push(k, 0, -half, k, 0, half);
+    }
+    this.geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(pts), 3));
+  }
+}
+export class AxesHelper extends Group {
+  constructor(size = 1) {
+    super(); this.type = 'AxesHelper';
+    const mk = (x, y, z, c) => {
+      const g = new BufferGeometry();
+      g.setAttribute('position', new Float32BufferAttribute(new Float32Array([0, 0, 0, x, y, z]), 3));
+      return new Line(g, new LineBasicMaterial({ color: c }));
+    };
+    this.add(mk(size, 0, 0, 0xff0000), mk(0, size, 0, 0x00ff00), mk(0, 0, size, 0x0000ff));
+  }
+}
+export class BoxHelper extends LineSegments {
+  constructor(object, color = 0xffff00) {
+    super(new BufferGeometry(), new LineBasicMaterial({ color }));
+    this.type = 'BoxHelper';
+    const p = [];
+    const e = [-0.5, 0.5];
+    for (let i = 0; i < 4; i++) {
+      const a = e[i & 1], b = e[(i >> 1) & 1];
+      p.push(a, b, -0.5, a, b, 0.5);
+      p.push(a, -0.5, b, a, 0.5, b);
+      p.push(-0.5, a, b, 0.5, a, b);
+    }
+    this.geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(p), 3));
+    this.object = object || null;
+    if (object) this.update();
+  }
+  update(object) {
+    if (object) this.object = object;
+    const obj = this.object; if (!obj) return this;
+    const box = new Box3(), v = new Vector3();
+    obj.traverse((m) => {
+      const pa = m.geometry && m.geometry.attributes && m.geometry.attributes.position;
+      if (!pa) return;
+      if (m._syncWorld) m._syncWorld();
+      m.geometry.computeBoundingBox();
+      const bb = m.geometry.boundingBox; if (!bb || bb.isEmpty()) return;
+      const q = { x: m._wq[0], y: m._wq[1], z: m._wq[2], w: m._wq[3] };
+      const wx = m._wp.x, wy = m._wp.y, wz = m._wp.z, sx = m._ws.x, sy = m._ws.y, sz = m._ws.z;
+      for (let i = 0; i < 8; i++) {
+        v.set((i & 1 ? bb.max.x : bb.min.x) * sx, (i & 2 ? bb.max.y : bb.min.y) * sy, (i & 4 ? bb.max.z : bb.min.z) * sz).applyQuaternion(q);
+        box.expandByPoint(v.set(v.x + wx, v.y + wy, v.z + wz));
+      }
+    });
+    if (box.isEmpty()) return this;
+    const c = box.getCenter(new Vector3()), sz = box.getSize(new Vector3());
+    this.position.set(c.x, c.y, c.z);
+    this.scale.set(Math.max(sz.x, 1e-4), Math.max(sz.y, 1e-4), Math.max(sz.z, 1e-4));
+    return this;
+  }
+}
+
 export const WebGL1Renderer = WebGLRenderer;

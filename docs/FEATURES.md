@@ -534,3 +534,9 @@ blending sorted pass, morph) are explicitly deferred with dated reasons in GAPS 
   drawn right after clear and before sky; shim maps `scene.background` Color/Texture/CubeTexture; new `CubeTexture` shim class (6 face URLs
   -> `addCubeTexture`). Default colour-clear path bit-identical (probe colour [16,32,48], texture/cube non-clear, gaps empty; Turbo 105,
   Catapult 179 frames, 0 errors).
+
+
+- **Quick-wins item 4 — helpers GridHelper/AxesHelper/BoxHelper + LineSegments**: shim `LineBasicMaterial`/`LineDashedMaterial`, `LineSegments`,
+  `_syncLines` (Line/LineSegments -> host `addLines` overlay with world transform; removed/hidden overlays parked at count 0), `GridHelper`,
+  `AxesHelper` (3 coloured Lines), `BoxHelper` (unit wireframe scaled/placed to the world AABB via `.update()`). Demo `examples/27-helpers/`
+  (canvas 640x360, frames ~96, 0 errors): grid + RGB axes + cyan LineSegments diamond + yellow BoxHelper all visible.
