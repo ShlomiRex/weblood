@@ -2,25 +2,25 @@
 namespace wl.ecs
 
 test "generated component registry is consistent" {
-    let n: u32 = wl.ecs.gen.COMP_COUNT
-    assert n >= 8u32
-    let i: u32 = 0u32
+    let n: u64 = wl.ecs.gen.COMP_COUNT
+    assert n >= 8u64
+    let i: u64 = 0u64
     while i < n {
-        let st: u32 = wl.ecs.gen.comp_stride(i)
-        assert st > 0u32
+        let st: u64 = wl.ecs.gen.comp_stride(i)
+        assert st > 0u64
         assert st <= wl.ecs.gen.MAX_COMP_STRIDE
-        let d: f32 = wl.ecs.gen.comp_default(i, 0u32)
+        let d: f32 = wl.ecs.gen.comp_default(i, 0u64)
         assert d == d
-        i += 1u32
+        i += 1u64
     }
-    assert wl.ecs.gen.comp_stride(wl.ecs.gen.COMP_Position) == 3u32
-    assert wl.ecs.gen.comp_stride(wl.ecs.gen.COMP_Transform) == 10u32
+    assert wl.ecs.gen.comp_stride(wl.ecs.gen.COMP_Position) == 3u64
+    assert wl.ecs.gen.comp_stride(wl.ecs.gen.COMP_Transform) == 10u64
     assert wl.ecs.gen.comp_default(wl.ecs.gen.COMP_Transform, wl.ecs.gen.OFF_Transform_qw) == 1.0
     assert wl.ecs.gen.comp_default(wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_hp) == 100.0
-    assert wl.ecs.gen.comp_stride(n) == 0u32
-    assert wl.ecs.gen.RES_COUNT >= 3u32
-    assert wl.ecs.gen.res_stride(wl.ecs.gen.RES_Time) == 4u32
-    assert wl.ecs.gen.evt_stride(wl.ecs.gen.EVT_Collision) == 6u32
-    assert wl.ecs.gen.PREFAB_COUNT >= 2u32
-    assert wl.ecs.gen.CHASH_Position != 0u32
+    assert wl.ecs.gen.comp_stride(n) == 0u64
+    assert wl.ecs.gen.RES_COUNT >= 3u64
+    assert wl.ecs.gen.res_stride(wl.ecs.gen.RES_Time) == 4u64
+    assert wl.ecs.gen.evt_stride(wl.ecs.gen.EVT_Collision) == 6u64
+    assert wl.ecs.gen.PREFAB_COUNT >= 2u64
+    assert wl.ecs.gen.CHASH_Position != 0u64
 }

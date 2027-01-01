@@ -1,0 +1,302 @@
+/// wl.ecs.world — entity table with generations + component columns (P0.2).
+///
+/// Layout (parametric cap, all f32 in one slice `w`):
+///   HDR: 8 floats  [magic, frame, alive_count, free_count, spawned_total, despawned_total, 0, 0]
+///   GEN   base 8            : cap  (generation per slot; starts 0, increments on despawn)
+///   ALIVE base 8 + cap      : cap  (1.0 = slot alive)
+///   FREE  base 8 + 2*cap    : cap  (slot-index stack, [free_base + free_count - 1] is the top)
+///   VAL   base 8 + 3*cap    : sum(stride_i) * cap  (component columns; column id at col_base(id,cap), row = slot)
+///   HAS   base val + sum*c  : COMP_COUNT * cap     (presence flag per component per slot)
+///
+/// Entity handles are f32: handle = (gen * cap + slot) + 1.0 ; 0.0 is "none".
+/// Slot values <= 65535 and gen <= 255 keep the handle exact in f32.
+namespace wl.ecs.world
+
+pub const HDR: u64 = 8u64
+pub const H_MAGIC: u64 = 0u64
+pub const H_FRAME: u64 = 1u64
+pub const H_ALIVE: u64 = 2u64
+pub const H_FREE: u64 = 3u64
+pub const H_SPAWNED: u64 = 4u64
+pub const H_DESPAWNED: u64 = 5u64
+pub const MAGIC: f32 = 20270102.0
+pub const ECS_DEFAULT_CAP: u64 = 65536u64
+
+@inline
+pub fn gen_base(cap: u64) -> u64 { HDR }
+@inline
+pub fn alive_base(cap: u64) -> u64 { HDR + cap }
+@inline
+pub fn free_base(cap: u64) -> u64 { HDR + 2u64 * cap }
+@inline
+pub fn val_base(cap: u64) -> u64 { HDR + 3u64 * cap }
+
+@inline
+pub fn stride_sum() -> u64 {
+    let s: u64 = 0u64
+    let i: u64 = 0u64
+    while i < wl.ecs.gen.COMP_COUNT {
+        s += wl.ecs.gen.comp_stride(i)
+        i += 1u64
+    }
+    s
+}
+
+/// Float offset of component `id`'s column (row = slot, stride = comp_stride(id)).
+@inline
+pub fn col_base(id: u64, cap: u64) -> u64 {
+    let s: u64 = 0u64
+    let i: u64 = 0u64
+    while i < id {
+        s += wl.ecs.gen.comp_stride(i) * cap
+        i += 1u64
+    }
+    val_base(cap) + s
+}
+
+@inline
+pub fn has_base(cap: u64) -> u64 { val_base(cap) + stride_sum() * cap }
+
+/// Total f32 length of the ECS world region for `cap` slots.
+@inline
+pub fn floats(cap: u64) -> u64 { has_base(cap) + wl.ecs.gen.COMP_COUNT * cap }
+
+/// Initialises the world: zero everything, fill the free stack (slot 0 on top), set magic.
+pub fn init(mut w: [f32], cap: u64) {
+    let i: u64 = 0u64
+    let total: u64 = floats(cap)
+    while i < total {
+        w[i] = 0.0
+        i += 1u64
+    }
+    w[H_MAGIC] = MAGIC
+    // free stack: pushes cap-1 first so slot 0 is popped first
+    let s: u64 = 0u64
+    let fb: u64 = free_base(cap)
+    while s < cap {
+        w[fb + s] = (cap - 1u64 - s).to_f32()
+        s += 1u64
+    }
+    w[H_FREE] = cap.to_f32()
+    w[H_ALIVE] = 0.0
+}
+
+/// Decodes the slot of a handle; returns `cap` for an invalid/zero handle.
+@inline
+pub fn slot_of(e: f32, cap: u64) -> u64 {
+    if !(e >= 1.0) { return cap }
+    let n: u64 = (e - 1.0).to_u64()
+    n % cap
+}
+
+@inline
+pub fn gen_of(e: f32, cap: u64) -> f32 {
+    if !(e >= 1.0) { return 0.0 }
+    let n: u64 = (e - 1.0).to_u64()
+    (n / cap).to_f32()
+}
+
+/// Allocates a slot and returns its handle, or 0.0 when the world is full.
+pub fn spawn(mut w: [f32], cap: u64) -> f32 {
+    let fc: u64 = w[H_FREE].to_u64()
+    if fc == 0u64 { return 0.0 }
+    let slot: u64 = w[free_base(cap) + fc - 1u64].to_u64()
+    w[H_FREE] = (fc - 1u64).to_f32()
+    let gen: f32 = w[gen_base(cap) + slot]
+    w[alive_base(cap) + slot] = 1.0
+    w[H_ALIVE] = (w[H_ALIVE].to_u64() + 1u64).to_f32()
+    w[H_SPAWNED] = (w[H_SPAWNED].to_u64() + 1u64).to_f32()
+    // fresh slot: clear presence and values of every component
+    let c: u64 = 0u64
+    let hb: u64 = has_base(cap)
+    while c < wl.ecs.gen.COMP_COUNT {
+        w[hb + c * cap + slot] = 0.0
+        let cb: u64 = col_base(c, cap) + slot * wl.ecs.gen.comp_stride(c)
+        let k: u64 = 0u64
+        while k < wl.ecs.gen.comp_stride(c) {
+            w[cb + k] = 0.0
+            k += 1u64
+        }
+        c += 1u64
+    }
+    let n: u64 = gen.to_u64() * cap + slot
+    (n + 1u64).to_f32()
+}
+
+/// True when the handle points at a live slot with the matching generation.
+pub fn is_alive(w: [f32], cap: u64, e: f32) -> bool {
+    let slot: u64 = slot_of(e, cap)
+    if slot >= cap { return false }
+    if w[alive_base(cap) + slot] < 0.5 { return false }
+    w[gen_base(cap) + slot] == gen_of(e, cap)
+}
+
+/// Frees a slot (bumps its generation so stale handles stop matching). Returns true on success.
+pub fn despawn(mut w: [f32], cap: u64, e: f32) -> bool {
+    if !is_alive(w, cap, e) { return false }
+    let slot: u64 = slot_of(e, cap)
+    w[alive_base(cap) + slot] = 0.0
+    w[gen_base(cap) + slot] = w[gen_base(cap) + slot] + 1.0
+    let fc: u64 = w[H_FREE].to_u64()
+    w[free_base(cap) + fc] = slot.to_f32()
+    w[H_FREE] = (fc + 1u64).to_f32()
+    w[H_ALIVE] = (w[H_ALIVE].to_u64() - 1u64).to_f32()
+    w[H_DESPAWNED] = (w[H_DESPAWNED].to_u64() + 1u64).to_f32()
+    let c: u64 = 0u64
+    let hb: u64 = has_base(cap)
+    while c < wl.ecs.gen.COMP_COUNT {
+        w[hb + c * cap + slot] = 0.0
+        let cb: u64 = col_base(c, cap) + slot * wl.ecs.gen.comp_stride(c)
+        let k: u64 = 0u64
+        while k < wl.ecs.gen.comp_stride(c) {
+            w[cb + k] = 0.0
+            k += 1u64
+        }
+        c += 1u64
+    }
+    true
+}
+
+pub fn alive_count(w: [f32]) -> u64 { w[H_ALIVE].to_u64() }
+
+/// True when the entity is alive and has component `comp`.
+pub fn has(w: [f32], cap: u64, e: f32, comp: u64) -> bool {
+    if comp >= wl.ecs.gen.COMP_COUNT { return false }
+    if !is_alive(w, cap, e) { return false }
+    let slot: u64 = slot_of(e, cap)
+    w[has_base(cap) + comp * cap + slot] > 0.5
+}
+
+/// Adds `comp` to the entity and fills its fields with the manifest defaults.
+pub fn add(mut w: [f32], cap: u64, e: f32, comp: u64) -> bool {
+    if comp >= wl.ecs.gen.COMP_COUNT { return false }
+    if !is_alive(w, cap, e) { return false }
+    let slot: u64 = slot_of(e, cap)
+    let st: u64 = wl.ecs.gen.comp_stride(comp)
+    let cb: u64 = col_base(comp, cap) + slot * st
+    let k: u64 = 0u64
+    while k < st {
+        w[cb + k] = wl.ecs.gen.comp_default(comp, k)
+        k += 1u64
+    }
+    w[has_base(cap) + comp * cap + slot] = 1.0
+    true
+}
+
+pub fn remove(mut w: [f32], cap: u64, e: f32, comp: u64) -> bool {
+    if !has(w, cap, e, comp) { return false }
+    let slot: u64 = slot_of(e, cap)
+    w[has_base(cap) + comp * cap + slot] = 0.0
+    true
+}
+
+/// Writes field `off` of component `comp` (entity must be alive; adds the component if needed).
+pub fn set(mut w: [f32], cap: u64, e: f32, comp: u64, off: u64, v: f32) -> bool {
+    if comp >= wl.ecs.gen.COMP_COUNT { return false }
+    if !is_alive(w, cap, e) { return false }
+    if off >= wl.ecs.gen.comp_stride(comp) { return false }
+    let slot: u64 = slot_of(e, cap)
+    if w[has_base(cap) + comp * cap + slot] < 0.5 {
+        let _ = add(mut w, cap, e, comp)
+    }
+    let cb: u64 = col_base(comp, cap) + slot * wl.ecs.gen.comp_stride(comp)
+    w[cb + off] = v
+    true
+}
+
+/// Reads field `off` of component `comp`; returns the manifest default when absent.
+pub fn get(w: [f32], cap: u64, e: f32, comp: u64, off: u64) -> f32 {
+    if comp >= wl.ecs.gen.COMP_COUNT { return 0.0 }
+    if off >= wl.ecs.gen.comp_stride(comp) { return 0.0 }
+    if !has(w, cap, e, comp) { return wl.ecs.gen.comp_default(comp, off) }
+    let slot: u64 = slot_of(e, cap)
+    let cb: u64 = col_base(comp, cap) + slot * wl.ecs.gen.comp_stride(comp)
+    w[cb + off]
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "world spawn returns consecutive distinct live handles and despawn recycles with a new generation" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 64u64
+        let w = std.slice.new<f32>(floats(cap), 0.0)
+        init(mut w, cap)
+        assert w[H_MAGIC] == MAGIC
+        assert alive_count(w) == 0u64
+        let a: f32 = spawn(mut w, cap)
+        let b: f32 = spawn(mut w, cap)
+        let c: f32 = spawn(mut w, cap)
+        assert a == 1.0
+        assert b == 2.0
+        assert c == 3.0
+        assert alive_count(w) == 3u64
+        assert is_alive(w, cap, a)
+        assert !is_alive(w, cap, 0.0)
+        // stale handle after despawn must fail liveness; reuse bumps gen
+        assert despawn(mut w, cap, b)
+        assert !is_alive(w, cap, b)
+        assert alive_count(w) == 2u64
+        assert !despawn(mut w, cap, b)
+        let d: f32 = spawn(mut w, cap)
+        assert d == (1.0 * 64.0 + 1.0) + 1.0
+        assert is_alive(w, cap, d)
+        assert !is_alive(w, cap, b)
+        assert slot_of(d, cap) == 1u64
+        assert gen_of(d, cap) == 1.0
+        assert alive_count(w) == 3u64
+    }
+}
+
+test "world full returns 0 and a despawn makes room again" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 4u64
+        let w = std.slice.new<f32>(floats(cap), 0.0)
+        init(mut w, cap)
+        let e0: f32 = spawn(mut w, cap)
+        let e1: f32 = spawn(mut w, cap)
+        let e2: f32 = spawn(mut w, cap)
+        let e3: f32 = spawn(mut w, cap)
+        assert e3 > 0.0
+        assert spawn(mut w, cap) == 0.0
+        assert despawn(mut w, cap, e1)
+        let e4: f32 = spawn(mut w, cap)
+        assert e4 > 0.0
+        assert is_alive(w, cap, e4)
+        assert alive_count(w) == 4u64
+        assert !is_alive(w, cap, e1)
+        let _ = e0; let _ = e2
+    }
+}
+
+test "world components: add fills defaults, set/get round-trips, remove clears presence, despawn clears data" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 32u64
+        let w = std.slice.new<f32>(floats(cap), 0.0)
+        init(mut w, cap)
+        let e: f32 = spawn(mut w, cap)
+        assert !has(w, cap, e, wl.ecs.gen.COMP_Position)
+        assert get(w, cap, e, wl.ecs.gen.COMP_Position, 0u64) == 0.0
+        assert add(mut w, cap, e, wl.ecs.gen.COMP_Position)
+        assert has(w, cap, e, wl.ecs.gen.COMP_Position)
+        assert set(mut w, cap, e, wl.ecs.gen.COMP_Position, wl.ecs.gen.OFF_Position_x, 4.5)
+        assert set(mut w, cap, e, wl.ecs.gen.COMP_Position, wl.ecs.gen.OFF_Position_z, -2.0)
+        assert get(w, cap, e, wl.ecs.gen.COMP_Position, wl.ecs.gen.OFF_Position_x) == 4.5
+        assert get(w, cap, e, wl.ecs.gen.COMP_Position, wl.ecs.gen.OFF_Position_z) == -2.0
+        assert get(w, cap, e, wl.ecs.gen.COMP_Position, 9u64) == 0.0
+        assert !set(mut w, cap, e, 99u64, 0u64, 1.0)
+        // set on an absent component adds it and fills the remaining defaults (Health.hp = 100)
+        assert set(mut w, cap, e, wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_max, 50.0)
+        assert has(w, cap, e, wl.ecs.gen.COMP_Health)
+        assert get(w, cap, e, wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_hp) == 100.0
+        assert get(w, cap, e, wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_max) == 50.0
+        assert remove(mut w, cap, e, wl.ecs.gen.COMP_Health)
+        assert !has(w, cap, e, wl.ecs.gen.COMP_Health)
+        assert get(w, cap, e, wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_hp) == 100.0
+        // despawn clears values; reusing the slot starts clean
+        assert despawn(mut w, cap, e)
+        let e2: f32 = spawn(mut w, cap)
+        assert !has(w, cap, e2, wl.ecs.gen.COMP_Position)
+        assert get(w, cap, e2, wl.ecs.gen.COMP_Position, wl.ecs.gen.OFF_Position_x) == 0.0
+        assert !has(w, cap, e, wl.ecs.gen.COMP_Position)
+    }
+}
