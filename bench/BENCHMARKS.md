@@ -695,3 +695,32 @@ three defers into first render; weblood's TTF (74-81) is still slower than three
 - postopt2 full-suite snapshot archived (bench/results/2027-01-01-postopt2-{blood,three}.json): drawcalls 500 0.1 vs 0.3, 2000 0.2 vs 0.9;
   WebGL init 11.36 vs 10.55; WebGL end 11.58 vs 72.19; heap init 3.06 vs 10.07; heap end 2.78 vs 75.78; soak resident 0.31 flat;
   GPU instanced 0.099 ms @2048 vs 0.496 @10k.
+
+
+## FINAL TL;DR — optimization campaign vs three.js r160
+```
+weblood optimization campaign vs three.js r160 (same M1, same protocol, 1280x720 DPR=1, paired fresh tabs)
+
+WHAT WE BEAT / TIE (before -> after):
+- Entity capacity (external webgl-engine-bench cubes, headed Chromium):
+  weblood 4,096 -> 320,000 max N @60fps. Beats three-instanced 288,000 (now 320k = 1.11x), ties littlejs-instanced 288k, 91% of playcanvas 352k.
+  (how: ENT_CAP 4096->524288 + TEXTURE_2D_ARRAY static store + bulk batch API; 78x more instances.)
+- Dynamic instancing 10k rewrite (campaign be10): 1.4 ms -> 0.3 ms median / p95 0.4, 0.16 MiB/frame.
+  vs three InstancedMesh 0.3 ms med / p95 1.6-4.1 / 0.61 MiB -> median TIE, p95 4-10x better, bytes 3.8x less.
+- Point lights: 4 -> 8/8, 64/64, 256/256 applied (GL standard path). Three reference handles 256.
+  (legacy u_ld shader variants + WGSL host still cap at 4 - partial.)
+- Draw-call CPU: 500 meshes 0.1 vs 0.3 ms (2 vs 416 calls), 2000 meshes 0.2 vs 0.9 (3 vs 1029 calls) - 4-5x faster, 200-340x fewer calls.
+- VRAM proxy (webgl-memory): init 42.55 -> 11.36 MB vs three 10.55 MB; end-of-suite 11.58 vs 72.19 MB.
+- JS heap: init 3.06 vs 10.07 MB; end 2.78 vs 75.78 MB (-96%).
+- Arena churn/soak: resident 0.25-0.31 MB flat across 4 samples (was growing) with dispose/free API.
+- GPU timer: 0.099 ms @2048 vs three 0.496 ms @10k.
+- Payload: 79 KB gzip vs 258 KB gzip (3.3x smaller).
+- Same-N external ref: render CPU 1.70 vs three-instanced 1.70 ms (tie), and weblood reaches 320k @60fps.
+
+STILL OPEN (honest):
+- Load/TTF: headed Chrome warm load 54-58 ms vs three 10-17 ms; TTF 74-81 vs 41-54. afterGL is now ~0.1 ms; the gap is initGL ~25-37 ms compiling the big PBR fragment shader (three defers/splits programs). Needs a leaner PBR base shader (not a small tweak); kind-splitting doesn't help (standard path dominates).
+- Legacy u_ld shader variants + WGSL host still 4 lights (GL standard path is 256).
+
+State: kernel 63,500 B (<=64KB gate), ABI 24, pins 55/55 green, checksum 16367279243278034440, GL/native goldens unchanged, games unmodified and running (Turbo 0 errors), 25-scenario paired suite 25/25.
+
+```
