@@ -17,6 +17,17 @@ try { execFileSync(process.execPath, ['tools/weblood.mjs', 'bogus'], { stdio: 'p
 assert.equal(code, 2, 'unknown command exits 2');
 // new scaffold into temp dir: generates + verifies ECS files
 const tmp = path.join(os.tmpdir(), 'wl-new-' + process.pid);
+// --template orbit uses the OrbitControls recipe
+const tmpO = path.join(os.tmpdir(), 'wl-new-orbit-' + process.pid);
+fs.rmSync(tmpO, { recursive: true, force: true });
+execFileSync(process.execPath, ['tools/weblood.mjs', 'new', 'orbit-demo', '--out', tmpO, '--template', 'orbit'], { stdio: 'pipe' });
+assert(fs.readFileSync(path.join(tmpO, 'game.js'), 'utf8').includes('OrbitControls'), 'orbit template game.js');
+assert(fs.readFileSync(path.join(tmpO, 'game.js'), 'utf8').includes('orbit-demo'), 'orbit template name substituted');
+assert(fs.existsSync(path.join(tmpO, 'index.html')) && fs.existsSync(path.join(tmpO, 'components.toml')));
+let code2 = 0;
+try { execFileSync(process.execPath, ['tools/weblood.mjs', 'new', 'bad-tpl', '--out', path.join(tmpO, 'x'), '--template', 'nope'], { stdio: 'pipe' }); } catch (e) { code2 = e.status; }
+assert.equal(code2, 2, 'unknown template exits 2');
+fs.rmSync(tmpO, { recursive: true, force: true });
 fs.rmSync(tmp, { recursive: true, force: true });
 const out = execFileSync(process.execPath, ['tools/weblood.mjs', 'new', 'demo-game', '--out', tmp], { encoding: 'utf8' });
 assert(out.includes('created at') && out.includes('generated ECS files verified'), 'new output');

@@ -19,7 +19,7 @@ const abi = Number((fs.readFileSync(path.join(ROOT, 'host/web/wl.js'), 'utf8').m
 const HELP = `weblood — Blood-native web engine toolkit (ABI ${abi})
 usage: weblood <command> [args]
   version                        print ABI + kernel info
-  new <name> [--out <dir>]       scaffold a project (components.toml, src/main.blood, README) + run gen_ecs --dir
+  new <name> [--out <dir>] [--template minimal|orbit]   scaffold a runnable project + run gen_ecs --dir
   scan <dir> [--json]            static three.js compatibility scanner
   convert <dir> --out <dir>      conversion report + B2 scaffold (--mode report|scaffold)
   three <dir> [--dry-run]        make an unmodified three.js project playable on weblood (B0)
@@ -40,12 +40,14 @@ if (cmd === 'new') {
   const optVal = (n) => { const i = rest.indexOf(n); return i >= 0 ? rest[i + 1] : null; };
   const name = rest.filter((a, i) => !a.startsWith('--') && rest[i - 1] !== '--out')[0];
   if (!name || !/^[a-z0-9][a-z0-9-]*$/.test(name)) { console.error('weblood new: name must be lowercase [a-z0-9-]'); process.exit(2); }
+  const tpl = optVal('--template') || 'minimal';
+  if (!['minimal', 'orbit'].includes(tpl)) { console.error('weblood new: unknown template "' + tpl + '" (minimal | orbit)'); process.exit(2); }
   const outOpt = optVal('--out');
   const out = outOpt ? path.resolve(outOpt) : path.join(ROOT, 'games', name);
   if (fs.existsSync(out) && fs.readdirSync(out).length) { console.error('weblood new: target not empty: ' + out); process.exit(2); }
   fs.mkdirSync(path.join(out, 'src'), { recursive: true });
   // runnable page + game loop from templates/minimal (copy of the browser-verified hello-ecs recipe)
-  const tplDir = path.join(ROOT, 'templates', 'minimal');
+  const tplDir = path.join(ROOT, 'templates', tpl);
   for (const f of ['index.html', 'game.js']) {
     const src = fs.readFileSync(path.join(tplDir, f), 'utf8').replaceAll('__NAME__', name).replaceAll('__TITLE__', name + ' — weblood');
     fs.writeFileSync(path.join(out, f), src);
