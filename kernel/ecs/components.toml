@@ -188,3 +188,12 @@ impl = "wl.ecs.systems.health_decay"
 [[hook]]
 component = "Touched"
 on_add = "wl.ecs.systems.hook_touched_added"
+
+# ── plugins (P1.1 slice) ────────────────────────────────────────────────────
+# A plugin groups systems under a named id; generated constants live in
+# kernel/ecs/gen/plugins.blood (PLUGIN_<Name>) and app.register_builtins()
+# registers every declared plugin into the wl.ecs.app table.
+
+[[plugin]]
+name = "core"
+systems = ["time_tick", "drag_velocity", "move_posvel", "health_decay"]

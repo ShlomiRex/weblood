@@ -43,7 +43,7 @@ const index = {
   ecs: {
     manifest: 'kernel/ecs/components.toml', generator: 'scripts/gen_ecs.mjs',
     components: manifest.components, resources: manifest.resources, events: manifest.events,
-    prefabs: manifest.prefabs, queries: manifest.queries, systems: manifest.systems, hooks: manifest.hooks || [],
+    prefabs: manifest.prefabs, queries: manifest.queries, systems: manifest.systems, hooks: manifest.hooks || [], plugins: manifest.plugins || [],
     runOrder: manifest.order, sets: manifest.sets,
   },
 };
@@ -102,6 +102,13 @@ mdEcs.push('|---|---|---|');
 (manifest.hooks || []).forEach((h) => mdEcs.push(`| \`${h.component}\` | ${h.on_add ? '\`' + h.on_add + '\`' : '—'} | ${h.on_remove ? '\`' + h.on_remove + '\`' : '—'} |`));
 mdEcs.push('');
 mdEcs.push('Hook impls have signature `(mut w, cap, e)`; `on_add` runs after add stamps the tick, `on_remove` runs after presence is cleared (despawn calls it for every component that was present). Hook impls must not add/remove the same component (no recursion guard).');
+mdEcs.push('');
+mdEcs.push('## Plugins (P1.1; generated `wl.ecs.genplugins`)');
+mdEcs.push('| id | name | systems (decl ids) |');
+mdEcs.push('|---|---|---|');
+(manifest.plugins || []).forEach((p) => mdEcs.push(`| ${p.id} | \`${p.name}\` | ${p.systems.join(', ') || '—'} |`));
+mdEcs.push('');
+mdEcs.push('Registry: `wl.ecs.app` (`init/add/count/has/set_enabled/is_enabled/enabled_count` over a caller slice of `app.floats(cap)`); `wl.ecs.genplugins.register_builtins(mut a, cap)` registers all declared plugins and returns the count; `plugin_systems(id)` returns the system-id bitmask of a plugin. Constants: `wl.ecs.genplugins.PLUGIN_<Name>`, `PLUGIN_COUNT`.');
 mdEcs.push('');
 mdEcs.push('## World storage layout (parametric cap)');
 mdEcs.push('```');

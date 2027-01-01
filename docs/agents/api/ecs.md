@@ -74,6 +74,13 @@ Blood: `wl.ecs.schedule.run(w, cap, r, ev, q, dt)`, `run_one(id, ...)`, `apply_d
 
 Hook impls have signature `(mut w, cap, e)`; `on_add` runs after add stamps the tick, `on_remove` runs after presence is cleared (despawn calls it for every component that was present). Hook impls must not add/remove the same component (no recursion guard).
 
+## Plugins (P1.1; generated `wl.ecs.genplugins`)
+| id | name | systems (decl ids) |
+|---|---|---|
+| 1 | `core` | 0, 1, 2, 3 |
+
+Registry: `wl.ecs.app` (`init/add/count/has/set_enabled/is_enabled/enabled_count` over a caller slice of `app.floats(cap)`); `wl.ecs.genplugins.register_builtins(mut a, cap)` registers all declared plugins and returns the count; `plugin_systems(id)` returns the system-id bitmask of a plugin. Constants: `wl.ecs.genplugins.PLUGIN_<Name>`, `PLUGIN_COUNT`.
+
 ## World storage layout (parametric cap)
 ```
 HDR(8) | GEN(cap) | ALIVE(cap) | FREE(cap) | VAL(sum(stride)*cap) | HAS(COMP_COUNT*cap)

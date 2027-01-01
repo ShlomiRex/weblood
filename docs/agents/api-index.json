@@ -858,6 +858,18 @@
     "on_remove": ""
    }
   ],
+  "plugins": [
+   {
+    "name": "core",
+    "id": 1,
+    "systems": [
+     0,
+     1,
+     2,
+     3
+    ]
+   }
+  ],
   "runOrder": [
    0,
    1,

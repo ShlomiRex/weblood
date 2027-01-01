@@ -1,0 +1,115 @@
+/// wl.ecs.app — App/Plugin registry (P1.1 slice): named plugins with an enable mask over a
+/// caller-provided f32 table (host allocates it, e.g. alongside the ECS buffers).
+///
+/// Layout (cap = plugin capacity):
+///   HDR(8): [count] | ID(cap) | ENABLED(cap)  →  floats(cap) = 8 + 2*cap
+/// Plugin ids come from `wl.ecs.gen.PLUGIN_<Name>` (generated from [[plugin]] in components.toml).
+namespace wl.ecs.app
+
+pub const H_COUNT: u64 = 0u64
+
+@inline pub fn id_base() -> u64 { 8u64 }
+@inline pub fn en_base(cap: u64) -> u64 { 8u64 + cap }
+@inline pub fn floats(cap: u64) -> u64 { 8u64 + cap * 2u64 }
+
+pub fn init(mut a: [f32], cap: u64) {
+    let i: u64 = 0u64
+    while i < floats(cap) { a[i] = 0.0; i += 1u64 }
+}
+
+/// Adds plugin `id` (enabled by default). Returns false for duplicate or full table.
+pub fn add(mut a: [f32], cap: u64, id: u64) -> bool {
+    if id == 0u64 { return false }
+    let ib: u64 = id_base()
+    let eb: u64 = en_base(cap)
+    let n: u64 = a[H_COUNT].to_u64()
+    let i: u64 = 0u64
+    while i < n {
+        if a[ib + i].to_u64() == id { return false }
+        i += 1u64
+    }
+    if n >= cap { return false }
+    a[ib + n] = id.to_f32()
+    a[eb + n] = 1.0
+    a[H_COUNT] = (n + 1u64).to_f32()
+    true
+}
+
+pub fn count(a: [f32]) -> u64 { a[H_COUNT].to_u64() }
+
+pub fn has(a: [f32], cap: u64, id: u64) -> bool {
+    let ib: u64 = id_base()
+    let n: u64 = a[H_COUNT].to_u64()
+    let i: u64 = 0u64
+    while i < n {
+        if a[ib + i].to_u64() == id { return true }
+        i += 1u64
+    }
+    let _ = cap
+    false
+}
+
+/// Enables/disables a registered plugin. Returns false when the plugin is not registered.
+pub fn set_enabled(mut a: [f32], cap: u64, id: u64, on: bool) -> bool {
+    let ib: u64 = id_base()
+    let eb: u64 = en_base(cap)
+    let n: u64 = a[H_COUNT].to_u64()
+    let i: u64 = 0u64
+    while i < n {
+        if a[ib + i].to_u64() == id {
+            if on { a[eb + i] = 1.0 } else { a[eb + i] = 0.0 }
+            return true
+        }
+        i += 1u64
+    }
+    false
+}
+
+pub fn is_enabled(a: [f32], cap: u64, id: u64) -> bool {
+    let ib: u64 = id_base()
+    let eb: u64 = en_base(cap)
+    let n: u64 = a[H_COUNT].to_u64()
+    let i: u64 = 0u64
+    while i < n {
+        if a[ib + i].to_u64() == id { return a[eb + i] > 0.5 }
+        i += 1u64
+    }
+    false
+}
+
+pub fn enabled_count(a: [f32], cap: u64) -> u64 {
+    let eb: u64 = en_base(cap)
+    let n: u64 = a[H_COUNT].to_u64()
+    let i: u64 = 0u64
+    let c: u64 = 0u64
+    while i < n {
+        if a[eb + i] > 0.5 { c += 1u64 }
+        i += 1u64
+    }
+    c
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "app: builtins register once, duplicates rejected, enable/disable toggles" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 8u64
+        let a = std.slice.new<f32>(floats(cap), 0.0)
+        init(mut a, cap)
+        assert count(a) == 0u64
+        let n: u64 = wl.ecs.genplugins.register_builtins(mut a, cap)
+        assert n == wl.ecs.genplugins.PLUGIN_COUNT
+        assert has(a, cap, wl.ecs.genplugins.PLUGIN_core)
+        assert is_enabled(a, cap, wl.ecs.genplugins.PLUGIN_core)
+        assert enabled_count(a, cap) == n
+        assert !add(mut a, cap, wl.ecs.genplugins.PLUGIN_core)      // duplicate
+        assert !add(mut a, cap, 0u64)                         // id 0 reserved
+        assert !has(a, cap, 99u64)
+        assert set_enabled(mut a, cap, wl.ecs.genplugins.PLUGIN_core, false)
+        assert !is_enabled(a, cap, wl.ecs.genplugins.PLUGIN_core)
+        assert enabled_count(a, cap) == n - 1u64
+        assert set_enabled(mut a, cap, wl.ecs.genplugins.PLUGIN_core, true)
+        assert is_enabled(a, cap, wl.ecs.genplugins.PLUGIN_core)
+        assert !set_enabled(mut a, cap, 77u64, true)          // unknown plugin
+    }
+}
