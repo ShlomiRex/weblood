@@ -12,7 +12,8 @@ export BLOOD_WASM_LD="${BLOOD_WASM_LD:-$(find /opt/homebrew /usr/local -name was
 blood build wl.root.root --cdylib --target wasm32-unknown-unknown --release --opt 2 --wasm-stack-size 131072 -o host/web/wl.wasm
 SZ=$(wc -c < host/web/wl.wasm | tr -d ' ')
 echo "kernel bytes: $SZ"
-test "$SZ" -lt 98304 || { echo "BUDGET FAIL: kernel > 96KB ($SZ bytes)"; exit 1; }  # gate raised 64KB -> 96KB for ECS (P0.7, see docs/PLAN_BEVY_TRANSITION.md execution log)
+# Gate history: 64 KB (P0) -> 96 KB (P0.7) -> 160 KB (2027-01-02, user sign-off: size budgets may grow; performance is the only gate).
+test "$SZ" -lt 163840 || { echo "BUDGET FAIL: kernel > 160KB ($SZ bytes)"; exit 1; }
 node -e '
 const fs = require("fs");
 const m = new WebAssembly.Module(fs.readFileSync("host/web/wl.wasm"));

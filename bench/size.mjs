@@ -37,8 +37,8 @@ const doc = {
   totals: { allRawBytes: raw, allGzipBytes: gzip, coreHostRawBytes: core.reduce((s, r) => s + r.rawBytes, 0), coreHostGzipBytes: core.reduce((s, r) => s + r.gzipBytes, 0) },
   wasmSections: wasmSections('host/web/wl.wasm'),
   budgets: {
-    kernel_le_96kb: { valueBytes: (rows.find((r) => r.name === 'kernel') || {}).rawBytes, met: ((rows.find((r) => r.name === 'kernel') || {}).rawBytes || Infinity) <= 96 * 1024 },
-    kernel_gzip_le_32kb: { valueBytes: (rows.find((r) => r.name === 'kernel') || {}).gzipBytes, met: ((rows.find((r) => r.name === 'kernel') || {}).gzipBytes || Infinity) <= 32 * 1024 },
+    kernel_le_160kb: { valueBytes: (rows.find((r) => r.name === 'kernel') || {}).rawBytes, met: ((rows.find((r) => r.name === 'kernel') || {}).rawBytes || Infinity) <= 160 * 1024 },
+    kernel_gzip_le_48kb: { valueBytes: (rows.find((r) => r.name === 'kernel') || {}).gzipBytes, met: ((rows.find((r) => r.name === 'kernel') || {}).gzipBytes || Infinity) <= 48 * 1024 },
     host_core_raw_le_500kb: { valueBytes: docTotals(core).raw, met: docTotals(core).raw <= 500 * 1024 },
     host_core_gzip_le_140kb: { valueBytes: docTotals(core).gz, met: docTotals(core).gz <= 140 * 1024 },
   },
