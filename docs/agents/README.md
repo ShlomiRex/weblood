@@ -17,7 +17,7 @@ bottom before assuming a planned feature exists.
 
 ```sh
 node tools/weblood.mjs version            # ABI + kernel size
-node tools/weblood.mjs new my-game        # scaffold under games/<name>/ + gen_ecs --dir verify
+node tools/weblood.mjs new my-game [--template minimal|orbit]   # runnable scaffold (page+game.js+manifest) + gen_ecs verify
 node tools/weblood.mjs scan <dir>         # three.js compat scanner
 node tools/weblood.mjs convert <dir> --out <dir>   # report + B2 scaffold
 node tools/weblood.mjs three <dir> [--dry-run]     # B0 launcher
