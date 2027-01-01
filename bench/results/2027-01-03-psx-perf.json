@@ -1,0 +1,29 @@
+{
+ "schema": "weblood.vs-bevy.psx-perf/1",
+ "date": "2027-01-03",
+ "scene": "PSX Night Haunt \u2014 identical asset/props table (19 props, 5 haunts, hero), 4 candle point lights, moon directional light + shadows, DistanceFog, ACES/TonyMcMapface tonemap, Bloom, 1280x720",
+ "weblood": {
+  "renderer": "Chrome headless ANGLE(Metal) WebGL2, kernel wasm ABI 31",
+  "protocol": "?perf: 120 frames after warm-up; CPU + gl.finish per frame (includes shadow pass + bloom)",
+  "cpu_median_ms": 0.7,
+  "cpu_p95_ms": 1.1,
+  "draw_calls": 28,
+  "tris": "~61k-65k (moving haunts)",
+  "wall": "rAF capped ~19 fps in headless Chrome (52.6 ms median) \u2014 unusable for wall timing"
+ },
+ "bevy": {
+  "version": "0.19.1 (default features, release)",
+  "protocol": "First\u2192Last CPU update per frame, frames 300-420 after warm-up, 1280x720; wall avg 16.666 ms = 60 Hz vsync cap (AutoNoVsync not honored on macOS surface)",
+  "cpu_median_ms": 1.486,
+  "cpu_p95_ms": 2.56,
+  "wall_avg_ms": 16.666
+ },
+ "verdict": {
+  "cpu_side": "weblood 0.70 ms vs Bevy 1.486 ms => weblood ~2.1x lower CPU frame cost (p95 1.1 vs 2.56 ~2.3x)",
+  "caveats": [
+   "Bevy figure is CPU update thread only (GPU submission happens on render thread, not included)",
+   "weblood figure includes gl.finish (waits for GPU completion of shadow+bloom)",
+   "not a GPU-bound throughput benchmark; both are far below 60 Hz budget"
+  ]
+ }
+}

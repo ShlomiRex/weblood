@@ -48,14 +48,28 @@ fn main() {
                 ..default()
             }))
         .insert_resource(GlobalAmbientLight { color: Color::srgb(0.22, 0.24, 0.34), brightness: 26.0, ..default() })
-        .insert_resource(FrameLimit { max: max_frames, seen: 0, t0: None, last: None })
+        .insert_resource(FrameLimit { max: max_frames, seen: 0, t0: None, last: None, cpu_t0: None, cpu_samples: Vec::new() })
         .add_systems(Startup, setup)
+        .add_systems(First, cpu_start)
         .add_systems(Update, (stats, animate_haunts))
+        .add_systems(Last, cpu_end)
         .run();
 }
 
 #[derive(Resource)]
-struct FrameLimit { max: u32, seen: u32, t0: Option<std::time::Instant>, last: Option<std::time::Instant> }
+struct FrameLimit { max: u32, seen: u32, t0: Option<std::time::Instant>, last: Option<std::time::Instant>, cpu_t0: Option<std::time::Instant>, cpu_samples: Vec<f64> }
+
+fn cpu_start(mut lim: ResMut<FrameLimit>) { lim.cpu_t0 = Some(std::time::Instant::now()); }
+fn cpu_end(mut lim: ResMut<FrameLimit>) {
+    if let Some(t0) = lim.cpu_t0.take() {
+        // steady-state window: frames 300..420
+        if lim.seen >= 300 && lim.seen < 420 { lim.cpu_samples.push(t0.elapsed().as_secs_f64() * 1000.0); }
+        if lim.seen == 420 && lim.cpu_samples.len() >= 100 {
+            let mut v = lim.cpu_samples.clone(); v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            println!("BEVY_CPU {{\"frames\":{},\"cpu_median_ms\":{:.3},\"cpu_p95_ms\":{:.3}}}", v.len(), v[v.len()/2], v[(v.len() as f64 * 0.95) as usize]);
+        }
+    }
+}
 
 fn setup(mut commands: Commands, asset_server: Res<AssetServer>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     // camera: eye [0,5.6,9.7] target [0,1.35,1.5] — matches the weblood game camera
