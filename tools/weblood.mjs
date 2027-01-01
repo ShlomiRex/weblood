@@ -23,6 +23,7 @@ usage: weblood <command> [args]
   scan <dir> [--json]            static three.js compatibility scanner
   convert <dir> --out <dir>      conversion report + B2 scaffold (--mode report|scaffold)
   three <dir> [--dry-run]        make an unmodified three.js project playable on weblood (B0)
+  test                           run the fast gates: blood test, ABI contract, doc drift/doctest
   verify [--task <id> | --all]   run the agent-eval grader checks
 `;
 if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') { console.log(HELP); process.exit(cmd ? 0 : 2); }
@@ -35,6 +36,20 @@ if (cmd === 'scan') run('tools/convert/scan.mjs', argv.slice(1));
 if (cmd === 'convert') run('tools/convert/convert.mjs', argv.slice(1));
 if (cmd === 'three') run('tools/convert/weblood-three.mjs', argv.slice(1));
 if (cmd === 'verify') run('bench/agent-eval/grader.mjs', argv.slice(1).length ? argv.slice(1) : ['--all']);
+if (cmd === 'test') {
+  const env = { ...process.env, PATH: (process.env.HOME + '/.local/blood:') + (process.env.PATH || '') };
+  const steps = [['blood test', 'blood test'], ['abi-contract', 'node tests/abi/abi-contract.mjs'], ['gen_ecs --check', 'node scripts/gen_ecs.mjs --check'], ['gen-agent-docs --check-release', 'node scripts/gen-agent-docs.mjs --check-release'], ['gen-llms --check', 'node scripts/gen-llms.mjs --check'], ['doctest', 'node scripts/doctest.mjs --fast']];
+  let bad = 0;
+  for (const [label, c] of steps) {
+    const r = spawnSync(c, { shell: true, cwd: ROOT, env, encoding: 'utf8', timeout: 240000 });
+    const ok = r.status === 0;
+    if (!ok) bad++;
+    console.log((ok ? 'ok   ' : 'FAIL ') + label);
+    if (!ok) console.log(((r.stdout || '') + (r.stderr || '')).slice(-400));
+  }
+  console.log('weblood test: ' + (steps.length - bad) + '/' + steps.length + ' gates pass');
+  process.exit(bad ? 1 : 0);
+}
 if (cmd === 'new') {
   const rest = argv.slice(1);
   const optVal = (n) => { const i = rest.indexOf(n); return i >= 0 ? rest[i + 1] : null; };
