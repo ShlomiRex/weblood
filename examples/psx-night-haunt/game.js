@@ -50,15 +50,19 @@ for (const e of GLOWS) w.setTint(e, 2.2, 1.25, 0.55);
 // collectibles (need to be picked up) + NPCs (patrol in circles or chase)
 const NOTES = [[6.0, 1.8], [-3.2, 2.2], [-7.0, -4.6], [3.0, 6.6]];
 const notes = NOTES.map(([x, z], i) => spawn(i < 2 ? 'px_note_paper' : 'px_vhs_tape', x, 0.05, z, 1.2, i * 0.7));
+// NOTE: weblood's kernel has one global skin bone palette (wl_hero = the player), so rigged character
+// GLBs only render as the player. The rigged NPCs (zombie/ghost/skeleton/wizard/pirate) are kept in
+// assets/psx for the Bevy twin; here the "haunts" are non-skinned PSX props that patrol/chase.
 const NPCS = [
-  { mesh: 'blocky_09_zombie', cx: -4, cz: 4, r: 3.2, w: 0.55, ph: 0.0 },
-  { mesh: 'monster_03_ghost', cx: 4.5, cz: -3.5, r: 2.8, w: -0.7, ph: 1.3 },
-  { mesh: 'monster_10_skeleton', cx: 0, cz: 0, r: 0, w: 0, ph: 0.5, chase: true },
-  { mesh: 'blocky_05_wizard', cx: 7, cz: 5, r: 2.4, w: 0.45, ph: 2.2 },
-  { mesh: 'blocky_06_pirate', cx: -7, cz: -1, r: 2.0, w: -0.5, ph: 3.1 },
+  { mesh: 'prop_04_jackolantern', cx: -4, cz: 4, r: 3.2, w: 0.55, ph: 0.0, y: 0.9, s: 1.3 },
+  { mesh: 'prop_20_skull', cx: 4.5, cz: -3.5, r: 2.8, w: -0.7, ph: 1.3, y: 1.1, s: 2.0 },
+  { mesh: 'prop_02_pumpkin_medium', cx: 0, cz: 0, r: 0, w: 0, ph: 0.5, chase: true, y: 0.8, s: 1.5 },
+  { mesh: 'prop_20_skull', cx: 7, cz: 5, r: 2.4, w: 0.45, ph: 2.2, y: 1.0, s: 1.8 },
+  { mesh: 'prop_04_jackolantern', cx: -7, cz: -1, r: 2.0, w: -0.5, ph: 3.1, y: 0.9, s: 1.2 },
 ];
-const npcs = NPCS.map((n) => ({ ...n, ent: spawn(n.mesh, n.cx, 0, n.cz, 1.0, 0) }));
-const hero = spawn('blocky_01_hero', 0, 0, 1.5, 1.0, 0);
+const npcs = NPCS.map((n) => ({ ...n, ent: spawn(n.mesh, n.cx, n.y, n.cz, n.s, 0) }));
+// hero: the one skinned character, rendered through the kernel skin palette (wl_hero) + animated by wl_step
+const hero = w.hero(M.blocky_01_hero, 1.15) >>> 0;
 
 // ── gameplay state ──────────────────────────────────────────────────────────
 const keys = {};
@@ -87,9 +91,9 @@ function frame(now) {
       let x, z, yaw;
       if (n.chase) { const dx = heroPos[0] - n.cx, dz = heroPos[2] - n.cz; x = heroPos[0] - dx * 0.35; z = heroPos[2] - dz * 0.35; yaw = Math.atan2(dx, dz); }
       else { const a = t * n.w + n.ph; x = n.cx + Math.cos(a) * n.r; z = n.cz + Math.sin(a) * n.r; yaw = a + Math.PI / 2; }
-      w.setPos(n.ent, x, 0, z); w.setQuat(n.ent, 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
+      w.setPos(n.ent, x, n.y, z); w.setQuat(n.ent, 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
     }
-    w.setPos(hero, heroPos[0], 0, heroPos[2]); w.setQuat(hero, 0, Math.sin(heroYaw / 2), 0, Math.cos(heroYaw / 2));
+    if (hero) w.setPos(hero, heroPos[0], 0, heroPos[2]); w.setQuat(hero, 0, Math.sin(heroYaw / 2), 0, Math.cos(heroYaw / 2));
     // collect notes/vhs
     let got = 0;
     for (let i = 0; i < notes.length; i++) {
@@ -102,7 +106,8 @@ function frame(now) {
     const cam = [heroPos[0] * 0.72, 5.6, heroPos[2] * 0.72 + 8.2];
     w.setCamera(cam, tgt, [0, 1, 0], 55 * Math.PI / 180, 0.1, 80);
     w.setFog(26 + Math.sin(t * 0.2) * 1.5, 0.045, 0.055, 0.09);       // slow fog breathing
-    if (Q.has('nobloom')) { w.step(1 / 60); w.render(); } else if (Q.has('plainpost')) { w.renderPost(rt, 0); } else { w.renderBloom(rt, { threshold: 0.55, intensity: 0.9, radius: 1.6, scale: 0.5 }); }
+    w.step(dt);   // kernel anim evaluate + bone palette for the skinned hero
+    if (Q.has('nobloom')) { w.render(); } else if (Q.has('plainpost')) { w.renderPost(rt, 0); } else { w.renderBloom(rt, { threshold: 0.55, intensity: 0.9, radius: 1.6, scale: 0.5 }); }
     frames++;
     const ri = w.info().render, d = window.__demo;
     d.glErr = w.gl ? w.gl.getError() : null;
