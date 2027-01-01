@@ -272,3 +272,17 @@ bench/examples.html?proto=paired&rounds=3&blocks=20 from :8132: all 25 scenarios
 | 7 keep wins | 500 meshes 0.1 vs 0.3 ms (208x fewer calls), 2000 0.2 vs 0.9 (343x), 4096 0.2 vs 1.7 (514x); payload 79 vs 258 KB gzip; end heap 3.4 vs 74.3 MB; GPU 0.234 ms @2048 vs 0.464 @10k | KEPT/BEATEN |
 | 8 external same-N | ref-N CPU 1.80 ms vs three 1.70 ms; max N 288k tie | PARITY |
 | final R>=5 campaign + TL;DR + Telegram | NOT DONE (R=1 snapshots archived bench/results/2027-01-01-postopt-*.json) | PENDING |
+
+
+## 8. Final optimization campaign summary (2027-01-01)
+| target | final | status |
+|---|---|---|
+| 1 capacity | 320,000 max N @60fps external (three-instanced 288,000, littlejs-instanced 288,000, playcanvas 352,000) | BEATEN (beats three-instanced) |
+| 2 dynamic 10k | 0.3 ms med / p95 0.4 / 0.16 MiB per frame (three 0.3 / 1.6-4.1 / 0.61) | MET (median tie, p95 + bytes win) |
+| 3 point lights | 8/8, 64/64, 256/256 applied (GL standard) | MET on GL standard; legacy u_ld + WGSL still 4 |
+| 4 load/TTF | headed Chrome load 54-58 vs 10-17; TTF 74-81 vs 41-54; afterGL ~0.1 ms; initGL 25-37 ms PBR shader compile | OPEN (needs leaner PBR base shader) |
+| 5 soak/arena churn | resident 0.31 MB flat, dispose/free API | BEATEN |
+| 6 VRAM proxy | 11.36 vs 10.55 MB init; 11.58 vs 72.19 end | PARITY/WIN |
+| 7 keep wins | draw-call CPU 0.1/0.2 vs 0.3/0.9 ms (208-514x fewer calls); gzip 79 vs 258 KB; heap 2.78 vs 75.78 MB end; GPU 0.099 @2048 vs 0.496 @10k | KEPT/BEATEN |
+| 8 external same-N | render CPU 1.70 = three-instanced 1.70; 320k vs 288k max N | BEATEN |
+| verdict | final TL;DR written (bench/BENCHMARKS.md), Telegram sent | DONE |
