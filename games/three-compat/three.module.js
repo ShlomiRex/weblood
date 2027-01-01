@@ -861,7 +861,7 @@ export class WebGLRenderer {
     this.domElement = opts.canvas || document.createElement('canvas');
     this.shadowMap = { enabled: false, type: PCFShadowMap, autoUpdate: true };
     this.toneMapping = NoToneMapping; this.toneMappingExposure = 1; this.outputColorSpace = SRGBColorSpace;
-    this._size = { w: 300, h: 150 }; this._pr = 1; this._ready = false; this._engine = null;
+    this._size = { w: 300, h: 150 }; this._pr = 1; this._ready = false; this._engine = null; this._ecsBridge = null; this._ecsIds = new WeakMap(); this._ecsNext = 0; this._ecsErr = 0;
     this._scene = null; this._camera = null; this._frames = 0; this._objects = new Map(); this._overlays = new Map();
     this._gaps = new Set();
     this.debug = { checkShaderErrors: true };
@@ -892,7 +892,8 @@ export class WebGLRenderer {
   }
   async _init() {
     try {
-      const { Weblood } = await import('http://127.0.0.1:8131/host/web/wl.js');
+      const wlmod = await import('http://127.0.0.1:8131/host/web/wl.js');
+      const { Weblood } = wlmod;
       const w = await Weblood.load(this.domElement, { wasmUrl: this.constructor._local('/host/web/wl.wasm') });
       this._engine = w; this._ready = true;
       if (w.setMaps) w.setMaps(true);
@@ -900,6 +901,15 @@ export class WebGLRenderer {
       for (const tex of (this._texQueue || [])) { try { tex.__slot = (tex.__data ? w.addTextureData(tex.__data.w, tex.__data.h, tex.__data.d) : w.addTextureCanvas(tex.image)) | 0; try { if (w.setTextureParams && (tex.wrapS === RepeatWrapping || tex.repeat.x !== 1 || tex.repeat.y !== 1)) w.setTextureParams(tex.__slot, { wrap: tex.wrapS === RepeatWrapping ? 'repeat' : 'clamp' }); } catch (e) {} this._bindTextureToMats(tex); } catch (e) { this._gap('queued addTexture: ' + (e && e.message)); } }
       this._texQueue = [];
       if (window.__threeCompat) window.__threeCompat.engine = w;
+      // P1.6 shadow ECS import (opt-in via ?ecs=1): mirrors synced meshes into ECS entities through
+      // SceneBridge; the legacy draw path is unchanged (default off => bit-identical behaviour).
+      if (/[?&]ecs=1\b/.test(location.search)) {
+        try {
+          const sm = await import('http://127.0.0.1:8131/host/web/wl_scene_bridge.js');
+          this._ecs = wlmod.ecsInit(w, 4096);
+          this._ecsBridge = new sm.SceneBridge(this._ecs);
+        } catch (e) { this._gap('ecs shadow init: ' + (e && e.message)); }
+      }
     } catch (e) { console.error('[three-compat] engine init failed:', e); window.__threeCompatError = String(e && (e.stack || e)); }
   }
   getPixelRatio() { return this._pr; }
@@ -1234,6 +1244,21 @@ export class WebGLRenderer {
     for (const [o, ov] of this._overlays) {
       if (!seen.has(o) && o.isLine && ov.count !== 0) { ov.count = 0; try { w._invalidateDlist && w._invalidateDlist(); } catch (e) {} }
     }
+    if (this._ecsBridge) this._syncEcsShadow();
+  }
+  _syncEcsShadow() {
+    try {
+      const objs = [];
+      for (const [o] of this._objects) {
+        if (o.isPoints) continue;
+        let key = this._ecsIds.get(o);
+        if (key === undefined) { key = 'o' + (this._ecsNext++); this._ecsIds.set(o, key); }
+        objs.push({ key, mesh: 0, pos: [o._wp.x, o._wp.y, o._wp.z], quat: [o._wq[0], o._wq[1], o._wq[2], o._wq[3]], scale: [o._ws.x, o._ws.y, o._ws.z], visible: o.visible !== false, flags: 1 });
+      }
+      const n = this._ecsBridge.sync(objs);
+      const st = window.__threeCompat.stats;
+      st.ecs = { entities: n, spawned: this._ecsBridge.stats.spawned, despawned: this._ecsBridge.stats.despawned, fieldsWritten: this._ecsBridge.stats.fieldsWritten, alive: this._ecs.alive() };
+    } catch (e) { if (!this._ecsErr) { this._ecsErr = 1; this._gap('ecs shadow: ' + (e && e.message)); } }
   }
   _syncInstances(o, seen) {
     const w = this._engine;
