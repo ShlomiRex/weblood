@@ -21,7 +21,11 @@ sign-off 2027-01-02 — performance is the only gate), `tests/abi/abi-contract.m
 offline verify + corpus scorecard, B0 launcher, `templates/minimal`, 3 cookbook recipes with verified
 fixtures (`hello-ecs`, `changed-ticks`, `orbit-camera`), agent docs + generated `api-index.json`/`api/*.md`
 + `docs/agents/.planned-paths`, `scripts/doctest.mjs` (32/32), `scripts/gen-llms.mjs` (site/llms*.txt),
-`scripts/doc-walkthrough.mjs` (9/9), `bench/agent-eval/` grader (13 tasks).
+`scripts/doc-walkthrough.mjs` (9/9), `bench/agent-eval/` grader (13 tasks). ABI 31 shim-game regression:
+games-fps 619f, cannon-fps 731f, catapult-blade 775f, turbo-tour 652f, sunny-meadow 665f (0 errors; 3
+documented PointsMaterial gaps) — all ≥600 frames, plus a new `play-weblood-sunny.html` wrapper. P6.5
+inspector HUD (`wl_hud.js`: overlay, entity table, H-toggle, arrow selection); P1.6 building block
+`SceneBridge` diffing importer + recipe; W5 templates minimal/orbit/inspector.
 
 Not yet done: **P1.6** three-compat→ECS importer; **P2.2** K8 shader-family split; **P2.1** per-phase GL
 state (needs host pass hooks); **P2.3/P2.4** WebGPU/native ECS bindings (no wasm binding today); **P3**
