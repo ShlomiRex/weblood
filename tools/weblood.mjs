@@ -55,7 +55,7 @@ if (cmd === 'dev') {
 }
 if (cmd === 'test') {
   const env = { ...process.env, PATH: (process.env.HOME + '/.local/blood:') + (process.env.PATH || '') };
-  const steps = [['blood test', 'blood test'], ['abi-contract', 'node tests/abi/abi-contract.mjs'], ['gen_ecs --check', 'node scripts/gen_ecs.mjs --check'], ['gen-agent-docs --check-release', 'node scripts/gen-agent-docs.mjs --check-release'], ['gen-llms --check', 'node scripts/gen-llms.mjs --check'], ['doctest', 'node scripts/doctest.mjs --fast']];
+  const steps = [['blood test', 'blood test'], ['abi-contract', 'node tests/abi/abi-contract.mjs'], ['gen_ecs --check', 'node scripts/gen_ecs.mjs --check'], ['gen-agent-docs --check', 'node scripts/gen-agent-docs.mjs --check'], ['gen-agent-docs --check-release', 'node scripts/gen-agent-docs.mjs --check-release'], ['gen-llms --check', 'node scripts/gen-llms.mjs --check'], ['doctest', 'node scripts/doctest.mjs --fast']];
   let bad = 0;
   for (const [label, c] of steps) {
     const r = spawnSync(c, { shell: true, cwd: ROOT, env, encoding: 'utf8', timeout: 240000 });
