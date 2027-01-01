@@ -158,3 +158,47 @@ test "extract emits records only for visible meshes with the full component set"
         assert out[2] == 0.0
     }
 }
+
+test "phase list: transparent/overlay entities are grouped after opaque with header counts" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 16u64
+        let w = std.slice.new<f32>(wl.ecs.world.floats(cap), 0.0)
+        let out = std.slice.new<f32>(HDR + 8u64 * EXTRACT_STRIDE, 0.0)
+        wl.ecs.world.init(mut w, cap)
+        // spawn A=overlay, B=opaque, C=transparent, D=transparent (in that slot order)
+        let a: f32 = wl.ecs.world.spawn(mut w, cap)
+        let b: f32 = wl.ecs.world.spawn(mut w, cap)
+        let c1: f32 = wl.ecs.world.spawn(mut w, cap)
+        let c2: f32 = wl.ecs.world.spawn(mut w, cap)
+        let es = [a, b, c1, c2]
+        let flags = [5.0f32, 1.0f32, 3.0f32, 3.0f32]     // overlay, opaque, transparent, transparent
+        let meshes = [11.0f32, 22.0f32, 33.0f32, 44.0f32]
+        let i: u64 = 0u64
+        while i < 4u64 {
+            assert wl.ecs.world.add(mut w, cap, es[i], wl.ecs.gen.COMP_Transform)
+            assert wl.ecs.world.add(mut w, cap, es[i], wl.ecs.gen.COMP_MeshRef)
+            assert wl.ecs.world.add(mut w, cap, es[i], wl.ecs.gen.COMP_Visibility)
+            assert wl.ecs.world.set(mut w, cap, es[i], wl.ecs.gen.COMP_MeshRef, 0u64, meshes[i])
+            assert wl.ecs.world.set(mut w, cap, es[i], wl.ecs.gen.COMP_Visibility, 0u64, flags[i])
+            i += 1u64
+        }
+        let n: u64 = build(w, cap, mut out)
+        assert n == HDR + 4u64 * EXTRACT_STRIDE
+        assert out[0] == VERSION
+        assert out[2] == 4.0                     // total
+        assert out[3] == 1.0                     // opaque
+        assert out[4] == 2.0                     // transparent
+        assert out[5] == 1.0                     // overlay
+        assert out[3] + out[4] + out[5] == out[2]
+        // record order: opaque B(22), transparent C(33), C2(44), overlay A(11)
+        assert out[HDR + 0u64] == 22.0
+        assert out[HDR + EXTRACT_STRIDE] == 33.0
+        assert out[HDR + 2u64 * EXTRACT_STRIDE] == 44.0
+        assert out[HDR + 3u64 * EXTRACT_STRIDE] == 11.0
+        // hidden (visible=0) entities are never emitted
+        assert wl.ecs.world.set(mut w, cap, b, wl.ecs.gen.COMP_MeshRef, 2u64, 0.0)
+        let _ = build(w, cap, mut out)
+        assert out[2] == 3.0
+        assert out[3] == 0.0                     // opaque bucket now empty
+    }
+}
