@@ -23,6 +23,16 @@ const tmp = path.join(os.tmpdir(), 'wl-new-' + process.pid);
 const tmpO = path.join(os.tmpdir(), 'wl-new-orbit-' + process.pid);
 // --template inspector includes the HUD import
 const tmpI = path.join(os.tmpdir(), 'wl-new-insp-' + process.pid);
+// --template fps and platformer
+for (const [tpl, needle] of [['fps', 'PointerLockControls'], ['platformer', 'platforms']]) {
+  const d = path.join(os.tmpdir(), 'wl-new-' + tpl + '-' + process.pid);
+  fs.rmSync(d, { recursive: true, force: true });
+  execFileSync(process.execPath, ['tools/weblood.mjs', 'new', tpl + '-demo', '--out', d, '--template', tpl], { stdio: 'pipe' });
+  const js = fs.readFileSync(path.join(d, 'game.js'), 'utf8');
+  assert(js.includes(needle) && js.includes(tpl + '-demo'), tpl + ' template ok');
+  assert(fs.existsSync(path.join(d, 'index.html')) && fs.existsSync(path.join(d, 'components.toml')));
+  fs.rmSync(d, { recursive: true, force: true });
+}
 fs.rmSync(tmpI, { recursive: true, force: true });
 execFileSync(process.execPath, ['tools/weblood.mjs', 'new', 'insp-demo', '--out', tmpI, '--template', 'inspector'], { stdio: 'pipe' });
 assert(fs.readFileSync(path.join(tmpI, 'game.js'), 'utf8').includes('InspectorHud'), 'inspector template game.js');
