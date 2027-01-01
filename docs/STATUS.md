@@ -283,3 +283,11 @@ Shim: LineBasicMaterial, LineSegments, _syncLines (overlays via addLines/updateO
 GridHelper/AxesHelper/BoxHelper. Demo examples/27-helpers verified visually (screenshot: grid, RGB axes, cyan LineSegments, yellow BoxHelper).
 Observation: a plain Mesh in that hand-written shim demo counted triangles but rasterized no pixels; not reproduced in games
 (Turbo 105+, Catapult 179 frames, 0 errors) — noted as follow-up, not blocking helpers.
+
+
+## Quick-wins goal — COMPLETE (2027-01-02)
+Items 1-4 committed (8e0057c, c8e34f2, 3eabaf0, caa4608 + pass 22 a0a1492). Pins 55/55 green, checksum/native golden match, games
+unmodified (Turbo 128 frames / Catapult 179 frames, 0 errors), example 02 loads clean. Refreshed FINAL TL;DR written in
+bench/BENCHMARKS.md and sent to Telegram (EXIT=0). 25-scenario paired suite not re-run: its code paths were not touched (shim is
+not used on :8132 and the host changes are the opt-in batch API + opt-in setBackground). K8 (load/TTF shader redesign) and K9
+(legacy u_ld/WGSL lights) remain open as agreed.
