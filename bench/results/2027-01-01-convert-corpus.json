@@ -1,0 +1,97 @@
+{
+ "schema": "weblood.convert-corpus/1",
+ "date": "2027-01-01",
+ "rows": [
+  {
+   "project": "games/games-fps",
+   "files": [],
+   "three": "unknown (recent r1xx)",
+   "flags": [],
+   "b0": "ready (runtime compat, no code edits)",
+   "autoPct": 61.2,
+   "total": 147,
+   "manualApis": [
+    "MorphTargets",
+    "PhysicsAddon",
+    "SkinnedMesh",
+    "AnimationMixer"
+   ],
+   "notes": [
+    "physics addon stays as JS lib in B0/B1; B2 flagged"
+   ]
+  },
+  {
+   "project": "games/cannon-fps",
+   "files": [],
+   "three": "unknown (recent r1xx)",
+   "flags": [],
+   "b0": "ready (runtime compat, no code edits)",
+   "autoPct": 28.6,
+   "total": 49,
+   "manualApis": [
+    "PhysicsAddon"
+   ],
+   "notes": [
+    "physics addon stays as JS lib in B0/B1; B2 flagged"
+   ]
+  },
+  {
+   "project": "games/turbo-tour",
+   "files": [
+    "170"
+   ],
+   "three": "170",
+   "flags": [
+    "csp",
+    "serviceWorker"
+   ],
+   "b0": "ready (runtime compat, no code edits)",
+   "autoPct": 92.3,
+   "total": 405,
+   "manualApis": [
+    "onBeforeCompile",
+    "ShaderMaterial",
+    "Sprites",
+    "Reflection"
+   ],
+   "notes": [
+    "service-worker app: B0 served with SW guard; B1/B2 manual",
+    "CSP meta: B0 serve-time strip; B1/B2 manual",
+    "ShaderMaterial: translated by shaders.mjs where common, else CustomPass3d",
+    "onBeforeCompile chains: flagged manual",
+    "Reflector/Water/Ocean: unsupported (flagged)"
+   ]
+  },
+  {
+   "project": "games/catapult-blade",
+   "files": [
+    "160"
+   ],
+   "three": "160",
+   "flags": [],
+   "b0": "ready (runtime compat, no code edits)",
+   "autoPct": 100,
+   "total": 472,
+   "manualApis": [],
+   "notes": []
+  },
+  {
+   "project": "games/sunny-meadow",
+   "files": [],
+   "three": "unknown (recent r1xx)",
+   "flags": [],
+   "b0": "ready (runtime compat, no code edits)",
+   "autoPct": 95.5,
+   "total": 112,
+   "manualApis": [
+    "Audio",
+    "ShaderMaterial",
+    "Reflection"
+   ],
+   "notes": [
+    "ShaderMaterial: translated by shaders.mjs where common, else CustomPass3d",
+    "Reflector/Water/Ocean: unsupported (flagged)"
+   ]
+  }
+ ]
+}

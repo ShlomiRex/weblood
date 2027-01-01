@@ -97,6 +97,13 @@
     "node tests/tools/weblood-cli.test.mjs",
     "node tests/tools/convert.test.mjs"
    ]
+  },
+  {
+   "id": "convert_corpus",
+   "title": "Converter report sweep over the 5 vendored three.js games (read-only)",
+   "checks": [
+    "node scripts/convert-corpus.mjs --json"
+   ]
   }
  ]
 }
