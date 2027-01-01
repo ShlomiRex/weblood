@@ -1,0 +1,62 @@
+/// wl.ecs.systems — built-in core systems referenced by [[system]] impl entries (P0.6).
+/// All systems share the signature (mut w, cap, mut r, mut ev, mut q, dt).
+namespace wl.ecs.systems
+
+/// First: advance the Time resource (dt, elapsed scaled by Time.scale, frame counter).
+pub fn time_tick(mut w: [f32], cap: u64, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32) {
+    let scale: f32 = wl.ecs.resources.get(r, wl.ecs.gen.RES_Time, 3u64)
+    let _ = wl.ecs.resources.set(mut r, wl.ecs.gen.RES_Time, 0u64, dt)
+    let el: f32 = wl.ecs.resources.get(r, wl.ecs.gen.RES_Time, 1u64)
+    let _ = wl.ecs.resources.set(mut r, wl.ecs.gen.RES_Time, 1u64, el + dt * scale)
+    let fr: f32 = wl.ecs.resources.get(r, wl.ecs.gen.RES_Time, 2u64)
+    let _ = wl.ecs.resources.set(mut r, wl.ecs.gen.RES_Time, 2u64, fr + 1.0)
+    let _ = w; let _ = cap; let _ = ev; let _ = q
+}
+
+/// FixedUpdate: linear drag on every Velocity (v *= max(0, 1 - dt)).
+pub fn drag_velocity(mut w: [f32], cap: u64, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32) {
+    let f: f32 = if dt < 1.0 { 1.0 - dt } else { 0.0 }
+    let cb: u64 = wl.ecs.world.col_base(wl.ecs.gen.COMP_Velocity, cap)
+    let hb: u64 = wl.ecs.world.has_base(cap) + wl.ecs.gen.COMP_Velocity * cap
+    let ab: u64 = wl.ecs.world.alive_base(cap)
+    let s: u64 = 0u64
+    while s < cap {
+        if w[ab + s] > 0.5 { if w[hb + s] > 0.5 {
+            let p: u64 = cb + s * 3u64
+            w[p] = w[p] * f
+            w[p + 1u64] = w[p + 1u64] * f
+            w[p + 2u64] = w[p + 2u64] * f
+        } }
+        s += 1u64
+    }
+    let _ = r; let _ = ev; let _ = q
+}
+
+/// FixedUpdate: Position += Velocity * dt over the generated PosVel query.
+pub fn move_posvel(mut w: [f32], cap: u64, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32) {
+    let cp: u64 = wl.ecs.genqueries.q_PosVel_col_Position(cap)
+    let cv: u64 = wl.ecs.genqueries.q_PosVel_col_Velocity(cap)
+    let s: u64 = wl.ecs.genqueries.q_PosVel_first(w, cap)
+    while s < cap {
+        let ip: u64 = cp + s * 3u64
+        let iv: u64 = cv + s * 3u64
+        w[ip] = w[ip] + w[iv] * dt
+        w[ip + 1u64] = w[ip + 1u64] + w[iv + 1u64] * dt
+        w[ip + 2u64] = w[ip + 2u64] + w[iv + 2u64] * dt
+        s = wl.ecs.genqueries.q_PosVel_next(w, cap, s)
+    }
+    let _ = r; let _ = ev; let _ = q
+}
+
+/// Update: Health.hp -= 10 * dt, clamped at 0, over the HealthDecay query.
+pub fn health_decay(mut w: [f32], cap: u64, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32) {
+    let ch: u64 = wl.ecs.world.col_base(wl.ecs.gen.COMP_Health, cap)
+    let s: u64 = wl.ecs.genqueries.q_HealthDecay_first(w, cap)
+    while s < cap {
+        let ih: u64 = ch + s * 2u64 + wl.ecs.gen.OFF_Health_hp
+        let v: f32 = w[ih] - 10.0 * dt
+        w[ih] = if v > 0.0 { v } else { 0.0 }
+        s = wl.ecs.genqueries.q_HealthDecay_next(w, cap, s)
+    }
+    let _ = r; let _ = ev; let _ = q
+}

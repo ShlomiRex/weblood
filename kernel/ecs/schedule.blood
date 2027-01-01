@@ -1,0 +1,106 @@
+/// wl.ecs.schedule — fixed execution of the generated system schedule (P0.6).
+///
+/// The static order is computed at codegen time (set buckets First → FixedUpdate → Update →
+/// PostUpdate → Extract, `.before`/`.after` edges, declaration tie-break, conflicts rejected
+/// at build time). At runtime `run` is a flat loop over wl.ecs.gensystems.sys_order(i) —
+/// no graphs, no dynamic dispatch tables, no allocation.
+namespace wl.ecs.schedule
+
+pub const EVT_CAP_SCHED: u64 = wl.ecs.events.EVT_CAP
+
+/// Runs every scheduled system once, then ages the event rings. Returns systems executed.
+pub fn run(mut w: [f32], cap: u64, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32) -> u64 {
+    let n: u64 = wl.ecs.gensystems.ORDER_LEN
+    let i: u64 = 0u64
+    while i < n {
+        let id: u64 = wl.ecs.gensystems.sys_order(i)
+        wl.ecs.gensystems.sys_dispatch(id, mut w, cap, mut r, mut ev, mut q, dt)
+        i += 1u64
+    }
+    wl.ecs.events.update(mut ev, EVT_CAP_SCHED)
+    n
+}
+
+/// Runs a single system by declaration id (tools/tests/debugger).
+pub fn run_one(id: u64, mut w: [f32], cap: u64, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32) {
+    if id < wl.ecs.gensystems.SYS_COUNT {
+        wl.ecs.gensystems.sys_dispatch(id, mut w, cap, mut r, mut ev, mut q, dt)
+    }
+}
+
+/// Applies queued commands at a barrier (ApplyDeferred).
+pub fn apply_deferred(mut q: [f32], qcap: u64, mut w: [f32], wcap: u64) -> u64 {
+    wl.ecs.commands.apply(mut q, qcap, mut w, wcap)
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "schedule runs sets in order and honours before/after edges (drag before move, health after move)" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 32u64
+        let w = std.slice.new<f32>(wl.ecs.world.floats(cap), 0.0)
+        let r = std.slice.new<f32>(wl.ecs.resources.floats(), 0.0)
+        let ev = std.slice.new<f32>(wl.ecs.events.floats(wl.ecs.schedule.EVT_CAP_SCHED), 0.0)
+        let q = std.slice.new<f32>(wl.ecs.commands.floats(16u64), 0.0)
+        wl.ecs.world.init(mut w, cap)
+        wl.ecs.resources.init(mut r)
+        wl.ecs.events.init(mut ev, wl.ecs.schedule.EVT_CAP_SCHED)
+        wl.ecs.commands.init(mut q, 16u64)
+        let e: f32 = wl.ecs.world.spawn(mut w, cap)
+        assert wl.ecs.world.add(mut w, cap, e, wl.ecs.gen.COMP_Position)
+        assert wl.ecs.world.add(mut w, cap, e, wl.ecs.gen.COMP_Velocity)
+        // HealthDecay is defined without Velocity: a separate stationary entity carries Health
+        let h: f32 = wl.ecs.world.spawn(mut w, cap)
+        assert wl.ecs.world.add(mut w, cap, h, wl.ecs.gen.COMP_Position)
+        assert wl.ecs.world.add(mut w, cap, h, wl.ecs.gen.COMP_Health)
+        assert wl.ecs.world.set(mut w, cap, e, wl.ecs.gen.COMP_Velocity, wl.ecs.gen.OFF_Velocity_x, 10.0)
+        // static order from the manifest: First(time_tick) → FixedUpdate(drag_velocity, move_posvel) → Update(health_decay)
+        assert wl.ecs.gensystems.ORDER_LEN == 4u64
+        assert wl.ecs.gensystems.sys_order(0u64) == wl.ecs.gensystems.SYS_time_tick
+        assert wl.ecs.gensystems.sys_order(1u64) == wl.ecs.gensystems.SYS_drag_velocity
+        assert wl.ecs.gensystems.sys_order(2u64) == wl.ecs.gensystems.SYS_move_posvel
+        assert wl.ecs.gensystems.sys_order(3u64) == wl.ecs.gensystems.SYS_health_decay
+        let n: u64 = run(mut w, cap, mut r, mut ev, mut q, 0.5)
+        assert n == 4u64
+        // dt=0.5: drag halves 10→5, move adds 5*0.5=2.5, health 100→95, time frame 1 elapsed 0.5 dt 0.5
+        assert wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Velocity, wl.ecs.gen.OFF_Velocity_x) == 5.0
+        assert wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Position, wl.ecs.gen.OFF_Position_x) == 2.5
+        assert wl.ecs.world.get(w, cap, h, wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_hp) == 95.0
+        assert wl.ecs.resources.get(r, wl.ecs.gen.RES_Time, 0u64) == 0.5
+        assert wl.ecs.resources.get(r, wl.ecs.gen.RES_Time, 1u64) == 0.5
+        assert wl.ecs.resources.get(r, wl.ecs.gen.RES_Time, 2u64) == 1.0
+        let _ = run(mut w, cap, mut r, mut ev, mut q, 0.5)
+        assert wl.ecs.world.get(w, cap, e, wl.ecs.gen.COMP_Position, wl.ecs.gen.OFF_Position_x) == 3.75
+        assert wl.ecs.world.get(w, cap, h, wl.ecs.gen.COMP_Health, wl.ecs.gen.OFF_Health_hp) == 90.0
+        assert wl.ecs.resources.get(r, wl.ecs.gen.RES_Time, 1u64) == 1.0
+        // access sets: move_posvel writes Position and reads Velocity; drag writes Velocity
+        let wp: u64 = wl.ecs.gensystems.sys_access_writes(wl.ecs.gensystems.SYS_move_posvel)
+        let rd: u64 = wl.ecs.gensystems.sys_access_reads(wl.ecs.gensystems.SYS_move_posvel)
+        assert (wp & (1u64 << wl.ecs.gen.COMP_Position)) != 0u64
+        assert (rd & (1u64 << wl.ecs.gen.COMP_Velocity)) != 0u64
+        assert (wp & (1u64 << wl.ecs.gen.COMP_Velocity)) == 0u64
+    }
+}
+
+test "schedule ages events at the end of every run and apply_deferred flushes the command queue" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 16u64
+        let w = std.slice.new<f32>(wl.ecs.world.floats(cap), 0.0)
+        let r = std.slice.new<f32>(wl.ecs.resources.floats(), 0.0)
+        let ev = std.slice.new<f32>(wl.ecs.events.floats(wl.ecs.schedule.EVT_CAP_SCHED), 0.0)
+        let q = std.slice.new<f32>(wl.ecs.commands.floats(8u64), 0.0)
+        wl.ecs.world.init(mut w, cap)
+        wl.ecs.resources.init(mut r)
+        wl.ecs.events.init(mut ev, wl.ecs.schedule.EVT_CAP_SCHED)
+        wl.ecs.commands.init(mut q, 8u64)
+        assert wl.ecs.events.push(mut ev, wl.ecs.schedule.EVT_CAP_SCHED, wl.ecs.gen.EVT_StateChanged, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0)
+        assert wl.ecs.events.count_current(ev, wl.ecs.schedule.EVT_CAP_SCHED, wl.ecs.gen.EVT_StateChanged) == 1u64
+        let _ = run(mut w, cap, mut r, mut ev, mut q, 0.016)
+        assert wl.ecs.events.count_current(ev, wl.ecs.schedule.EVT_CAP_SCHED, wl.ecs.gen.EVT_StateChanged) == 0u64
+        assert wl.ecs.commands.push(mut q, 8u64, wl.ecs.commands.OP_SPAWN, 0.0, 0.0, 0.0, 0.0)
+        assert wl.ecs.world.alive_count(w) == 0u64
+        assert apply_deferred(mut q, 8u64, mut w, cap) == 1u64
+        assert wl.ecs.world.alive_count(w) == 1u64
+        assert wl.ecs.commands.count(q, 8u64) == 0u64
+    }
+}

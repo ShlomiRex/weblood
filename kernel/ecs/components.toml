@@ -137,3 +137,39 @@ without = ["Velocity"]
 [[query]]
 name = "VisibleMeshes"
 reads = ["Transform", "MeshRef", "Visibility"]
+
+# ── systems (P0.6) ──────────────────────────────────────────────────────────
+# `impl` is the fully-qualified Blood function called by the generated dispatcher;
+# every system takes (mut w, cap, mut r, mut ev, mut q, dt).
+# Ordering: systems run set by set (First, FixedUpdate, Update, PostUpdate, Extract);
+# inside a set, `.before`/`.after` edges + declaration order give the static order.
+# Two systems in a set that conflict (write∩write or write∩read) without an ordering
+# edge are a codegen error.
+
+[[system]]
+name = "time_tick"
+set = "First"
+writes = ["Time"]
+impl = "wl.ecs.systems.time_tick"
+
+[[system]]
+name = "drag_velocity"
+set = "FixedUpdate"
+writes = ["Velocity"]
+before = ["move_posvel"]
+impl = "wl.ecs.systems.drag_velocity"
+
+[[system]]
+name = "move_posvel"
+set = "FixedUpdate"
+reads = ["Velocity"]
+writes = ["Position"]
+impl = "wl.ecs.systems.move_posvel"
+
+[[system]]
+name = "health_decay"
+set = "Update"
+reads = ["Position"]
+writes = ["Health"]
+after = ["move_posvel"]
+impl = "wl.ecs.systems.health_decay"

@@ -124,16 +124,22 @@ function layout(manifest, file) {
     checkName(p.name, 'prefab');
     for (const c of (p.components || [])) if (!C.find((x) => x.name === c)) throw new Error(`${file}: prefab ${p.name}: unknown component "${c}"`);
   }
+  const maskOfRaw = (comps, s) => {
+    const mk = (names) => names.reduce((m, c) => { const i = comps.findIndex((x) => x.name === c); return i < 0 ? m : (m | (1n << BigInt(i))); }, 0n);
+    return { reads: mk(s.reads || []), writes: mk(s.writes || []) };
+  };
   // systems: validate names and access sets; reference checks against known components
   const sysNames = new Set();
   const sys = systems.map((s) => {
     if (typeof s.name !== 'string' || !IDENT.test(s.name)) throw new Error(`${file}: system: invalid name "${s.name}"`);
     if (sysNames.has(s.name)) throw new Error(`${file}: duplicate system "${s.name}"`);
     sysNames.add(s.name);
-    for (const c of [...(s.reads || []), ...(s.writes || [])]) if (!C.find((x) => x.name === c)) throw new Error(`${file}: system ${s.name}: unknown component "${c}"`);
+    const knownRes = new Set(R.map((x) => x.name));
+    for (const c of [...(s.reads || []), ...(s.writes || [])]) if (!C.find((x) => x.name === c) && !knownRes.has(c)) throw new Error(`${file}: system ${s.name}: unknown component/resource "${c}"`);
     for (const c of (s.writes || [])) if ((s.reads || []).includes(c)) throw new Error(`${file}: system ${s.name}: component "${c}" both read and write (declare it in writes only)`);
-    return { name: s.name, set: s.set || 'Update', reads: s.reads || [], writes: s.writes || [], before: s.before || [], after: s.after || [] };
+    return { name: s.name, set: s.set || 'Update', reads: s.reads || [], writes: s.writes || [], before: s.before || [], after: s.after || [], impl: s.impl || '' };
   });
+  for (const s of sys) for (const b of [...s.before, ...s.after]) if (!sysNames.has(b)) throw new Error(`${file}: system ${s.name}: ordering reference to unknown system "${b}"`);
   // conflict check: two systems in the same set without an ordering edge that both write a
   // component (or one writes what the other reads) is a build-time error.
   const edges = [];
@@ -149,8 +155,8 @@ function layout(manifest, file) {
   for (let i = 0; i < sys.length; i++) for (let j = i + 1; j < sys.length; j++) {
     const a = sys[i], b = sys[j];
     if (a.set !== b.set) continue;
-    const wa = new Set(a.writes), wb = new Set(b.writes);
-    const conflict = [...wa].some((c) => wb.has(c)) || [...wa].some((c) => b.reads.includes(c)) || [...wb].some((c) => a.reads.includes(c));
+    const ma = maskOfRaw(C, a), mb = maskOfRaw(C, b);
+    const conflict = ((ma.writes & (mb.writes | mb.reads)) | (mb.writes & ma.reads)) !== 0n;
     if (conflict && !reach(a.name, b.name) && !reach(b.name, a.name)) {
       throw new Error(`${file}: schedule conflict in set ${a.set}: "${a.name}" and "${b.name}" conflict without .before/.after ordering`);
     }
@@ -164,7 +170,30 @@ function layout(manifest, file) {
     for (const c of writes) if (withoutC.includes(c)) throw new Error(`${file}: query ${q.name}: "${c}" written and without`);
     return { name: q.name, reads, writes, with: withC, without: withoutC };
   });
-  return { C, R, E, P: prefabs, S: sys, Q, version: manifest.version || 1, file };
+  // static execution order: set buckets, then Kahn within each bucket (declaration order tie-break)
+  const SETS = ['First', 'FixedUpdate', 'Update', 'PostUpdate', 'Extract'];
+  for (const s of sys) if (!SETS.includes(s.set)) throw new Error(`${file}: system ${s.name}: unknown set "${s.set}" (use ${SETS.join('/')})`);
+  const orderAll = [];
+  for (const set of SETS) {
+    const members = sys.filter((s) => s.set === set);
+    if (!members.length) continue;
+    const names = new Set(members.map((m) => m.name));
+    const preds = new Map(members.map((m) => [m.name, new Set()]));
+    for (const s of members) {
+      for (const b of s.before) if (names.has(b)) preds.get(b).add(s.name);
+      for (const a of s.after) if (names.has(a)) preds.get(s.name).add(a);
+    }
+    const done = new Set(); const out = [];
+    while (out.length < members.length) {
+      const ready = members.filter((m) => !done.has(m.name) && [...preds.get(m.name)].every((p) => done.has(p)))
+        .sort((a, b) => sys.indexOf(a) - sys.indexOf(b));
+      if (!ready.length) throw new Error(`${file}: schedule cycle in set ${set}: ${members.map((m) => m.name).join(', ')}`);
+      const m = ready[0]; out.push(m); done.add(m.name);
+    }
+    orderAll.push(...out);
+  }
+  const order = orderAll.map((m) => sys.indexOf(m));
+  return { C, R, E, P: prefabs, S: sys, Q, order, version: manifest.version || 1, file };
 }
 
 // ── Blood emitter ──────────────────────────────────────────────────────────
@@ -250,6 +279,57 @@ function emit(l) {
 }
 function fmtF32(v) { const s = Number(v); return Number.isInteger(s) ? s.toFixed(1) : String(s); }
 
+function maskOf(l, names) {
+  return names.reduce((m, c) => { const i = l.C.findIndex((x) => x.name === c); return i < 0 ? m : (m | (1n << BigInt(i))); }, 0n);
+}
+function emitSystems(l) {
+  const O = [];
+  O.push('/// AUTO-GENERATED by scripts/gen_ecs.mjs — do not edit by hand.');
+  O.push('/// Source: kernel/ecs/components.toml [[system]] entries. Regenerate: node scripts/gen_ecs.mjs');
+  O.push('namespace wl.ecs.gensystems');
+  O.push('');
+  O.push(`pub const SYS_COUNT: u64 = ${l.S.length}u64`);
+  l.S.forEach((s, i) => O.push(`pub const SYS_${s.name}: u64 = ${i}u64`));
+  O.push('');
+  l.S.forEach((s, i) => {
+    O.push(`@inline pub fn sys_${s.name}_reads() -> u64 { ${maskOf(l, s.reads)}u64 }`);
+    O.push(`@inline pub fn sys_${s.name}_writes() -> u64 { ${maskOf(l, s.writes)}u64 }`);
+  });
+  O.push('');
+  O.push('/// Execution order: index -> declaration id of the i-th system to run.');
+  O.push('pub const ORDER_LEN: u64 = ' + l.order.length + 'u64');
+  const orderBody = l.order.length
+    ? 'if ' + l.order.map((id, i) => `i == ${i}u64 { ${id}u64 }`).join(' else if ') + ' else { 0u64 }'
+    : '0u64';
+  O.push('@inline');
+  O.push('pub fn sys_order(i: u64) -> u64 { ' + orderBody + ' }');
+  O.push('');
+  O.push('@inline');
+  O.push('pub fn sys_access_reads(id: u64) -> u64 {');
+  if (l.S.length) O.push('    if ' + l.S.map((s, i) => `id == ${i}u64 { ${maskOf(l, s.reads)}u64 }`).join(' else if ') + ' else { 0u64 }');
+  else O.push('    0u64');
+  O.push('}');
+  O.push('');
+  O.push('@inline');
+  O.push('pub fn sys_access_writes(id: u64) -> u64 {');
+  if (l.S.length) O.push('    if ' + l.S.map((s, i) => `id == ${i}u64 { ${maskOf(l, s.writes)}u64 }`).join(' else if ') + ' else { 0u64 }');
+  else O.push('    0u64');
+  O.push('}');
+  O.push('');
+  O.push('/// Dispatches system `id` to its `impl` function.');
+  O.push('@inline');
+  O.push('pub fn sys_dispatch(id: u64, mut w: [f32], cap: u64, mut r: [f32], mut ev: [f32], mut q: [f32], dt: f32) {');
+  for (let i = 0; i < l.S.length; i++) {
+    const s = l.S[i];
+    if (!s.impl || !/^[A-Za-z_][A-Za-z0-9_.]*$/.test(s.impl)) throw new Error(`${l.file}: system ${s.name}: missing/invalid impl "${s.impl}"`);
+    O.push(`    ${i === 0 ? 'if' : 'else if'} id == ${i}u64 { ${s.impl}(mut w, cap, mut r, mut ev, mut q, dt) }`);
+  }
+  if (l.S.length) O.push('    ');
+  O.push('}');
+  O.push('');
+  return O.join('\n');
+}
+
 function emitQueries(l) {
   const O = [];
   O.push('/// AUTO-GENERATED by scripts/gen_ecs.mjs — do not edit by hand.');
@@ -330,8 +410,10 @@ try {
   const l = layout(manifest, manifestPath);
   text = emit(l);
   const qtext = emitQueries(l);
-  if (printSize) console.log(`generated ${text.length + qtext.length} bytes (${l.C.length} components, ${l.R.length} resources, ${l.E.length} events, ${l.P.length} prefabs, ${l.S.length} systems, ${l.Q.length} queries)`);
-  const files = [[outPath, text], [outQueries, qtext]];
+  const stext = emitSystems(l);
+  const outSystems = path.join(path.dirname(outPath), 'systems.blood');
+  if (printSize) console.log(`generated ${text.length + qtext.length + stext.length} bytes (${l.C.length} components, ${l.R.length} resources, ${l.E.length} events, ${l.P.length} prefabs, ${l.S.length} systems, ${l.Q.length} queries)`);
+  const files = [[outPath, text], [outQueries, qtext], [outSystems, stext]];
   if (check) {
     for (const [f, t] of files) {
       if (!fs.existsSync(f)) { console.error(`gen_ecs --check: MISSING ${path.relative(ROOT, f)} — run node scripts/gen_ecs.mjs`); process.exit(1); }
