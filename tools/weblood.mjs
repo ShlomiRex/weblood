@@ -23,6 +23,8 @@ usage: weblood <command> [args]
   scan <dir> [--json]            static three.js compatibility scanner
   convert <dir> --out <dir>      conversion report + B2 scaffold (--mode report|scaffold)
   three <dir> [--dry-run]        make an unmodified three.js project playable on weblood (B0)
+  build                          build the kernel wasm (scripts/build-kernel.sh: 0 imports, export list, size gate)
+  dev                            print the local server + play URLs (add --serve to run python http.server on :8131)
   test                           run the fast gates: blood test, ABI contract, doc drift/doctest
   verify [--task <id> | --all]   run the agent-eval grader checks
 `;
@@ -36,6 +38,21 @@ if (cmd === 'scan') run('tools/convert/scan.mjs', argv.slice(1));
 if (cmd === 'convert') run('tools/convert/convert.mjs', argv.slice(1));
 if (cmd === 'three') run('tools/convert/weblood-three.mjs', argv.slice(1));
 if (cmd === 'verify') run('bench/agent-eval/grader.mjs', argv.slice(1).length ? argv.slice(1) : ['--all']);
+if (cmd === 'build') {
+  const r = spawnSync('sh', [path.join(ROOT, 'scripts/build-kernel.sh')], { stdio: 'inherit', cwd: ROOT });
+  process.exit(r.status ?? 1);
+}
+if (cmd === 'dev') {
+  console.log('serve the repo root, then visit http://127.0.0.1:8131/sw-helper.html once before any play page:');
+  console.log('  cd ' + ROOT + ' && python3 -m http.server 8131');
+  console.log('recipes:');
+  console.log('  http://127.0.0.1:8131/examples/agent-recipes/hello-ecs/index.html');
+  console.log('  http://127.0.0.1:8131/examples/agent-recipes/changed-ticks/index.html');
+  console.log('  http://127.0.0.1:8131/examples/agent-recipes/orbit-camera/index.html');
+  console.log('  http://127.0.0.1:8131/examples/28-ecs-world/index.html');
+  if (argv.includes('--serve')) { const r = spawnSync('python3', ['-m', 'http.server', '8131'], { stdio: 'inherit', cwd: ROOT }); process.exit(r.status ?? 0); }
+  process.exit(0);
+}
 if (cmd === 'test') {
   const env = { ...process.env, PATH: (process.env.HOME + '/.local/blood:') + (process.env.PATH || '') };
   const steps = [['blood test', 'blood test'], ['abi-contract', 'node tests/abi/abi-contract.mjs'], ['gen_ecs --check', 'node scripts/gen_ecs.mjs --check'], ['gen-agent-docs --check-release', 'node scripts/gen-agent-docs.mjs --check-release'], ['gen-llms --check', 'node scripts/gen-llms.mjs --check'], ['doctest', 'node scripts/doctest.mjs --fast']];

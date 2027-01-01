@@ -22,6 +22,8 @@ node tools/weblood.mjs new my-game [--template minimal|orbit]   # runnable scaff
 node tools/weblood.mjs scan <dir>         # three.js compat scanner
 node tools/weblood.mjs convert <dir> --out <dir>   # report + B2 scaffold
 node tools/weblood.mjs three <dir> [--dry-run]     # B0 launcher
+node tools/weblood.mjs build              # kernel wasm + gates (scripts/build-kernel.sh)
+node tools/weblood.mjs dev [--serve]      # server + play URLs (--serve starts http.server :8131)
 node tools/weblood.mjs test               # fast gates: blood test, ABI contract, gen --check, doctest
 node tools/weblood.mjs verify             # agent-eval grader --all
 ```

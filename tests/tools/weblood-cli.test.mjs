@@ -9,7 +9,9 @@ const v = execFileSync(process.execPath, ['tools/weblood.mjs', 'version'], { enc
 const abi = Number((fs.readFileSync('host/web/wl.js', 'utf8').match(/VERSION:\s*(\d+)/) || [])[1]);
 assert(v.includes('ABI ' + abi) && v.includes('kernel '), 'version line: ' + v.trim());
 const help = execFileSync(process.execPath, ['tools/weblood.mjs', '--help'], { encoding: 'utf8' });
-for (const c of ['version', 'new', 'scan', 'convert', 'three', 'verify']) assert(help.includes('  ' + c), 'help lists ' + c);
+for (const c of ['version', 'new', 'scan', 'convert', 'three', 'verify', 'build', 'dev', 'test']) assert(help.includes('  ' + c), 'help lists ' + c);
+const dev = execFileSync(process.execPath, ['tools/weblood.mjs', 'dev'], { encoding: 'utf8' });
+assert(dev.includes('sw-helper.html') && dev.includes('orbit-camera'), 'dev prints server + recipe URLs');
 const scan = execFileSync(process.execPath, ['tools/weblood.mjs', 'scan', 'games/games-fps', '--json'], { encoding: 'utf8' });
 assert(JSON.parse(scan).scores.b0Ready === true, 'scan passthrough json');
 let code = 0;
