@@ -150,10 +150,18 @@ export class Weblood {
     if (this.uEnvCube) gl.uniform1i(this.uEnvCube, 14);
     this.uShadowVp = gl.getUniformLocation(prog, 'u_shadowVp');
     this.uShadowMap = gl.getUniformLocation(prog, 'u_shadowMap');
+    if (this.uShadowMap) gl.uniform1i(this.uShadowMap, 3);
     this.uShadowOn = gl.getUniformLocation(prog, 'u_shadowOn');
     this.uShadowTexel = gl.getUniformLocation(prog, 'u_shadowTexel');
     this.uAoMap = gl.getUniformLocation(prog, 'u_aoMap');
     this.uEmisMap = gl.getUniformLocation(prog, 'u_emisMap');
+    // assign every sampler its unit up front: an unassigned sampler2D defaults to unit 0 and collides with
+    // u_static (sampler2DArray, unit 0) -> validateProgram fails ('two textures of different types use the same
+    // sampler location') and EVERY drawElementsInstanced fails with GL_INVALID_OPERATION (1282) until a
+    // material with that map first binds it. (Found via the three-compat games / untextured materials.)
+    if (this.uAoMap) gl.uniform1i(this.uAoMap, 4);
+    if (this.uEmisMap) gl.uniform1i(this.uEmisMap, 5);
+    if (this.uEnvMap) gl.uniform1i(this.uEnvMap, 5);
     this.uMapB = gl.getUniformLocation(prog, 'u_mapB');
     this.uEmis = gl.getUniformLocation(prog, 'u_emis');
     this.uKind = gl.getUniformLocation(prog, 'u_kind');

@@ -691,3 +691,22 @@ before quoting visual parity; benchmark numbers not yet taken.
 - Camera sync: when `lookAt` was never called, target = eye + worldQuat*(0,0,-1) (rotation-driven cameras like games_fps).
 - Visual state after fixes: weblood = first-person collision world, stairs/walls/floor at same camera pose, 151 frames 0 errors, 40 fps headless vs three ~23 fps.
 - Known approximations still visible: baseColor grid TEXTURE on the world mesh not applied on weblood (flat grey-blue), directional shadows absent. Recorded for follow-up.
+
+### cannon-fps (pmndrs/cannon-es threejs_fps.html) — vendored & running (2027-01-02)
+Vendored: games/cannon-fps/{index.html, css/style.css, js/dom-utils.js, js/PointerLockControlsCannon.js, vendor/stats.module.js (three r160 stats
+served by SW in place of the unpkg URL)}, games/dist/cannon-es.js (346 KB). Manifests: games/cannon-fps/UNMODIFIED.sha256 (5 files),
+games/dist/UNMODIFIED-cannon-es.sha256. Play URLs: before http://127.0.0.1:8132/games/cannon-fps/index.html (runs on real three, ~14 fps
+headless); after http://127.0.0.1:8131/play-weblood-cannon-fps.html (after /sw-helper.html): 177 frames, 0 errors, gaps empty, GL error 0.
+
+Two root-cause fixes this unlocked:
+1. HOST BUG (affected every untextured material draw, incl. helpers cube + fresh scenes): the main program never assigned sampler units for
+   u_shadowMap/u_aoMap/u_emisMap/u_envMap at init, so those sampler2D defaulted to unit 0 and collided with u_static (sampler2DArray, unit 0).
+   validateProgram: "Two textures of different types use the same sampler location." -> every drawElementsInstanced failed with GL 1282 until a
+   textured material first bound the unit (which is why glTF-textured games worked and bare boxes were invisible!). Fixed in initUniformLocs:
+   units 3/4/5/5 assigned up front.
+2. Shim gaps closed for r122-era demos: WebGLRenderer.setClearColor/setPixelRatio/getSize/getClearColor; Box/Sphere/Plane/Cylinder/Cone/Circle/
+   Torus/CapsuleBufferGeometry aliases; Euler class + Quaternion.setFromEuler honours euler.order; MeshLambertMaterial mapped to PBR standard
+   (metal 0 rough 1); distance==0 (legacy infinite) point/spot lights get range 600 and a legacy intensity boost.
+Approximations (logged): SpotLight is treated as an omni point light (no cone/penumbra), legacy r122 light units approximated by a fixed boost
+(24000 x intensity*INV_PI for distance==0 lights) rather than three's unattenuated model, no shadows; MeshLambertMaterial renders through the
+PBR path (metal 0 / rough 1) which is close but not identical to r122 lambert shading.

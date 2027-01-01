@@ -317,3 +317,12 @@ headless vs three ~23. Open: initial camera framing parity check; benchmark not 
 
 ## games-fps parity pass 2 (2027-01-02)
 Fixed toNonIndexed, updateWorldMatrix matrixWorld compose, rotation.order YXZ + loader quaternion, own-scale-applied-to-own-translation bug, camera forward from quaternion. Bounds match three exactly; collision works; page runs 151+ frames 0 errors 40 fps. Approximations: baseColor texture + shadows missing.
+
+
+## Demand-game batch — cannon-fps runs on weblood + host sampler-unit fix (2027-01-02)
+Host initUniformLocs now assigns u_shadowMap/u_aoMap/u_emisMap/u_envMap units (they defaulted to 0 and collided with u_static sampler2DArray ->
+GL 1282 on every untextured draw; glTF games only worked because a textured material bound the unit first). This also fixed the invisible
+mesh in examples/27-helpers and any untextured shim scene.
+cannon-fps vendored (games/cannon-fps + games/dist/cannon-es.js, manifests), play page added; weblood: 177 frames, 0 errors, GL error 0,
+lit scene. Shim: Euler, Quaternion.setFromEuler(order), renderer setClearColor etc, *BufferGeometry aliases, lambert->standard, legacy lights.
+All shipped pages re-verified: turbo 81, catapult 164, games-fps 209, helpers 90 frames, 0 errors, GL error 0. Pins 55/55 green.

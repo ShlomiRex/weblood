@@ -78,7 +78,7 @@ export class Quaternion {
   clone() { return new Quaternion(this.x, this.y, this.z, this.w); }
   identity() { this.x = this.y = this.z = 0; this.w = 1; return this; }
   setFromAxisAngle(axis, angle) { const h = angle / 2, s = Math.sin(h); this.x = axis.x * s; this.y = axis.y * s; this.z = axis.z * s; this.w = Math.cos(h); return this; }
-  setFromEuler(e) { const q = eulerToQuat(e.x, e.y, e.z); return this.set(q[0], q[1], q[2], q[3]); }
+  setFromEuler(e) { const q = eulerToQuat(e.x, e.y, e.z, e.order || e._order); return this.set(q[0], q[1], q[2], q[3]); }
   setFromRotationMatrix(m) {
     const e = m, m11 = e[0], m12 = e[4], m13 = e[8], m21 = e[1], m22 = e[5], m23 = e[9], m31 = e[2], m32 = e[6], m33 = e[10], tr = m11 + m22 + m33;
     if (tr > 0) { const s = 0.5 / Math.sqrt(tr + 1.0); this.w = 0.25 / s; this.x = (m32 - m23) * s; this.y = (m13 - m31) * s; this.z = (m21 - m12) * s; }
@@ -929,7 +929,7 @@ export class WebGLRenderer {
   _matOpts(mat) {
     const o = { color: [mat.color.r, mat.color.g, mat.color.b] };
     if (mat.type === 'MeshBasicMaterial') o.kind = 'basic';
-    else if (mat.type === 'MeshLambertMaterial') o.kind = 'lambert';
+    else if (mat.type === 'MeshLambertMaterial') { o.kind = 'standard'; o.metalness = 0; o.roughness = 1; }
     else { o.kind = 'standard'; o.metalness = mat.metalness; o.roughness = mat.roughness; }
     const em = mat.emissive; if (mat.emissiveIntensity > 0 && (em.r || em.g || em.b)) { o.emissive = [em.r, em.g, em.b]; o.emissiveIntensity = mat.emissiveIntensity; }
     if (mat.transparent) { o.transparent = true; o.opacity = mat.opacity; }
@@ -1173,7 +1173,7 @@ export class WebGLRenderer {
     else if (amb) { const ai = amb.intensity * INV_PI; w.setAmbient(amb.color.r * ai, amb.color.g * ai, amb.color.b * ai); }
     else if (envOn) { w.setEnv([0.55, 0.58, 0.62], [0.28, 0.27, 0.26]); w.setAmbient(0, 0, 0); }
     if (pts.length) {
-      const pl = pts.slice(0, 4).map((p) => { p._syncWorld(); return { pos: [p._wp.x, p._wp.y, p._wp.z], color: [p.color.r, p.color.g, p.color.b], intensity: p.intensity * INV_PI, range: p.distance || 15 }; });
+      const pl = pts.slice(0, 4).map((p) => { p._syncWorld(); const leg = p.distance === 0; return { pos: [p._wp.x, p._wp.y, p._wp.z], color: [p.color.r, p.color.g, p.color.b], intensity: p.intensity * INV_PI * (leg ? 24000 : 1), range: p.distance || 600 }; });
       const pk = JSON.stringify(pl); if (pk !== this._ptsKey) { this._ptsKey = pk; w.setLights({ points: pl }); }
     }
     // camera
@@ -1731,6 +1731,52 @@ if (typeof Vector2 !== 'undefined') {
 if (typeof Quaternion !== 'undefined') {
   if (!Quaternion.prototype.fromArray) Quaternion.prototype.fromArray = function (a, o = 0) { this.x = a[o]; this.y = a[o + 1]; this.z = a[o + 2]; this.w = a[o + 3]; return this; };
   if (!Quaternion.prototype.toArray) Quaternion.prototype.toArray = function (a = [], o = 0) { a[o] = this.x; a[o + 1] = this.y; a[o + 2] = this.z; a[o + 3] = this.w; return a; };
+}
+
+
+// WebGLRenderer API fallbacks used by older demos / addons
+if (!WebGLRenderer.prototype.setClearColor) WebGLRenderer.prototype.setClearColor = function (color, alpha = 1) {
+  const c = color && color.isColor ? color : new Color(color);
+  try { this._engine.setClear(c.r, c.g, c.b); } catch (e) {}
+  this._clearColor = [c.r, c.g, c.b, alpha]; return this;
+};
+if (!WebGLRenderer.prototype.setPixelRatio) WebGLRenderer.prototype.setPixelRatio = function (r) { this._pixelRatio = r; return this; };
+if (!WebGLRenderer.prototype.getPixelRatio) WebGLRenderer.prototype.getPixelRatio = function () { return this._pixelRatio || 1; };
+if (!WebGLRenderer.prototype.getSize) WebGLRenderer.prototype.getSize = function (t = new Vector2()) { t.x = this._size ? this._size.w : 0; t.y = this._size ? this._size.h : 0; return t; };
+if (!WebGLRenderer.prototype.getClearColor) WebGLRenderer.prototype.getClearColor = function (t = new Color()) { const c = this._clearColor || [0, 0, 0, 1]; t.setRGB ? t.setRGB(c[0], c[1], c[2]) : null; return t; };
+// old-API geometry aliases (r122 era)
+export class BoxBufferGeometry extends BoxGeometry { }
+export class SphereBufferGeometry extends SphereGeometry { }
+export class PlaneBufferGeometry extends PlaneGeometry { }
+export class CylinderBufferGeometry extends CylinderGeometry { }
+export class ConeBufferGeometry extends ConeGeometry { }
+export class CircleBufferGeometry extends CircleGeometry { }
+export class TorusBufferGeometry extends TorusGeometry { }
+export class CapsuleBufferGeometry extends CapsuleGeometry { }
+
+export class Euler {
+  constructor(x = 0, y = 0, z = 0, order = 'XYZ') { this.x = x; this.y = y; this.z = z; this.order = order; this._order = order; this.isEuler = true; }
+  set(x, y, z, order) { this.x = x; this.y = y; this.z = z; if (order) { this.order = order; this._order = order; } return this; }
+  copy(e) { this.x = e.x; this.y = e.y; this.z = e.z; this.order = e.order || e._order || 'XYZ'; this._order = this.order; return this; }
+  clone() { return new Euler(this.x, this.y, this.z, this.order); }
+  reorder(o) { this.order = o; this._order = o; return this; }
+  setFromQuaternion(q, order) {
+    const x = q.x, y = q.y, z = q.z, w = q.w, o = order || this.order || 'XYZ';
+    if (o === 'YXZ') {
+      const ty = 2 * (w * y + x * z);
+      this.y = Math.asin(Math.max(-1, Math.min(1, ty)));
+      if (Math.abs(ty) < 0.9999999) { this.x = Math.atan2(-2 * (w * x - y * z), 1 - 2 * (x * x + y * y)); this.z = Math.atan2(-2 * (w * z - x * y), 1 - 2 * (y * y + z * z)); }
+      else { this.x = Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + z * z)); this.z = 0; }
+    } else {
+      const ty = 2 * (w * y - z * x);
+      this.y = Math.asin(Math.max(-1, Math.min(1, ty)));
+      if (Math.abs(ty) < 0.9999999) { this.x = Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)); this.z = Math.atan2(2 * (w * z + y * x), 1 - 2 * (y * y + z * z)); }
+      else { this.x = Math.atan2(-2 * (w * z - y * x), 1 - 2 * (x * x + z * z)); this.z = 0; }
+    }
+    this.order = o; this._order = o;
+    return this;
+  }
+  setFromRotationMatrix() { return this; }
 }
 
 export const WebGL1Renderer = WebGLRenderer;

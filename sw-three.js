@@ -6,6 +6,10 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {
   const u = e.request.url;
   const p = new URL(u).pathname;
+  if (/^https:\/\/unpkg\.com\/three@[^/]+\/examples\/jsm\/libs\/stats\.module\.js/.test(u)) {
+    e.respondWith(fetch('/games/cannon-fps/vendor/stats.module.js', { cache: 'no-store' }).then((r) => new Response(r.body, { headers: { 'Content-Type': 'application/javascript' } })));
+    return;
+  }
   if (/^https:\/\/unpkg\.com\/three@[^/]+\/build\/three\.module(\.min)?\.js/.test(u) || p.endsWith('/vendor/three.module.js') || p.endsWith('/vendor/three.module.min.js') || p === '/games/build/three.module.js') {
     e.respondWith(fetch('/games/three-compat/three.module.js', { cache: 'no-store' }).then((r) => new Response(r.body, {
       headers: { 'Content-Type': 'application/javascript' },
