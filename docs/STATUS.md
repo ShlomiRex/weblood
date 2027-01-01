@@ -229,3 +229,12 @@ by material kind / compile variants lazily), not scheduling.
 ## Optimization pass 21 — virgin-state reset skip (2027-01-01)
 First reset after load skips state.fill(0) (fresh wasm memory zero): afterGL 5.6-7 -> 0.0-0.2 ms; warm-tab headless load 31.8-33 ms.
 postopt2 snapshot archived.
+
+
+## Campaign concluded — user decision 2027-01-01
+Optimization campaign closed at the user's direction ("let's not redesign the shader for now, consider the goal finished").
+Beaten/tied: capacity 320k max N @60fps (beats three-instanced 288k), dynamic 10k 0.3 ms med / p95 0.4 / 0.16 MiB/frame,
+lights 8/64/256 (GL standard), soak flat, VRAM 11.36 vs 10.55 MB init / 11.58 vs 72.19 end, draw-call CPU 4-5x, gzip 3.3x,
+heap end 2.78 vs 75.78 MB, GPU 0.099 vs 0.496 ms, external same-N CPU 1.70 = 1.70.
+Accepted open items: load/TTF (headed Chrome 54-58 ms / 74-81 ms vs three 10-17 / 41-54; needs lazily-compiled per-family
+shader programs, deferred to avoid golden-hash risk) and legacy u_ld + WGSL light path (still 4; needs kernel view layout change).
