@@ -1,4 +1,4 @@
-# weblood ABI v28 (ECS exports + change ticks + states + app/plugin registry; legacy state layout unchanged since v24)
+# weblood ABI v29 (ECS exports + change ticks + states + app/plugin registry + plugin-gated schedule; legacy state layout unchanged since v24)
 
 The complete host ↔ kernel contract. Three sources must stay in sync:
 `kernel/scene/caps.blood` (source of truth), `host/web/wl.js` (`ABI` object), this file.
@@ -16,7 +16,7 @@ no objects, no callbacks. The kernel has zero host imports.
 
 | export | JS call | returns |
 |---|---|---|
-| `wl_version` | `wl_version()` | ABI version (28) |
+| `wl_version` | `wl_version()` | ABI version (29) |
 | `wl_reset` | `wl_reset(statePtr, stateLen, seed)` | — |
 | `wl_step` | `wl_step(statePtr, stateLen, inputPtr, inputLen, dt, geoPtr, geoLen)` | substeps run (also advances the animator) |
 | `wl_render` | `wl_render(statePtr, stateLen, viewPtr, viewLen, dlPtr, dlLen, geoPtr, geoLen)` | instance count (geo slice supplies per-mesh cull radius) |
@@ -190,13 +190,13 @@ unchanged at ABI 25). Mirrors live in `host/web/wl.js` (`ABI.ECS_*`), `host/web/
 | `wl_world_add(w, cap, e, comp) -> u32` | | add component with manifest defaults |
 | `wl_world_set(w, cap, e, comp, off, v) -> u32` / `wl_world_get(...) -> f32` | | field write/read |
 | `wl_world_alive_count(w) -> u32` | | live entity count |
-| `wl_app_init(a, cap)`, `wl_app_register_builtins(a, cap) -> u32`, `wl_app_set_enabled(a, cap, id, on) -> u32`, `wl_app_is_enabled(a, cap, id) -> u32`, `wl_app_enabled_count(a, cap) -> u32` | ABI 28 | App/plugin registry over a caller slice (`wl.ecs.app.floats(cap) = 8 + 2*cap`); builtin plugin `core` (id 1) owns the 4 kernel systems (`wl.ecs.genplugins.plugin_systems(1)`); no schedule gating wired yet |
+| `wl_app_init(a, cap)`, `wl_app_register_builtins(a, cap) -> u32`, `wl_app_set_enabled(a, cap, id, on) -> u32`, `wl_app_is_enabled(a, cap, id) -> u32`, `wl_app_enabled_count(a, cap) -> u32`, `wl_app_apply_state(a, cap, r) -> f32` | ABI 28/29 | App/plugin registry over a caller slice (`wl.ecs.app.floats(cap) = 8 + 2*cap`); builtin plugin `core` (id 1) owns the 4 kernel systems; `apply_state` writes `FLAG(2^23) | Σ 2^(id-1)` into `GameState.plugin_mask` and `wl_schedule_run` gates plugin-owned systems on it (mask 0 = all enabled) |
 | `wl_state_get(r) -> f32`, `wl_state_set(r, ev, to: f32) -> u32` | ABI 27 | read/change the GameState resource; `set` emits StateChanged (from→to) and returns 1 only when changed; `wl_schedule_run` skips systems whose manifest `run_if_state` != current state |
 | `wl_world_tick(w, cap, e, comp) -> f32` | ABI 26 | frame number of the last add/set of `comp` on `e` (0 = never); `wl_schedule_run` bumps the frame each run; generated queries have `q_<Name>_changed_{first,next,count}(w, cap, sinceFrame)` |
 | `wl_schedule_run(w, cap, res, ev, cmds, dt) -> u32` | | runs the generated schedule once + ages event rings |
 | `wl_extract(w, cap, out) -> u32`, `wl_extract_len() -> u32` | | RenderExtract **v1**: 8-float header `[version=2, alive_count, record_count, 0..]` followed by `record_count` records of `EXTRACT_STRIDE=12` floats `[mesh, material, x,y,z, qx,qy,qz,qw, sx,sy,sz]` for every live entity with Transform+MeshRef+Visibility, visible>0.5 and flags&1. Returns floats written. `wl_extract_len()` returns the record stride (12). |
 
 Region sizes (floats, cap = 65536):
-`world = 8 + 3*cap + cap*sum(comp_strides=64) + 2*cap*COMP_COUNT(13) = 6,094,856 f32 (~24.4 MB)` (VAL + HAS + TICK columns; 13 components incl. Touched, ABI 26);
+`world = 8 + 3*cap + cap*sum(comp_strides=64) + 2*cap*COMP_COUNT(13) = 6,094,856 f32 (~24.4 MB)` (VAL + HAS + TICK columns; 13 components incl. Touched, ABI 26); `resources = 8 + sum(res_strides=13)` (GameState stride 2: state + plugin_mask, ABI 29);
 `res = 8 + 16`; `events = 8 + Σ(2 + 2*1024*stride)` (`EVT_CAP = 1024`); `commands = 8 + 65536*5`.
 Component ids/strides/offsets: `kernel/ecs/gen/comp_ids.blood` (generated from `kernel/ecs/components.toml`).

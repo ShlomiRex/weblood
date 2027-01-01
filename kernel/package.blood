@@ -16,5 +16,5 @@ Package {
     ]
     caps: []
     test_caps: []
-    ffi: Ffi { symbols: ["wl_version", "wl_reset", "wl_step", "wl_render", "wl_geo_build", "wl_gltf_load", "wl_hero", "wl_spawn", "wl_despawn", "wl_reset_zeroed", "wl_root", "wl_ecs_init", "wl_world_spawn_bundle", "wl_world_despawn", "wl_world_add", "wl_world_set", "wl_world_get", "wl_world_tick", "wl_world_alive_count", "wl_schedule_run", "wl_extract", "wl_extract_len", "wl_state_get", "wl_state_set", "wl_app_init", "wl_app_register_builtins", "wl_app_set_enabled", "wl_app_is_enabled", "wl_app_enabled_count"] }
+    ffi: Ffi { symbols: ["wl_version", "wl_reset", "wl_step", "wl_render", "wl_geo_build", "wl_gltf_load", "wl_hero", "wl_spawn", "wl_despawn", "wl_reset_zeroed", "wl_root", "wl_ecs_init", "wl_world_spawn_bundle", "wl_world_despawn", "wl_world_add", "wl_world_set", "wl_world_get", "wl_world_tick", "wl_world_alive_count", "wl_schedule_run", "wl_extract", "wl_extract_len", "wl_state_get", "wl_state_set", "wl_app_init", "wl_app_register_builtins", "wl_app_set_enabled", "wl_app_is_enabled", "wl_app_enabled_count", "wl_app_apply_state"] }
 }

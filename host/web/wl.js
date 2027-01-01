@@ -16,7 +16,7 @@ const _fsin = (x) => { let r = x - 6.2831853 * Math.trunc(x * 0.15915494); if (r
 const _fcos = (x) => _fsin(x + 1.5707963);
 
 export const ABI = {
-  VERSION: 28,
+  VERSION: 29,
   // ABI 25 ECS regions (allocated lazily by ecsLoad(); mirrors kernel/ecs constants)
   ECS_CAP: 65536,
   ECS_EVT_CAP: 1024,

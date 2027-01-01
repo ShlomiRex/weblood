@@ -14,7 +14,7 @@ namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 28u32 }
+pub fn version() -> u32 { 29u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).
@@ -294,6 +294,12 @@ pub fn wl_app_is_enabled(a: [f32], cap: f32, id: f32) -> u32 {
 @export("wl_app_enabled_count")
 pub fn wl_app_enabled_count(a: [f32], cap: f32) -> u32 { wl.ecs.app.enabled_count(a, cap.to_u64()).to_u32() }
 
+/// Copies the app enable mask into GameState.plugin_mask so schedule.run gates plugin systems (ABI 29).
+@export("wl_app_apply_state")
+pub fn wl_app_apply_state(a: [f32], cap: f32, mut r: [f32]) -> f32 {
+    wl.ecs.app.apply_to_state(a, cap.to_u64(), mut r)
+}
+
 /// Application state helpers (P1.4, ABI 27).
 @export("wl_state_get")
 pub fn wl_state_get(r: [f32]) -> f32 { wl.ecs.state.get(r) }
@@ -337,6 +343,10 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         assert wl_app_set_enabled(mut app, 8.0f32, 1.0f32, 0.0f32) == 1u32
         assert wl_app_enabled_count(app, 8.0f32) == 0u32
         assert wl_app_set_enabled(mut app, 8.0f32, 99.0f32, 1.0f32) == 0u32
+        assert wl_app_set_enabled(mut app, 8.0f32, 1.0f32, 1.0f32) == 1u32
+        assert wl_app_apply_state(app, 8.0f32, mut r) >= 8388608.0
+        assert wl.ecs.state.plugin_mask(r) >= 8388608.0
+        wl.ecs.state.set_plugin_mask(mut r, 0.0)
         assert wl_state_get(r) == 0.0
         assert wl_schedule_run(mut w, cap.to_f32(), mut r, mut ev, mut q, 0.5) == 3u32
         assert wl_state_set(mut r, mut ev, 1.0) == 1u32
@@ -354,6 +364,6 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 1u32
         assert wl_world_alive_count(w) == 0u32
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 0u32
-        assert version() == 28u32
+        assert version() == 29u32
     }
 }

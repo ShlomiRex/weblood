@@ -2,7 +2,7 @@
  "schema": "weblood.agent.api-index/1",
  "generatedAt": "deterministic (no timestamp)",
  "generator": "scripts/gen-agent-docs.mjs",
- "abiVersion": 28,
+ "abiVersion": 29,
  "kernel": {
   "exports": [
    {
@@ -156,6 +156,12 @@
     "returns": "u32"
    },
    {
+    "name": "wl_app_apply_state",
+    "bloodName": "wl_app_apply_state",
+    "params": "a: [f32], cap: f32, mut r: [f32]",
+    "returns": "f32"
+   },
+   {
     "name": "wl_state_get",
     "bloodName": "wl_state_get",
     "params": "r: [f32]",
@@ -182,7 +188,7 @@
   ],
   "wasm": "host/web/wl.wasm",
   "zeroImports": true,
-  "sizeBytes": 87519
+  "sizeBytes": 88339
  },
  "host": {
   "module": "host/web/wl.js",
