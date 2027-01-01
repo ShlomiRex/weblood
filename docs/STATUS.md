@@ -224,3 +224,8 @@ Tried KHR_parallel_shader_compile: link early in initGL, defer status+uniform-lo
 so compile overlaps texture/VAO setup. Measured initGL 25-36 ms / afterGL 30-41 ms / load 63-86 (worse/noisier than prior 40-42);
 no gain observed, reverted to committed host. Conclusion: target 4 needs actual GLSL size reduction (split the big PBR fragment shader
 by material kind / compile variants lazily), not scheduling.
+
+
+## Optimization pass 21 — virgin-state reset skip (2027-01-01)
+First reset after load skips state.fill(0) (fresh wasm memory zero): afterGL 5.6-7 -> 0.0-0.2 ms; warm-tab headless load 31.8-33 ms.
+postopt2 snapshot archived.

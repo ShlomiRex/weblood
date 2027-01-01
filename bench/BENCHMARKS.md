@@ -686,3 +686,12 @@ three defers into first render; weblood's TTF (74-81) is still slower than three
   (opt-in batch API only; default render path untouched, goldens unaffected).
 - be10 (10k Euler batch + render, fresh tabs x2): **0.3 ms med / p95 0.4** — matches three r160 InstancedMesh 10k median (0.3),
   p95 1.6-4.1 -> 4-10x tighter, bytes/frame 0.16 MiB vs 0.61 MiB (3.8x less). Target 2 met on p95 + bytes, median tied.
+
+
+### Optimization pass 21 — skip first state fill(0) (+ postopt2 full-suite snapshot)
+- reset(): the first reset after load skips the 77.6 MB state.fill(0) (fresh wasm memory is already zero); later resets still fill.
+  afterGL: 5.6-7 ms -> 0.0-0.2 ms (40.9 ms under memory pressure in postopt2 run). Headless load after: 31.8-33 ms warm tabs
+  (fetch 5-6, instantiate 0.5-0.7, preGL 0.1-0.5, initGL 24.7-26.2).
+- postopt2 full-suite snapshot archived (bench/results/2027-01-01-postopt2-{blood,three}.json): drawcalls 500 0.1 vs 0.3, 2000 0.2 vs 0.9;
+  WebGL init 11.36 vs 10.55; WebGL end 11.58 vs 72.19; heap init 3.06 vs 10.07; heap end 2.78 vs 75.78; soak resident 0.31 flat;
+  GPU instanced 0.099 ms @2048 vs 0.496 @10k.

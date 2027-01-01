@@ -82,6 +82,7 @@ export class Weblood {
       w.refreshViews();     // memory may have moved; regions live in wasm linear memory
       w.initGL(w.canvas);   // rebuild program, buffers, VAOs from the same geo region
     });
+    w._stateVirgin = true;
     w.reset(opts.seed ?? 1);
     if (w.loadTiming) { w.loadTiming.initGLMs = +(w._tGL3 - w._tGL0).toFixed(1); w.loadTiming.afterGLMs = +(performance.now() - w._tGL3).toFixed(1); delete w._tGL3; delete w._tGL0; }
     return w;
@@ -265,7 +266,11 @@ export class Weblood {
   }
 
   /** Fresh world (also reachable with the restart key bit). */
-  reset(seed = 1) { this.state.fill(0); if (this.e.wl_reset_zeroed) this.e.wl_reset_zeroed(this.sp, ABI.STATE_FLOATS, seed); else this.e.wl_reset(this.sp, ABI.STATE_FLOATS, seed); }
+  reset(seed = 1) {
+    // fresh wasm memory is already zero: the first reset skips the 77 MB fill(0)
+    if (!this._stateVirgin) this.state.fill(0); this._stateVirgin = false;
+    if (this.e.wl_reset_zeroed) this.e.wl_reset_zeroed(this.sp, ABI.STATE_FLOATS, seed); else this.e.wl_reset(this.sp, ABI.STATE_FLOATS, seed);
+  }
 
   /** Demo hook: player entity uses `mesh` at uniform `scale` (white tint). */
   hero(mesh, scale) { return this.e.wl_hero(this.sp, ABI.STATE_FLOATS, mesh, scale) >>> 0; }
