@@ -255,7 +255,8 @@
   "exports": [
    "ABI",
    "Weblood",
-   "ecsInit"
+   "ecsInit",
+   "mirrorExtract"
   ],
   "methods": [
    "refreshViews",

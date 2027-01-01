@@ -48,4 +48,4 @@ Wasm: `host/web/wl.wasm` — zero imports, export allow-list checked by `tests/a
 
 Slices cross as `(ptr i32, len i32)` pairs (f32 element counts; `[u8]` byte counts). Host helpers: `host/web/wl.js` `WeBlood.load(canvas)`, `ecsInit(w, cap)` (allocates ECS regions, returns typed views + wrappers: `spawn/despawn/add/set/get/alive/run/extract`).
 
-Host module exports: `ABI`, `Weblood`, `ecsInit`.
+Host module exports: `ABI`, `Weblood`, `ecsInit`, `mirrorExtract`.

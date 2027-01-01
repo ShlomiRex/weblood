@@ -3990,3 +3990,29 @@ export function ecsInit(w, cap = 4096) {
   w.ecs = ecs;
   return ecs;
 }
+
+// P2.1 host phase consumption: mirror RenderExtract v3 records into host draws in phase order
+// (kernel groups records opaque → transparent → overlay and reports counts in ex.phases).
+// `ids` is a caller-owned array reused across frames; pass phase = 'opaque'|'transparent'|'overlay'
+// to draw only that pass. Returns the extract object.
+export function mirrorExtract(w, ex, ids, phase) {
+  const rec = ex.rec, p = ex.phases;
+  const order = phase ? [phase] : ['opaque', 'transparent', 'overlay'];
+  let base = 0;
+  for (const ph of ['opaque', 'transparent', 'overlay']) {
+    const cnt = p[ph] | 0;
+    if (!phase || phase === ph) {
+      for (let k = 0; k < cnt; k++) {
+        const i = base + k, o = i * 12;
+        const mesh = rec[o] | 0, x = rec[o + 2], y = rec[o + 3], z = rec[o + 4];
+        let id = ids[i];
+        if (id === undefined) { id = w.spawn(mesh, x, y, z, 1); ids[i] = id; }
+        w.setPos(id, x, y, z);
+        w.setQuat(id, rec[o + 5], rec[o + 6], rec[o + 7], rec[o + 8]);
+        w.setScale(id, rec[o + 9], rec[o + 10], rec[o + 11]);
+      }
+    }
+    base += cnt;
+  }
+  return ex;
+}

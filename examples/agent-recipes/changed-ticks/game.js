@@ -1,7 +1,7 @@
 // Recipe: changed-ticks — states (GameState + run_if_state) and per-component change ticks (W7.3).
 // 40 initial Crate entities; while GameState == 1 (Playing) a new crate spawns every 30 frames up to 120;
 // every 240 frames the state toggles 1 <-> 0 so you can read the schedule gating behavior in the probe.
-import { Weblood, ecsInit } from '../../../host/web/wl.js';
+import { Weblood, ecsInit, mirrorExtract } from '../../../host/web/wl.js';
 
 const canvas = document.getElementById('view');
 const hud = document.getElementById('hud');
@@ -31,14 +31,8 @@ function frame() {
     if (frames % 30 === 0 && handles.length < 120 && ecs.getState() === 1) spawnCrate(handles.length);
     if (frames % 240 === 0 && frames > 0) ecs.setState(ecs.getState() === 1 ? 0 : 1);
     ecs.run(1 / 60);
-    const ex = ecs.extract(), rec = ex.rec, cnt = ex.count;
-    for (let i = 0; i < cnt; i++) {
-      const o = i * 12, mesh = rec[o] | 0, x = rec[o + 2], y = rec[o + 3], z = rec[o + 4];
-      let id = mirrorIds[i];
-      if (id === undefined) { id = w.spawn(mesh, x, y, z, 1); mirrorIds[i] = id; }
-      w.setPos(id, x, y, z); w.setScale(id, rec[o + 9], rec[o + 10], rec[o + 11]);
-      w.setQuat(id, rec[o + 5], rec[o + 6], rec[o + 7], rec[o + 8]);
-    }
+    const ex = ecs.extract(), cnt = ex.count;
+    mirrorExtract(w, ex, mirrorIds);
     const t = performance.now() * 0.001;
     w.setCamera([Math.sin(t * 0.25) * 10, 4.5, Math.cos(t * 0.25) * 10], [0, 0, 0], [0, 1, 0], 1.0472, 0.1, 100);
     w.step(1 / 60); w.render();
