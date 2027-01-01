@@ -21,6 +21,13 @@ assert.equal(code, 2, 'unknown command exits 2');
 const tmp = path.join(os.tmpdir(), 'wl-new-' + process.pid);
 // --template orbit uses the OrbitControls recipe
 const tmpO = path.join(os.tmpdir(), 'wl-new-orbit-' + process.pid);
+// --template inspector includes the HUD import
+const tmpI = path.join(os.tmpdir(), 'wl-new-insp-' + process.pid);
+fs.rmSync(tmpI, { recursive: true, force: true });
+execFileSync(process.execPath, ['tools/weblood.mjs', 'new', 'insp-demo', '--out', tmpI, '--template', 'inspector'], { stdio: 'pipe' });
+assert(fs.readFileSync(path.join(tmpI, 'game.js'), 'utf8').includes('InspectorHud'), 'inspector template game.js');
+assert(fs.readFileSync(path.join(tmpI, 'game.js'), 'utf8').includes('insp-demo'), 'inspector template name substituted');
+fs.rmSync(tmpI, { recursive: true, force: true });
 fs.rmSync(tmpO, { recursive: true, force: true });
 execFileSync(process.execPath, ['tools/weblood.mjs', 'new', 'orbit-demo', '--out', tmpO, '--template', 'orbit'], { stdio: 'pipe' });
 assert(fs.readFileSync(path.join(tmpO, 'game.js'), 'utf8').includes('OrbitControls'), 'orbit template game.js');

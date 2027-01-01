@@ -19,7 +19,7 @@ const abi = Number((fs.readFileSync(path.join(ROOT, 'host/web/wl.js'), 'utf8').m
 const HELP = `weblood — Blood-native web engine toolkit (ABI ${abi})
 usage: weblood <command> [args]
   version                        print ABI + kernel info
-  new <name> [--out <dir>] [--template minimal|orbit]   scaffold a runnable project + run gen_ecs --dir
+  new <name> [--out <dir>] [--template minimal|orbit|inspector]   scaffold a runnable project + run gen_ecs --dir
   scan <dir> [--json]            static three.js compatibility scanner
   convert <dir> --out <dir>      conversion report + B2 scaffold (--mode report|scaffold)
   three <dir> [--dry-run]        make an unmodified three.js project playable on weblood (B0)
@@ -73,7 +73,7 @@ if (cmd === 'new') {
   const name = rest.filter((a, i) => !a.startsWith('--') && rest[i - 1] !== '--out')[0];
   if (!name || !/^[a-z0-9][a-z0-9-]*$/.test(name)) { console.error('weblood new: name must be lowercase [a-z0-9-]'); process.exit(2); }
   const tpl = optVal('--template') || 'minimal';
-  if (!['minimal', 'orbit'].includes(tpl)) { console.error('weblood new: unknown template "' + tpl + '" (minimal | orbit)'); process.exit(2); }
+  if (!['minimal', 'orbit', 'inspector'].includes(tpl)) { console.error('weblood new: unknown template "' + tpl + '" (minimal | orbit | inspector)'); process.exit(2); }
   const outOpt = optVal('--out');
   const out = outOpt ? path.resolve(outOpt) : path.join(ROOT, 'games', name);
   if (fs.existsSync(out) && fs.readdirSync(out).length) { console.error('weblood new: target not empty: ' + out); process.exit(2); }
