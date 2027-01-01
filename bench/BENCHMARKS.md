@@ -703,30 +703,44 @@ three defers into first render; weblood's TTF (74-81) is still slower than three
   GPU instanced 0.099 ms @2048 vs 0.496 @10k.
 
 
-## FINAL TL;DR — optimization campaign vs three.js r160
-```
-weblood optimization campaign vs three.js r160 (same M1, same protocol, 1280x720 DPR=1, paired fresh tabs)
+## FINAL TL;DR — optimization campaign vs three.js r160 (R>=5, 2027-01-02)
 
-WHAT WE BEAT / TIE (before -> after):
-- Entity capacity (external webgl-engine-bench cubes, headed Chromium):
-  weblood 4,096 -> 320,000 max N @60fps. Beats three-instanced 288,000 (now 320k = 1.11x), ties littlejs-instanced 288k, 91% of playcanvas 352k.
-  (how: ENT_CAP 4096->524288 + TEXTURE_2D_ARRAY static store + bulk batch API; 78x more instances.)
-- Dynamic instancing 10k rewrite (campaign be10): 1.4 ms -> 0.3 ms median / p95 0.4, 0.16 MiB/frame.
-  vs three InstancedMesh 0.3 ms med / p95 1.6-4.1 / 0.61 MiB -> median TIE, p95 4-10x better, bytes 3.8x less.
-- Point lights: 4 -> 8/8, 64/64, 256/256 applied (GL standard path). Three reference handles 256.
-  (legacy u_ld shader variants + WGSL host still cap at 4 - partial.)
-- Draw-call CPU: 500 meshes 0.1 vs 0.3 ms (2 vs 416 calls), 2000 meshes 0.2 vs 0.9 (3 vs 1029 calls) - 4-5x faster, 200-340x fewer calls.
-- VRAM proxy (webgl-memory): init 42.55 -> 11.36 MB vs three 10.55 MB; end-of-suite 11.58 vs 72.19 MB.
-- JS heap: init 3.06 vs 10.07 MB; end 2.78 vs 75.78 MB (-96%).
-- Arena churn/soak: resident 0.25-0.31 MB flat across 4 samples (was growing) with dispose/free API.
-- GPU timer: 0.099 ms @2048 vs three 0.496 ms @10k.
-- Payload: 79 KB gzip vs 258 KB gzip (3.3x smaller).
-- Same-N external ref: render CPU 1.70 vs three-instanced 1.70 ms (tie), and weblood reaches 320k @60fps.
+Protocol: bench/campaign.html?engine=blood|three, 1280x720 DPR=1, headless Chromium 158, GPU `ANGLE (Apple, ANGLE Metal Renderer:
+Apple M1, Unspecified Version)`; 5 rounds, fresh tab per run, order-balanced (odd rounds blood first, even rounds three first).
+Raw JSON: bench/results/2027-01-02-r{1..5}-{blood,three}.json. Values are median across rounds of the per-run median (p95 likewise).
 
-STILL OPEN (honest):
-- Load/TTF: headed Chrome warm load 54-58 ms vs three 10-17 ms; TTF 74-81 vs 41-54. afterGL is now ~0.1 ms; the gap is initGL ~25-37 ms compiling the big PBR fragment shader (three defers/splits programs). Needs a leaner PBR base shader (not a small tweak); kind-splitting doesn't help (standard path dominates).
-- Legacy u_ld shader variants + WGSL host still 4 lights (GL standard path is 256).
+| metric | weblood | three r160 | ratio |
+|---|---|---|---|
+| load (ms) | 40.7 (r1 cold 94.3) | 15.8 | 2.6x slower |
+| time to first frame (ms) | 51.7 | 52.7 | tie |
+| initGL compile (ms) | 33.3 | (deferred to first render) | open (K8) |
+| 500 meshes CPU med / p95 (ms) | 0.1 / 0.2 | 0.4 / 0.5 | 4.0x faster |
+| 500 meshes draw calls | 2 | 416 | 208x fewer |
+| 2000 meshes CPU med / p95 (ms) | 0.2 / 0.2 | 1.0 / 1.2 | 5.0x faster |
+| 2000 meshes draw calls | 3 | 1029 | 343x fewer |
+| dynamic rewrite 4096 (w) / 10000 (t) med / p95 (ms) | 0.3 / 0.5 | 0.3 / 1.9 | median tie, p95 3.8x tighter |
+| dynamic 10000 batch+render (`be10`, separate probe) med / p95 | 0.3 / 0.4 (0.16 MiB/f) | 0.3 / 1.6-4.1 (0.61 MiB/f) | median tie, p95 4-10x tighter, 3.8x less upload |
+| 8 point lights applied / CPU | 8 / 0.0 ms | 8 / 0.0 ms | tie (weblood GL standard path caps at 256: 8/64/256 probes all applied) |
+| GPU timer (ms) | 0.240 @2048 entities | 0.517 @10000 instanced | 2.2x faster (N differs, stated) |
+| WebGL VRAM proxy after init (MB) | 11.36 | 10.55 | +7.7% |
+| WebGL VRAM proxy after suite (MB) | 11.58 | 72.19 | 6.2x less |
+| JS heap after suite (MB) | 7.1 median (3.3-75.7 across tabs) | 82.9 | noisy metric (K2 GC timing); earlier R=1 2.78 vs 75.78 |
+| soak resident (MB) | 0.31 flat x5 | n/a | flat (was grow-only) |
 
-State: kernel 63,500 B (<=64KB gate), ABI 24, pins 55/55 green, checksum 16367279243278034440, GL/native goldens unchanged, games unmodified and running (Turbo 0 errors), 25-scenario paired suite 25/25.
+External webgl-engine-bench cubes ramp (headed Chromium 153, quick, 3 runs after hybrid-trig fix, results 2027-01-01T12-*-hybridtrig*-quick.json):
+| scene | max N @60fps (3 runs) | render CPU @5k (ms) | sim (ms) |
+|---|---|---|---|
+| weblood | **288,000 / 288,000 / 288,000** | 1.50 / 1.35 / 1.70 | 0.30 / 0.40 / 0.50 |
+| three-instanced | 256,000 / 256,000 / 256,000 | 1.50 / 1.60 / 1.45 | 0.40 / 0.30 / 0.20 |
+| littlejs-instanced | 288,000 / 256,000 / 256,000 | 1.35 / 1.60 / 1.30 | 0.60 / 0.60 / 0.60 |
+| playcanvas-instanced | 320,000 / 320,000 / 288,000 | 1.50 / 1.50 / 1.00 | 0.40 / 0.30 / 0.20 |
+| littlejs | 60,000 / 64,000 / 64,000 | 2.40 / 1.00 / 1.10 | 3.50 / 1.95 / 2.15 |
+| three-mesh | 11,000 / 12,000 / 13,000 | 10.60 / 9.20 / 8.70 | 0.10 |
+Note: the machine throttles between runs (pre-fix runs had weblood 256,000 x3 with three-instanced 288,000; playcanvas ranged 288-384k
+across the session) — within-run comparison is the valid one: weblood >= three-instanced in all 3 post-fix runs (288k vs 256k) at
+tied/better ref-N CPU, and 90-100% of playcanvas.
 
-```
+STILL OPEN (honest, recorded in GAPS K8/K9): load/TTF needs lazily compiled per-material-family shader programs (deferred by user);
+legacy u_ld material kinds + WGSL host point lights still cap at 4 (GL standard path is 256).
+State: kernel 63,500 B (<=64 KB), ABI 24, pins 55/55, checksum 16367279243278034440, GL golden 0xd6939835f4fba2af, native golden
+0x92cd3d0bb5ac71bd match=YES.

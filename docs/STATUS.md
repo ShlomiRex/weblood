@@ -256,3 +256,12 @@ Pass-20 polynomial trig regressed large-N batch loops (~10% at 256k; external ma
 Math.sin/cos restored for n > 32768, polynomial kept for n <= 32768 (10k stays 0.3 ms). External cubes ramp after:
 3 runs weblood 288,000 / 288,000 / 288,000 (three-instanced 256,000 x3; playcanvas 288-320k; littlejs-instanced 256-288k),
 ref-N CPU 1.50/1.35/1.70 vs three-instanced 1.50/1.60/1.45, sim 0.30-0.50 vs 0.20-0.40.
+
+
+## Quick-wins goal, item 1 — R>=5 re-verification (2027-01-02)
+Ran bench/campaign.html R=5 order-balanced fresh tabs both engines (archived bench/results/2027-01-02-r{1..5}-{blood,three}.json; GPU
+ANGLE Metal M1, 1280x720 DPR=1). Medians: dc500 0.1 vs 0.4 ms (2 vs 416 calls), dc2000 0.2 vs 1.0 ms (3 vs 1029), dynamic 0.3 vs 0.3 ms
+(p95 0.5 vs 1.9), GPU 0.240 vs 0.517 ms, VRAM 11.36 vs 10.55 init / 11.58 vs 72.19 end, soak 0.31 flat; load 40.7 vs 15.8 ms, TTF 51.7 vs
+52.7 (tie). JS heap noisy across tabs (7.1 med, 3.3-75.7) — K2 GC variance, noted. External cubes ramp re-run after hybrid-trig fix:
+weblood 288,000 x3 vs three-instanced 256,000 x3 (ref CPU parity 1.35-1.70 vs 1.45-1.60), 90-100% of playcanvas. FINAL TL;DR rewritten.
+Pins 55/55 green, goldens match, games unmodified.
