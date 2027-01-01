@@ -332,3 +332,7 @@ Both unmodified games verified: games-fps weblood 692 frames/30 s 0 errors 0 gap
 frames/30 s 0 errors 0 gaps GL err 0. Paired bench bench/games.html/game-frame.html protocol R=3 200-frame
 blocks: games-fps CPU med 4.3 vs 3.4 ms (1.26x slower) but calls 2 vs 4, VRAM 5.5 vs 23.5 MB, heap 22.2 vs
 29.9 MB; cannon-fps CPU 0.6 vs 0.7 ms, calls 2 vs 16, VRAM 4.8 vs 31.6 MB. Raw bench/results/2027-01-02-games-*.json.
+
+## Game challenge — GPU pass (2027-01-02)
+GPU timer (EXT_disjoint_timer_query_webgl2): games-fps 0.652 vs 1.076 ms (0.61x), cannon-fps 0.477 vs 1.120 ms
+(0.43x) — weblood faster on GPU. CPU same pass: games-fps 4.4 vs 3.7 (1.19x slower, shim sync), cannon-fps par.

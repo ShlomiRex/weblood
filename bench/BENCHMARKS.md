@@ -774,3 +774,19 @@ Honest TL;DR of the game batch:
   with drain; do not over-read small deltas).
 - Approximations: games-fps baseColor texture + directional shadows not applied on weblood; cannon-fps
   spotlight is an omni point-light approximation and legacy r122 light units are approximated.
+
+### GPU timer pass (EXT_disjoint_timer_query_webgl2, same order-balanced protocol)
+
+TIME_ELAPSED query wrapped around each rAF frame submit inside bench/game-frame.html (199-200 valid samples/block,
+GPU_DISJOINT_EXT checked). Headless ANGLE Metal M1; 1280x720 DPR 1.
+
+| game | side | GPU med ms | GPU p95 ms | CPU med ms (this pass) |
+|---|---|---|---|---|
+| games-fps | weblood | 0.652 | 2.18 | 4.4 |
+| | three r160 | 1.076 | 3.24 | 3.7 |
+| | ratio | **0.61 x (weblood faster)** | 0.67 x | 1.19 x (three faster) |
+| cannon-fps | weblood | 0.477 | 2.94 | 0.8 |
+| | three r122 | 1.120 | 3.07 | 0.8 |
+| | ratio | **0.43 x (weblood faster)** | 0.96 x | 1.0 (par) |
+
+Load/TTF: not instrumented by the game probe in this run (n/a; engine-load numbers are in the campaign section above).

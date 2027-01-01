@@ -10,7 +10,7 @@
   const probe = window.__probe = {
     game, frames: 0, samples: [], block: [], recording: false, blockFrames: 200, blockNo: 0, blockDone: false,
     calls: 0, tris: 0, frameCalls: 0, frameTris: 0, glMs: 0, cpuMs: 0, info: {}, ready: false, err: null,
-    lastFrameStart: 0, frameMs: []
+    lastFrameStart: 0, frameMs: [], gpuResults: [], timerExt: null,
   };
   // WebGL context interceptor: ACCUMULATE time around draw calls + counts, per frame (rAF boundary).
   const P = WebGL2RenderingContext.prototype;
@@ -36,7 +36,7 @@
       const og = ctx.getError.bind(ctx);
       ctx.getError = function () { const e = og(); if (e) probe.glerr = e; return e; };
     }
-    probe.gl = ctx;
+    probe.gl = ctx; try { probe.timerExt = ctx.getExtension('EXT_disjoint_timer_query_webgl2'); } catch (e) { probe.timerExt = null; }
     // webgl-memory VRAM proxy (vendored) — load lazily
     return ctx;
   };
@@ -61,8 +61,28 @@
       }
       probe.lastFrameStart = now;
       const c0 = performance.now();
+      // GPU timer: TIME_ELAPSED query around the whole frame submit (EXT_disjoint_timer_query_webgl2)
+      let gq = null;
+      const gl = probe.gl, ext = probe.timerExt;
+      if (gl && ext) { try { gq = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, gq); probe._pendingGpu = probe._pendingGpu || []; probe._pendingGpu.push(gq); } catch (e) { gq = null; } }
       try { return cb(t); } catch (e) { probe.err = String(e && (e.stack || e)); throw e; }
-      finally { probe.cpuMs += performance.now() - c0; }
+      finally {
+        probe.cpuMs += performance.now() - c0;
+        if (gq && ext) { try { gl.endQuery(ext.TIME_ELAPSED_EXT); } catch (e) {} }
+        if (gl && ext && probe._pendingGpu) {
+          const qs = probe._pendingGpu; const keep = [];
+          for (const q of qs) {
+            try {
+              if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE) && !gl.getParameter(ext.GPU_DISJOINT_EXT)) {
+                const ns = gl.getQueryParameter(q, gl.QUERY_RESULT);
+                if (probe.recording) probe.gpuResults.push(+(ns / 1e6).toFixed(4));
+                gl.deleteQuery(q);
+              } else keep.push(q);
+            } catch (e) {}
+          }
+          probe._pendingGpu = keep;
+        }
+      }
     });
   };
   // Interception for engines that call gl.finish/readPixels drain
@@ -72,13 +92,17 @@
     try { gl.finish(); const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } catch (e) {}
     return performance.now() - t0;
   };
-  probe.startBlock = function (n, blockNo) { probe.block = []; probe.blockFrames = n || 200; probe.blockNo = blockNo || 0; probe.blockDone = false; probe.recording = true; };
+  probe.startBlock = function (n, blockNo) { probe.block = []; probe.gpuResults = []; probe.blockFrames = n || 200; probe.blockNo = blockNo || 0; probe.blockDone = false; probe.recording = true; };
   probe.collect = function () {
     const s = probe.block.slice().sort((a, b) => a - b);
     const q = (p) => s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : null;
     return {
       game, frames: probe.frames, n: s.length, med: q(0.5), p95: q(0.95), mean: s.length ? +(s.reduce((a, b) => a + b, 0) / s.length).toFixed(3) : null,
       calls: probe.calls, tris: probe.tris, err: probe.err, glerr: probe.glerr || 0,
+      gpuMedMs: (() => { const g = probe.gpuResults.slice().sort((a, b) => a - b); return g.length ? g[Math.floor(g.length / 2)] : null; })(),
+      gpuP95Ms: (() => { const g = probe.gpuResults.slice().sort((a, b) => a - b); return g.length ? g[Math.min(g.length - 1, Math.floor(0.95 * g.length))] : null; })(),
+      gpuN: probe.gpuResults.length,
+      timerExt: !!probe.timerExt,
       heapMB: (performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(2) : null),
       vram: (() => { try { const gl = probe.gl; if (!gl) return null; const ext = gl.getExtension('GMAN_webgl_memory'); if (ext) { const i = ext.getMemoryInfo(); return +(i.memory.total / 1048576).toFixed(2); } } catch (e) {} return null; })(),
       gpu: (() => { try { const d = probe.gl.getExtension('WEBGL_debug_renderer_info'); return d ? probe.gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })(),

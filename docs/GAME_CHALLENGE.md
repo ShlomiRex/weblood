@@ -740,3 +740,9 @@ Shim/host gaps closed for these games:
 - Candidate notes: batch games delivered are three.js games-fps (r160 first-person world + Octree physics)
   and pmndrs cannon-es threejs_fps (r122 old-API + cannon-es physics, 15-16 draw calls); see the sections
   above for the per-candidate feasibility notes.
+
+### GPU timer pass + final combined verdict (2027-01-02)
+With EXT_disjoint_timer_query_webgl2 added to bench/game-frame.html: games-fps GPU med 0.652 ms (weblood) vs
+1.076 ms (three r160) = 0.61x; cannon-fps GPU med 0.477 vs 1.120 ms = 0.43x. CPU in the same pass reproduced:
+games-fps 4.4 vs 3.7 ms (weblood 1.19x slower CPU), cannon-fps 0.8 vs 0.8 ms (par). Play URLs accept the
+?game=<name>&mode=play pattern (verified fresh: games-fps 180 frames, cannon-fps 220 frames, 0 errors).

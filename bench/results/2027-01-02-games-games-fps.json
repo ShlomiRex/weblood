@@ -109,5 +109,78 @@
    },
    "ratioBloodOverThreeCpuMed": 1.26
   }
+ },
+ "gpuPass": {
+  "protocol": "EXT_disjoint_timer_query_webgl2 TIME_ELAPSED around each rAF frame submit, R=3 order-balanced 200-frame blocks",
+  "blocks": [
+   {
+    "round": 0,
+    "side": "blood",
+    "cpuMed": 4.5,
+    "cpuP95": 5.8,
+    "gpuMedMs": 0.6615,
+    "gpuP95Ms": 2.1241,
+    "gpuN": 199
+   },
+   {
+    "round": 0,
+    "side": "three",
+    "cpuMed": 3.6,
+    "cpuP95": 5.8,
+    "gpuMedMs": 1.0838,
+    "gpuP95Ms": 3.2435,
+    "gpuN": 199
+   },
+   {
+    "round": 1,
+    "side": "three",
+    "cpuMed": 3.9,
+    "cpuP95": 5.2,
+    "gpuMedMs": 1.076,
+    "gpuP95Ms": 3.4915,
+    "gpuN": 199
+   },
+   {
+    "round": 1,
+    "side": "blood",
+    "cpuMed": 4.4,
+    "cpuP95": 6.2,
+    "gpuMedMs": 0.652,
+    "gpuP95Ms": 2.1794,
+    "gpuN": 199
+   },
+   {
+    "round": 2,
+    "side": "blood",
+    "cpuMed": 4.3,
+    "cpuP95": 5.5,
+    "gpuMedMs": 0.6485,
+    "gpuP95Ms": 2.3555,
+    "gpuN": 199
+   },
+   {
+    "round": 2,
+    "side": "three",
+    "cpuMed": 3.7,
+    "cpuP95": 4.8,
+    "gpuMedMs": 1.0723,
+    "gpuP95Ms": 2.8125,
+    "gpuN": 199
+   }
+  ],
+  "medianOfRounds": {
+   "blood": {
+    "gpuMedMs": 0.652,
+    "gpuP95Ms": 2.1794,
+    "cpuMed": 4.4
+   },
+   "three": {
+    "gpuMedMs": 1.076,
+    "gpuP95Ms": 3.2435,
+    "cpuMed": 3.7
+   },
+   "ratioBloodOverThreeGpu": 0.606,
+   "ratioBloodOverThreeCpu": 1.19
+  }
  }
 }
