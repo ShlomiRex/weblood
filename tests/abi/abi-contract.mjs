@@ -179,7 +179,34 @@ ok(e.wl_schedule_run(wp, worldFloats, cap, rp, resFloats, ep, evtFloats, qp, cmd
   // ABI 31: world snapshot/restore
   const snapP = allocF32(worldFloats);
   const vBefore = e.wl_world_get(wp, worldFloats, cap, pe, 0, 0);
-  ok(e.wl_world_snapshot(wp, worldFloats, cap, snapP, worldFloats) === 1, 'snapshot world');
+  // ABI 31 format: RenderExtract v3 phase buckets (opaque / transparent / overlay) through the ABI
+{
+  const wc = 8, wf = 8 + wc * (3 + 64 + 2 * A.ECS_COMP_COUNT);
+  const w2 = allocF32(wf), r2 = allocF32(resFloats), e2 = allocF32(evtFloats), q2 = allocF32(cmdFloats);
+  e.wl_ecs_init(w2, wf, wc, r2, resFloats, e2, evtFloats, q2, cmdFloats);
+  const mk = (flags, mesh) => {
+    const h = e.wl_world_spawn_bundle(w2, wf, wc, 0);
+    for (const c of [0, 2, 4]) ok(e.wl_world_add(w2, wf, wc, h, c) === 1, 'add comp ' + c);
+    e.wl_world_set(w2, wf, wc, h, 2, 0, mesh);            // MeshRef.mesh
+    e.wl_world_set(w2, wf, wc, h, 4, 0, flags);           // Visibility.flags
+    return h;
+  };
+  mk(5, 11);  // overlay
+  const hOpaque = mk(1, 22);  // opaque
+  mk(3, 33);  // transparent
+  const o2 = new Float32Array(e.memory.buffer, op, outFloats);
+  const n = e.wl_extract(w2, wf, wc, op, outFloats);
+  ok(n === 8 + 3 * 12, 'extract emits 3 records (' + n + ')');
+  ok(o2[0] === 3, 'extract header version 3');
+  ok(o2[2] === 3 && o2[3] === 1 && o2[4] === 1 && o2[5] === 1, 'phase counts 1/1/1 (' + [o2[2], o2[3], o2[4], o2[5]] + ')');
+  ok(o2[8] === 22, 'opaque record first (mesh 22, got ' + o2[8] + ')');
+  ok(o2[8 + 12] === 33, 'transparent record second');
+  ok(o2[8 + 24] === 11, 'overlay record third');
+  ok(e.wl_world_set(w2, wf, wc, hOpaque, 2, 2, 0) === 1, 'hide opaque entity (visible=0)');
+  e.wl_extract(w2, wf, wc, op, outFloats);
+  ok(o2[2] === 2 && o2[3] === 0 && o2[4] === 1 && o2[5] === 1, 'hidden entity dropped -> opaque 0/transparent 1/overlay 1');
+}
+ok(e.wl_world_snapshot(wp, worldFloats, cap, snapP, worldFloats) === 1, 'snapshot world');
   const before = e.wl_world_alive_count(wp, worldFloats, cap);
   ok(e.wl_world_despawn(wp, worldFloats, cap, pe) === 1, 'despawn live entity after snapshot');
   ok(e.wl_world_alive_count(wp, worldFloats, cap) < before, 'alive count dropped');
