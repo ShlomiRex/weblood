@@ -56,12 +56,22 @@ function benchN(N) {
     for (let k = 0; k < N; k++) handles[k] = e.wl_world_spawn_bundle(wp, worldFloats, cap, 0);
     churn.push(performance.now() - t0);
   }
+  // P2.1 extract: time wl_extract over the same N entities (needs MeshRef + Visibility on every entity)
+  for (let i = 0; i < N; i++) { const h = handles[i]; e.wl_world_add(wp, worldFloats, cap, h, C_TRANSFORM); e.wl_world_add(wp, worldFloats, cap, h, C_MESHREF); e.wl_world_add(wp, worldFloats, cap, h, C_VIS); e.wl_world_set(wp, worldFloats, cap, h, C_MESHREF, 0, i % 3); }
+  const outCap = 8 + N * 12;
+  const op = e.blood_alloc(outCap * 4, 16) >>> 0;
+  let extractWarm = e.wl_extract(wp, worldFloats, cap, op, outCap);
+  const extractSamples = time(() => e.wl_extract(wp, worldFloats, cap, op, outCap), ITERS);
+  const extractCount = new Float32Array(e.memory.buffer, op, 8)[2] | 0;
+  e.blood_free(op);
   // JS-array ceiling: pos[i] += vel[i]*dt over N (Float32Array SoA, same math as move_posvel)
   const px = new Float32Array(N), vx = new Float32Array(N); for (let i = 0; i < N; i++) vx[i] = 2.0;
   const jsS = time(() => { const dt = 1 / 60; for (let i = 0; i < N; i++) px[i] += vx[i] * dt; }, ITERS);
   const out = {
     N,
     schedule_step_ms: summarize(scheduleSamples),
+    extract_ms: summarize(extractSamples),
+    extract_records: extractCount,
     spawn_churn_ms: summarize(churn),
     js_ceiling_ms: summarize(jsS),
     per_entity_schedule_ns: +(summarize(scheduleSamples).median * 1e6 / N).toFixed(1),
@@ -84,9 +94,9 @@ const doc = {
 if (JSON_OUT) console.log(JSON.stringify(doc, null, 1));
 else {
   console.log('ecs micro (Node ' + process.version + ', wasm direct, iters ' + ITERS + ')');
-  console.log('N        schedule med/p95 ms   ns/entity   churn med ms   JS ceiling med ms');
+  console.log('N        schedule med/p95 ms   ns/entity   churn med ms   extract med ms   JS ceiling med ms');
   for (const r of results) {
-    console.log(String(r.N).padEnd(8) + String(r.schedule_step_ms.median.toFixed(3) + ' / ' + r.schedule_step_ms.p95.toFixed(3)).padEnd(21) + String(r.per_entity_schedule_ns).padEnd(12) + r.spawn_churn_ms.median.toFixed(2).padEnd(15) + r.js_ceiling_ms.median.toFixed(4));
+    console.log(String(r.N).padEnd(8) + String(r.schedule_step_ms.median.toFixed(3) + ' / ' + r.schedule_step_ms.p95.toFixed(3)).padEnd(21) + String(r.per_entity_schedule_ns).padEnd(12) + r.spawn_churn_ms.median.toFixed(2).padEnd(15) + String(r.extract_ms.median.toFixed(3)).padEnd(17) + r.js_ceiling_ms.median.toFixed(4));
   }
   const b = results.find((r) => r.N === 10000);
   if (b) console.log('budget §12.1 (fixed-step 10k) <= 0.35 ms: ' + (b.budgets.schedule_10k_le_0_35ms.met ? 'MET' : 'NOT MET') + ' (' + b.budgets.schedule_10k_le_0_35ms.value + ' ms) — includes time_tick + drag + move + health columns');
