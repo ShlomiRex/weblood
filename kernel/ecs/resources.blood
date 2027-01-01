@@ -1,0 +1,92 @@
+/// wl.ecs.resources — singleton resource records (P0.5).
+/// Layout: HDR 8 floats [magic,0..] then one dense record per generated resource id
+/// (stride = res_stride(id), offsets = prefix sums). Defaults come from the manifest.
+namespace wl.ecs.resources
+
+pub const HDR: u64 = 8u64
+pub const R_MAGIC: u64 = 0u64
+pub const MAGIC: f32 = 420260102.0
+
+@inline
+pub fn floats() -> u64 {
+    let s: u64 = 0u64
+    let i: u64 = 0u64
+    while i < wl.ecs.gen.RES_COUNT {
+        s += wl.ecs.gen.res_stride(i)
+        i += 1u64
+    }
+    HDR + s
+}
+
+@inline
+pub fn base(id: u64) -> u64 {
+    let s: u64 = 0u64
+    let i: u64 = 0u64
+    while i < id {
+        s += wl.ecs.gen.res_stride(i)
+        i += 1u64
+    }
+    HDR + s
+}
+
+pub fn init(mut r: [f32]) {
+    let i: u64 = 0u64
+    let total: u64 = floats()
+    while i < total {
+        r[i] = 0.0
+        i += 1u64
+    }
+    r[R_MAGIC] = MAGIC
+    reset_defaults(mut r)
+}
+
+/// Fills every resource field with the manifest default.
+pub fn reset_defaults(mut r: [f32]) {
+    let id: u64 = 0u64
+    while id < wl.ecs.gen.RES_COUNT {
+        let st: u64 = wl.ecs.gen.res_stride(id)
+        let b: u64 = base(id)
+        let k: u64 = 0u64
+        while k < st {
+            r[b + k] = wl.ecs.gen.res_default(id, k)
+            k += 1u64
+        }
+        id += 1u64
+    }
+}
+
+pub fn set(mut r: [f32], id: u64, off: u64, v: f32) -> bool {
+    if id >= wl.ecs.gen.RES_COUNT { return false }
+    if off >= wl.ecs.gen.res_stride(id) { return false }
+    r[base(id) + off] = v
+    true
+}
+
+pub fn get(r: [f32], id: u64, off: u64) -> f32 {
+    if id >= wl.ecs.gen.RES_COUNT { return 0.0 }
+    if off >= wl.ecs.gen.res_stride(id) { return 0.0 }
+    r[base(id) + off]
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "resources init fills defaults, set/get round-trips, out-of-range fails" {
+    provide { std.mem.Arena } {
+        let r = std.slice.new<f32>(floats(), 0.0)
+        init(mut r)
+        assert r[R_MAGIC] == MAGIC
+        assert get(r, wl.ecs.gen.RES_Time, 3u64) == 1.0
+        assert set(mut r, wl.ecs.gen.RES_Time, 0u64, 0.0166667)
+        assert get(r, wl.ecs.gen.RES_Time, 0u64) > 0.016
+        assert set(mut r, wl.ecs.gen.RES_GameState, 0u64, 2.0)
+        assert get(r, wl.ecs.gen.RES_GameState, 0u64) == 2.0
+        assert set(mut r, wl.ecs.gen.RES_Time, 1u64, 5.0)
+        assert get(r, wl.ecs.gen.RES_Time, 1u64) == 5.0
+        assert !set(mut r, 99u64, 0u64, 1.0)
+        assert !set(mut r, wl.ecs.gen.RES_Time, 99u64, 1.0)
+        assert get(r, wl.ecs.gen.RES_Time, 99u64) == 0.0
+        reset_defaults(mut r)
+        assert get(r, wl.ecs.gen.RES_Time, 0u64) == 0.0
+        assert get(r, wl.ecs.gen.RES_GameState, 0u64) == 0.0
+    }
+}

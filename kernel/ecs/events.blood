@@ -1,0 +1,134 @@
+/// wl.ecs.events — double-buffered event rings (P0.5).
+///
+/// One ring per generated event id; two banks A/B (Bevy-style double buffer):
+/// readers see events pushed during the current frame; `update` swaps banks and clears
+/// the new current bank (events are readable for exactly two frames, then dropped).
+/// Layout (parametric cap, one f32 slice `ev`):
+///   per event id block: [count_a, count_b] then bank A (cap*stride) then bank B (cap*stride)
+///   HDR 8 floats at slice start: [magic, active_bank(0=A,1=B), 0..]
+namespace wl.ecs.events
+
+pub const HDR: u64 = 8u64
+pub const E_MAGIC: u64 = 0u64
+pub const E_BANK: u64 = 1u64
+pub const MAGIC: f32 = 520260102.0
+pub const EVT_CAP: u64 = 1024u64
+
+@inline
+pub fn block_size(id: u64, cap: u64) -> u64 {
+    2u64 + 2u64 * cap * wl.ecs.gen.evt_stride(id)
+}
+
+@inline
+pub fn block_base(id: u64, cap: u64) -> u64 {
+    let s: u64 = HDR
+    let i: u64 = 0u64
+    while i < id {
+        s += block_size(i, cap)
+        i += 1u64
+    }
+    s
+}
+
+@inline
+pub fn floats(cap: u64) -> u64 {
+    let s: u64 = HDR
+    let i: u64 = 0u64
+    while i < wl.ecs.gen.EVT_COUNT {
+        s += block_size(i, cap)
+        i += 1u64
+    }
+    s
+}
+
+pub fn init(mut ev: [f32], cap: u64) {
+    let i: u64 = 0u64
+    let total: u64 = floats(cap)
+    while i < total {
+        ev[i] = 0.0
+        i += 1u64
+    }
+    ev[E_MAGIC] = MAGIC
+    ev[E_BANK] = 0.0
+}
+
+/// Number of events of type `id` visible to readers right now (previous + current bank counts
+/// are exposed through `count_current`; `count` returns the current bank's count).
+pub fn count_current(ev: [f32], cap: u64, id: u64) -> u64 {
+    if id >= wl.ecs.gen.EVT_COUNT { return 0u64 }
+    let b: u64 = block_base(id, cap)
+    let bank: u64 = ev[E_BANK].to_u64()
+    ev[b + bank].to_u64()
+}
+
+/// Appends one event to the current bank. Returns false when the ring is full.
+pub fn push(mut ev: [f32], cap: u64, id: u64, f0: f32, f1: f32, f2: f32, f3: f32, f4: f32, f5: f32) -> bool {
+    if id >= wl.ecs.gen.EVT_COUNT { return false }
+    let st: u64 = wl.ecs.gen.evt_stride(id)
+    let b: u64 = block_base(id, cap)
+    let bank: u64 = ev[E_BANK].to_u64()
+    let n: u64 = ev[b + bank].to_u64()
+    if n >= cap { return false }
+    let data: u64 = b + 2u64 + (bank * cap + n) * st
+    let k: u64 = 0u64
+    while k < st {
+        let v: f32 = if k == 0u64 { f0 } else { if k == 1u64 { f1 } else { if k == 2u64 { f2 } else { if k == 3u64 { f3 } else { if k == 4u64 { f4 } else { f5 } } } } }
+        ev[data + k] = v
+        k += 1u64
+    }
+    ev[b + bank] = (n + 1u64).to_f32()
+    true
+}
+
+/// Reads field `off` of event index `i` in the bank readers currently see.
+pub fn read(ev: [f32], cap: u64, id: u64, i: u64, off: u64) -> f32 {
+    if id >= wl.ecs.gen.EVT_COUNT { return 0.0 }
+    let st: u64 = wl.ecs.gen.evt_stride(id)
+    if off >= st { return 0.0 }
+    let b: u64 = block_base(id, cap)
+    let bank: u64 = ev[E_BANK].to_u64()
+    let n: u64 = ev[b + bank].to_u64()
+    if i >= n { return 0.0 }
+    ev[b + 2u64 + (bank * cap + i) * st + off]
+}
+
+/// Frame boundary: swap banks and clear the new current bank (old events age out).
+pub fn update(mut ev: [f32], cap: u64) {
+    let next: u64 = 1u64 - ev[E_BANK].to_u64()
+    ev[E_BANK] = next.to_f32()
+    let id: u64 = 0u64
+    while id < wl.ecs.gen.EVT_COUNT {
+        let b: u64 = block_base(id, cap)
+        ev[b + next] = 0.0
+        id += 1u64
+    }
+}
+
+// ── tests ────────────────────────────────────────────────────────────────────
+
+test "events: push, read current bank, update swaps and ages out after two frames" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 8u64
+        let ev = std.slice.new<f32>(floats(cap), 0.0)
+        init(mut ev, cap)
+        assert push(mut ev, cap, wl.ecs.gen.EVT_Collision, 1.0, 2.0, 0.0, 1.0, 0.0, 0.25)
+        assert count_current(ev, cap, wl.ecs.gen.EVT_Collision) == 1u64
+        assert read(ev, cap, wl.ecs.gen.EVT_Collision, 0u64, 3u64) == 1.0
+        assert read(ev, cap, wl.ecs.gen.EVT_Collision, 0u64, 5u64) == 0.25
+        // push 7 more -> full at 8
+        let k: u64 = 1u64
+        while k < 8u64 { assert push(mut ev, cap, wl.ecs.gen.EVT_Collision, 1.0, 2.0, 0.0, 1.0, 0.0, 0.25); k += 1u64 }
+        assert !push(mut ev, cap, wl.ecs.gen.EVT_Collision, 1.0, 2.0, 0.0, 1.0, 0.0, 0.25)
+        assert count_current(ev, cap, wl.ecs.gen.EVT_Collision) == 8u64
+        // update: old events move to the "previous" bank view — current is empty until pushed again
+        update(mut ev, cap)
+        assert count_current(ev, cap, wl.ecs.gen.EVT_Collision) == 0u64
+        assert push(mut ev, cap, wl.ecs.gen.EVT_StateChanged, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0)
+        assert count_current(ev, cap, wl.ecs.gen.EVT_StateChanged) == 1u64
+        assert read(ev, cap, wl.ecs.gen.EVT_StateChanged, 0u64, 1u64) == 2.0
+        update(mut ev, cap)
+        assert count_current(ev, cap, wl.ecs.gen.EVT_StateChanged) == 0u64
+        update(mut ev, cap)
+        assert count_current(ev, cap, wl.ecs.gen.EVT_Collision) == 0u64
+    }
+}

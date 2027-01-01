@@ -221,6 +221,17 @@ function emit(l) {
   } else O.push('    0u64');
   O.push('}');
   O.push('');
+  O.push('/// Default resource value at field offset `off`.');
+  O.push('@inline');
+  O.push('pub fn res_default(id: u64, off: u64) -> f32 {');
+  const rarms = [];
+  l.R.forEach((r, i) => {
+    const body = r.def.map((v, o) => `if off == ${o}u64 { ${fmtF32(v)} }`).join(' else ') + ' else { 0.0 }';
+    rarms.push(`id == ${i}u64 { ${body} }`);
+  });
+  O.push(rarms.length ? '    if ' + rarms.join(' else if ') + ' else { 0.0 }' : '    0.0');
+  O.push('}');
+  O.push('');
   O.push('/// Default component value at field offset `off` (used by spawn_bundle / prefabs).');
   O.push('@inline');
   O.push('pub fn comp_default(id: u64, off: u64) -> f32 {');

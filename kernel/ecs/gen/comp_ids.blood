@@ -145,6 +145,12 @@ pub fn evt_stride(id: u64) -> u64 {
     if id == 0u64 { 6u64 } else if id == 1u64 { 2u64 } else { 0u64 }
 }
 
+/// Default resource value at field offset `off`.
+@inline
+pub fn res_default(id: u64, off: u64) -> f32 {
+    if id == 0u64 { if off == 0u64 { 0.0 } else if off == 1u64 { 0.0 } else if off == 2u64 { 0.0 } else if off == 3u64 { 1.0 } else { 0.0 } } else if id == 1u64 { if off == 0u64 { 0.0 } else if off == 1u64 { 0.0 } else if off == 2u64 { 0.0 } else if off == 3u64 { 0.0 } else if off == 4u64 { 0.0 } else if off == 5u64 { 0.0 } else { 0.0 } } else if id == 2u64 { if off == 0u64 { 0.0 } else { 0.0 } } else if id == 3u64 { if off == 0u64 { 0.0 } else { 0.0 } } else { 0.0 }
+}
+
 /// Default component value at field offset `off` (used by spawn_bundle / prefabs).
 @inline
 pub fn comp_default(id: u64, off: u64) -> f32 {
