@@ -70,12 +70,14 @@ const keys = {};
 addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
 addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 let heroPos = [0, 0, 1.5], heroYaw = 0, score = 0, timeLeft = 60, frames = 0, lastT = performance.now();
+const perfSamples = []; let perfT0 = 0;
 const taken = new Array(notes.length).fill(false);
 const FIELD = 12;
 window.__w = w; window.__demo = { mapsEnabled: w.mapsEnabled, matKinds: (w.materials || []).slice(0, 8), frames: 0, err: null, score: 0, notes: 0, timeLeft: 60, heroPos: [0, 0, 1.5], calls: 0, tris: 0, meshes: w.meshCount, lights: CANDLE_LIGHTS.length };
 
 function frame(now) {
   try {
+    if (Q.has('perf')) perfT0 = performance.now();
     const dt = Math.min(0.05, (now - lastT) / 1000) || 1 / 60; lastT = now;
     const t = frames / 60;
     // input (WASD / arrows) relative to world; hero turns to face movement direction
@@ -109,6 +111,8 @@ function frame(now) {
     w.setFog(26 + Math.sin(t * 0.2) * 1.5, 0.045, 0.055, 0.09);       // slow fog breathing
     w.step(dt);   // kernel anim evaluate + bone palette for the skinned hero
     if (Q.has('nobloom')) { w.render(); } else if (Q.has('plainpost')) { w.renderPost(rt, 0); } else { w.renderBloom(rt, { threshold: 0.6, intensity: 0.7, radius: 1.6, scale: 0.5 }); }
+    if (Q.has('perf')) { w.gl.finish(); perfSamples.push(performance.now() - perfT0); }
+    if (Q.has('perf') && perfSamples.length === 120) { const a = perfSamples.slice().sort((x, y) => x - y); window.__demo.perf = { lab_ms: +a[60].toFixed(3), p95_ms: +a[113].toFixed(3), n: 120, note: 'CPU+gl.finish per frame, 1280x720 DPR1, includes bloom+shadow pass' }; Q.delete('perf'); }
     frames++;
     const ri = w.info().render, d = window.__demo;
     d.glErr = w.gl ? w.gl.getError() : null;
