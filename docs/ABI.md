@@ -195,6 +195,6 @@ unchanged at ABI 25). Mirrors live in `host/web/wl.js` (`ABI.ECS_*`), `host/web/
 | `wl_extract(w, cap, out) -> u32`, `wl_extract_len() -> u32` | | RenderExtract **v1**: 8-float header `[version=2, alive_count, record_count, 0..]` followed by `record_count` records of `EXTRACT_STRIDE=12` floats `[mesh, material, x,y,z, qx,qy,qz,qw, sx,sy,sz]` for every live entity with Transform+MeshRef+Visibility, visible>0.5 and flags&1. Returns floats written. `wl_extract_len()` returns the record stride (12). |
 
 Region sizes (floats, cap = 65536):
-`world = 8 + 3*cap + cap*sum(comp_strides=63) + 2*cap*COMP_COUNT(12) = 5,701,384 f32 (~22.8 MB)` (VAL + HAS + TICK columns, ABI 26);
+`world = 8 + 3*cap + cap*sum(comp_strides=64) + 2*cap*COMP_COUNT(13) = 6,094,856 f32 (~24.4 MB)` (VAL + HAS + TICK columns; 13 components incl. Touched, ABI 26);
 `res = 8 + 16`; `events = 8 + Σ(2 + 2*1024*stride)` (`EVT_CAP = 1024`); `commands = 8 + 65536*5`.
 Component ids/strides/offsets: `kernel/ecs/gen/comp_ids.blood` (generated from `kernel/ecs/components.toml`).

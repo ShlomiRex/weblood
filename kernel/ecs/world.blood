@@ -164,8 +164,10 @@ pub fn despawn(mut w: [f32], cap: u64, e: f32) -> bool {
     let hb: u64 = has_base(cap)
     let tb0: u64 = tick_base(cap)
     while c < wl.ecs.gen.COMP_COUNT {
+        let had: bool = w[hb + c * cap + slot] > 0.5
         w[hb + c * cap + slot] = 0.0
         w[tb0 + c * cap + slot] = 0.0
+        if had { wl.ecs.genhooks.hook_on_remove(c, mut w, cap, e) }
         let cb: u64 = col_base(c, cap) + slot * wl.ecs.gen.comp_stride(c)
         let k: u64 = 0u64
         while k < wl.ecs.gen.comp_stride(c) {
@@ -201,6 +203,7 @@ pub fn add(mut w: [f32], cap: u64, e: f32, comp: u64) -> bool {
     }
     w[has_base(cap) + comp * cap + slot] = 1.0
     w[tick_base(cap) + comp * cap + slot] = w[H_FRAME]
+    wl.ecs.genhooks.hook_on_add(comp, mut w, cap, e)
     true
 }
 
@@ -209,6 +212,7 @@ pub fn remove(mut w: [f32], cap: u64, e: f32, comp: u64) -> bool {
     let slot: u64 = slot_of(e, cap)
     w[has_base(cap) + comp * cap + slot] = 0.0
     w[tick_base(cap) + comp * cap + slot] = 0.0
+    wl.ecs.genhooks.hook_on_remove(comp, mut w, cap, e)
     true
 }
 
@@ -346,5 +350,28 @@ test "change ticks: add/set stamp the current frame, bump_frame advances it, des
         assert tick(w, cap, e, 99u64) == 0.0
         assert tick(w, cap, 1234.0, wl.ecs.gen.COMP_Position) == 0.0
         assert despawn(mut w, cap, e)
+    }
+}
+
+
+test "hooks: on_add runs after add (Touched stamps the frame), on_remove clears presence first" {
+    provide { std.mem.Arena } {
+        let cap: u64 = 16u64
+        let w = std.slice.new<f32>(floats(cap), 0.0)
+        init(mut w, cap)
+        bump_frame(mut w); bump_frame(mut w); bump_frame(mut w)   // frame 3
+        let e: f32 = spawn(mut w, cap)
+        assert add(mut w, cap, e, wl.ecs.gen.COMP_Touched)
+        // hook_touched_added wrote Touched.frame = current frame (3)
+        assert get(w, cap, e, wl.ecs.gen.COMP_Touched, 0u64) == 3.0
+        // set does not re-run on_add (tick changes, hook value stays 3)
+        bump_frame(mut w)
+        assert set(mut w, cap, e, wl.ecs.gen.COMP_Touched, 0u64, 9.0)
+        assert get(w, cap, e, wl.ecs.gen.COMP_Touched, 0u64) == 9.0
+        assert remove(mut w, cap, e, wl.ecs.gen.COMP_Touched)
+        assert !has(w, cap, e, wl.ecs.gen.COMP_Touched)
+        // re-add runs the hook again with the new frame (4)
+        assert add(mut w, cap, e, wl.ecs.gen.COMP_Touched)
+        assert get(w, cap, e, wl.ecs.gen.COMP_Touched, 0u64) == 4.0
     }
 }

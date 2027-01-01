@@ -91,7 +91,7 @@ ok(e.wl_gltf_load(jp, 0, jp, 0, gp2, geoCap) === 0, 'wl_gltf_load empty json -> 
 
 // ── ABI 25 ECS regions ──────────────────────────────────────────────────────
 const cap = 64;
-const worldFloats = 8 + cap * (3 + 63 + 2 * A.ECS_COMP_COUNT);
+const worldFloats = 8 + cap * (3 + 64 + 2 * A.ECS_COMP_COUNT);
 const resFloats = 8 + 64;
 const evtFloats = 8 + (2 + 2 * A.ECS_EVT_CAP * 6) + (2 + 2 * A.ECS_EVT_CAP * 2);
 const cmdFloats = 8 + A.ECS_CMD_CAP * 5;

@@ -60,3 +60,8 @@ pub fn health_decay(mut w: [f32], cap: u64, mut r: [f32], mut ev: [f32], mut q: 
     }
     let _ = r; let _ = ev; let _ = q
 }
+
+/// Hook impl (P1.3): when Touched is added, stamp it with the world frame counter.
+pub fn hook_touched_added(mut w: [f32], cap: u64, e: f32) {
+    let _ = wl.ecs.world.set(mut w, cap, e, wl.ecs.gen.COMP_Touched, 0u64, w[wl.ecs.world.H_FRAME])
+}

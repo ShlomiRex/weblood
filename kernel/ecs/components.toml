@@ -69,6 +69,11 @@ name = "Health"
 fields = ["hp", "max"]
 default = [100.0, 100.0]
 
+[[component]]
+name = "Touched"
+fields = ["frame"]
+default = [0.0]
+
 # ── resources ───────────────────────────────────────────────────────────────
 # Resources are singleton f32 records (stride = fields count), registered here so
 # the generated ids are stable across kernel and host.
@@ -173,3 +178,12 @@ reads = ["Position"]
 writes = ["Health"]
 after = ["move_posvel"]
 impl = "wl.ecs.systems.health_decay"
+
+# ── hooks (P1.3) ────────────────────────────────────────────────────────────
+# on_add / on_remove run from world.add/remove/despawn with signature
+# (mut w, cap, e) — the component is already present/cleared at call time.
+# Hook impls must not call add/remove on the same component (no recursion guard).
+
+[[hook]]
+component = "Touched"
+on_add = "wl.ecs.systems.hook_touched_added"

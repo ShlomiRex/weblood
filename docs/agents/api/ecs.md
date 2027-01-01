@@ -19,6 +19,7 @@ ABI version: 26. All ids/strides are `u64` constants in `wl.ecs.gen` (`kernel/ec
 | 9 | `Position` | 3 | 0:x, 1:y, 2:z | 0, 0, 0 |
 | 10 | `Velocity` | 3 | 0:x, 1:y, 2:z | 0, 0, 0 |
 | 11 | `Health` | 2 | 0:hp, 1:max | 100, 100 |
+| 12 | `Touched` | 1 | 0:frame | 0 |
 
 Blood constants: `wl.ecs.gen.COMP_<Name>`, `CSTRIDE_<Name>`, `OFF_<Name>_<field>`, `CHASH_<Name>`, `comp_stride(id)`, `comp_default(id, off)`.
 

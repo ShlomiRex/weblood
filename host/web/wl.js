@@ -21,7 +21,7 @@ export const ABI = {
   ECS_CAP: 65536,
   ECS_EVT_CAP: 1024,
   ECS_CMD_CAP: 65536,
-  ECS_COMP_COUNT: 12,
+  ECS_COMP_COUNT: 13,
   ECS_RES_COUNT: 4,
   ECS_EVT_COUNT: 2,
   STATE_FLOATS: 19400480, INPUT_FLOATS: 16, VIEW_FLOATS: 96, DRAWLIST_FLOATS: 2129936,
@@ -3936,7 +3936,7 @@ export function ecsInit(w, cap = 4096) {
   const e = w.e;
   if (!e || typeof e.wl_ecs_init !== 'function') throw new Error('kernel has no ECS exports (need ABI 25+ wl.wasm)');
   const capI = cap | 0, capF = capI;
-  const SUM_COMP_STRIDE = 63, COMP_COUNT = 12, EVT_CAP = 1024, CMD_CAP = 65536;
+  const SUM_COMP_STRIDE = 64, COMP_COUNT = 13, EVT_CAP = 1024, CMD_CAP = 65536;
   // ABI 26: VAL + HAS + TICK columns (3 + sumStride + 2*COMP_COUNT per slot)
   const worldFloats = 8 + capI * (3 + SUM_COMP_STRIDE + 2 * COMP_COUNT);
   const resFloats = 8 + 64;

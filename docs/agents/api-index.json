@@ -140,7 +140,7 @@
   ],
   "wasm": "host/web/wl.wasm",
   "zeroImports": true,
-  "sizeBytes": 82815
+  "sizeBytes": 82562
  },
  "host": {
   "module": "host/web/wl.js",
@@ -612,6 +612,20 @@
      100
     ],
     "hash": 2556511663
+   },
+   {
+    "name": "Touched",
+    "stride": 1,
+    "fields": [
+     "frame"
+    ],
+    "offsets": {
+     "frame": 0
+    },
+    "default": [
+     0
+    ],
+    "hash": 2201025785
    }
   ],
   "resources": [
