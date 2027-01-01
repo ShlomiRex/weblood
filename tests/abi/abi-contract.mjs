@@ -23,6 +23,7 @@ const EXPECTED_EXPORTS = [
   'wl_world_get', 'wl_world_tick', 'wl_world_alive_count', 'wl_schedule_run', 'wl_extract', 'wl_extract_len',
   'wl_state_get', 'wl_state_set',
   'wl_app_init', 'wl_app_register_builtins', 'wl_app_set_enabled', 'wl_app_is_enabled', 'wl_app_enabled_count', 'wl_app_apply_state',
+  'wl_asset_init', 'wl_asset_register', 'wl_asset_set_state', 'wl_asset_state', 'wl_asset_kind', 'wl_asset_is_live', 'wl_asset_release', 'wl_asset_live_count',
 ];
 
 // Host ABI mirrors parsed from host/web/wl.js (single source with the kernel caps).
@@ -58,7 +59,7 @@ const sp = allocF32(A.STATE_FLOATS), ip = allocF32(A.INPUT_FLOATS), vp = allocF3
 const dp = allocF32(A.DRAWLIST_FLOATS), geoCap = 1 << 22, gp = allocF32(geoCap);
 ok(view(sp, A.STATE_FLOATS).length === A.STATE_FLOATS, 'state region view');
 ok(typeof e.wl_version === 'function', 'wl_version present');
-ok(e.wl_version() === 29, 'wl_version() == 29, got ' + e.wl_version());
+ok(e.wl_version() === 30, 'wl_version() == 30, got ' + e.wl_version());
 ok(e.wl_root && e.wl_root(0) === e.wl_root(0), 'wl_root stable');
 
 // reset / zeroed / step / geo_build / render
@@ -151,6 +152,30 @@ ok(e.wl_schedule_run(wp, worldFloats, cap, rp, resFloats, ep, evtFloats, qp, cmd
   ok(e.wl_app_set_enabled(ap, L, appCap, 1, 1) === 1, 're-enable core');
   ok(e.wl_app_apply_state(ap, L, appCap, rp, resFloats) >= 8388608, 'apply enabled mask');
   ok(e.wl_schedule_run(wp, worldFloats, cap, rp, resFloats, ep, evtFloats, qp, cmdFloats, 1 / 60) === 4, 'core enabled -> 4 systems executed');
+{ // ABI 30 asset registry
+  const ac = 8, af = 8 + 3 * ac, aptr = allocF32(af), AL = af;
+  e.wl_asset_init(aptr, AL, ac);
+  ok(e.wl_asset_live_count(aptr, AL, ac) === 0, 'asset table empty');
+  ok(e.wl_asset_kind(aptr, AL, ac, 0) === 0, 'kind of zero handle -> 0');
+  const h1 = e.wl_asset_register(aptr, AL, ac, 2);
+  ok(h1 > 0, 'register -> handle');
+  ok(e.wl_asset_state(aptr, AL, ac, h1) === 1, 'new asset state LOADING');
+  ok(e.wl_asset_is_live(aptr, AL, ac, h1) === 0, 'loading asset not live');
+  ok(e.wl_asset_set_state(aptr, AL, ac, h1, 2) === 1, 'set state LIVE');
+  ok(e.wl_asset_is_live(aptr, AL, ac, h1) === 1, 'asset live');
+  ok(e.wl_asset_kind(aptr, AL, ac, h1) === 2, 'kind preserved');
+  ok(e.wl_asset_live_count(aptr, AL, ac) === 1, 'live count 1');
+  ok(e.wl_asset_release(aptr, AL, ac, h1) === 1, 'release live asset');
+  ok(e.wl_asset_is_live(aptr, AL, ac, h1) === 0, 'released handle stale');
+  ok(e.wl_asset_release(aptr, AL, ac, h1) === 0, 'double release rejected');
+  const h2 = e.wl_asset_register(aptr, AL, ac, 3);
+  ok(h2 !== h1 && h2 > 0, 'slot reuse -> new generation handle');
+  ok(e.wl_asset_set_state(aptr, AL, ac, h1, 2) === 0, 'stale handle cannot be set');
+  ok(e.wl_asset_set_state(aptr, AL, ac, h2, 2) === 1, 'new handle live');
+  for (let i = 0; i < ac; i++) { e.wl_asset_register(aptr, AL, ac, 1); }
+  ok(e.wl_asset_register(aptr, AL, ac, 1) === 0, 'full table -> 0');
+  ok(e.wl_asset_live_count(aptr, AL, 0) === 0, 'cap 0 -> 0');
+}
   ok(e.wl_app_enabled_count(ap, L, 0) === 0, 'cap 0 -> enabled 0');
 }
 ok(e.wl_world_tick(wp, worldFloats, cap, pe, 0) <= 1, 'tick frame after schedule run');
@@ -177,7 +202,7 @@ const called = new Set(['memory', '__wasm_call_ctors', '__blood_last_trap_ptr', 
   'wl_reset_zeroed', 'wl_step', 'wl_render', 'wl_geo_build', 'wl_gltf_load', 'wl_hero', 'wl_spawn', 'wl_despawn', 'wl_ecs_init',
   'wl_world_spawn_bundle', 'wl_world_despawn', 'wl_world_add', 'wl_world_set', 'wl_world_get', 'wl_world_tick', 'wl_world_alive_count',
   'wl_schedule_run', 'wl_extract', 'wl_extract_len', 'wl_state_get', 'wl_state_set',
-  'wl_app_init', 'wl_app_register_builtins', 'wl_app_set_enabled', 'wl_app_is_enabled', 'wl_app_enabled_count', 'wl_app_apply_state', 'blood_free']);
+  'wl_app_init', 'wl_app_register_builtins', 'wl_app_set_enabled', 'wl_app_is_enabled', 'wl_app_enabled_count', 'wl_app_apply_state', 'wl_asset_init', 'wl_asset_register', 'wl_asset_set_state', 'wl_asset_state', 'wl_asset_kind', 'wl_asset_is_live', 'wl_asset_release', 'wl_asset_live_count', 'blood_free']);
 const uncalled = exportNames.filter((n) => !called.has(n));
 ok(uncalled.length === 0, 'uncalled exports: ' + uncalled.join(', '));
 

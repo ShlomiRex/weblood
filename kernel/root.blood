@@ -14,7 +14,7 @@ namespace wl.root
 
 /// ABI version: bump on any layout change in docs/ARCHITECTURE.md + docs/ABI.md.
 @export("wl_version")
-pub fn version() -> u32 { 29u32 }
+pub fn version() -> u32 { 30u32 }
 
 /// Initialises the state region for a fresh run (seed is stored, unused by the
 /// current deterministic spawn sequence).
@@ -300,6 +300,37 @@ pub fn wl_app_apply_state(a: [f32], cap: f32, mut r: [f32]) -> f32 {
     wl.ecs.app.apply_to_state(a, cap.to_u64(), mut r)
 }
 
+/// Asset registry exports (P1.5, ABI 30). Slice layout: wl.ecs.assets.floats(cap) = 8 + 3*cap.
+@export("wl_asset_init")
+pub fn wl_asset_init(mut a: [f32], cap: f32) { wl.ecs.assets.init(mut a, cap.to_u64()) }
+
+@export("wl_asset_register")
+pub fn wl_asset_register(mut a: [f32], cap: f32, kind: f32) -> f32 { wl.ecs.assets.register(mut a, cap.to_u64(), kind) }
+
+@export("wl_asset_set_state")
+pub fn wl_asset_set_state(mut a: [f32], cap: f32, h: f32, st: f32) -> u32 {
+    if wl.ecs.assets.set_state(mut a, cap.to_u64(), h, st) { 1u32 } else { 0u32 }
+}
+
+@export("wl_asset_state")
+pub fn wl_asset_state(a: [f32], cap: f32, h: f32) -> f32 { wl.ecs.assets.state(a, cap.to_u64(), h) }
+
+@export("wl_asset_kind")
+pub fn wl_asset_kind(a: [f32], cap: f32, h: f32) -> f32 { wl.ecs.assets.kind(a, cap.to_u64(), h) }
+
+@export("wl_asset_is_live")
+pub fn wl_asset_is_live(a: [f32], cap: f32, h: f32) -> u32 {
+    if wl.ecs.assets.is_live(a, cap.to_u64(), h) { 1u32 } else { 0u32 }
+}
+
+@export("wl_asset_release")
+pub fn wl_asset_release(mut a: [f32], cap: f32, h: f32) -> u32 {
+    if wl.ecs.assets.release(mut a, cap.to_u64(), h) { 1u32 } else { 0u32 }
+}
+
+@export("wl_asset_live_count")
+pub fn wl_asset_live_count(a: [f32], cap: f32) -> u32 { wl.ecs.assets.live_count(a, cap.to_u64()).to_u32() }
+
 /// Application state helpers (P1.4, ABI 27).
 @export("wl_state_get")
 pub fn wl_state_get(r: [f32]) -> f32 { wl.ecs.state.get(r) }
@@ -347,6 +378,18 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         assert wl_app_apply_state(app, 8.0f32, mut r) >= 8388608.0
         assert wl.ecs.state.plugin_mask(r) >= 8388608.0
         wl.ecs.state.set_plugin_mask(mut r, 0.0)
+        let as = std.slice.new<f32>(32u64, 0.0)
+        wl_asset_init(mut as, 8.0f32)
+        let ah: f32 = wl_asset_register(mut as, 8.0f32, 2.0f32)
+        assert ah > 0.0
+        assert wl_asset_state(as, 8.0f32, ah) == wl.ecs.assets.ST_LOADING
+        assert wl_asset_set_state(mut as, 8.0f32, ah, wl.ecs.assets.ST_LIVE) == 1u32
+        assert wl_asset_is_live(as, 8.0f32, ah) == 1u32
+        assert wl_asset_kind(as, 8.0f32, ah) == 2.0f32
+        assert wl_asset_live_count(as, 8.0f32) == 1u32
+        assert wl_asset_release(mut as, 8.0f32, ah) == 1u32
+        assert wl_asset_is_live(as, 8.0f32, ah) == 0u32
+        assert wl_asset_live_count(as, 8.0f32) == 0u32
         assert wl_state_get(r) == 0.0
         assert wl_schedule_run(mut w, cap.to_f32(), mut r, mut ev, mut q, 0.5) == 3u32
         assert wl_state_set(mut r, mut ev, 1.0) == 1u32
@@ -364,6 +407,6 @@ test "ABI 25 ECS exports: init, prefab spawn, set/get, schedule run, extract hea
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 1u32
         assert wl_world_alive_count(w) == 0u32
         assert wl_world_despawn(mut w, cap.to_f32(), e) == 0u32
-        assert version() == 29u32
+        assert version() == 30u32
     }
 }

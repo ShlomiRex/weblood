@@ -2,7 +2,7 @@
  "schema": "weblood.agent.api-index/1",
  "generatedAt": "deterministic (no timestamp)",
  "generator": "scripts/gen-agent-docs.mjs",
- "abiVersion": 29,
+ "abiVersion": 30,
  "kernel": {
   "exports": [
    {
@@ -162,6 +162,54 @@
     "returns": "f32"
    },
    {
+    "name": "wl_asset_init",
+    "bloodName": "wl_asset_init",
+    "params": "mut a: [f32], cap: f32",
+    "returns": "void"
+   },
+   {
+    "name": "wl_asset_register",
+    "bloodName": "wl_asset_register",
+    "params": "mut a: [f32], cap: f32, kind: f32",
+    "returns": "f32"
+   },
+   {
+    "name": "wl_asset_set_state",
+    "bloodName": "wl_asset_set_state",
+    "params": "mut a: [f32], cap: f32, h: f32, st: f32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_asset_state",
+    "bloodName": "wl_asset_state",
+    "params": "a: [f32], cap: f32, h: f32",
+    "returns": "f32"
+   },
+   {
+    "name": "wl_asset_kind",
+    "bloodName": "wl_asset_kind",
+    "params": "a: [f32], cap: f32, h: f32",
+    "returns": "f32"
+   },
+   {
+    "name": "wl_asset_is_live",
+    "bloodName": "wl_asset_is_live",
+    "params": "a: [f32], cap: f32, h: f32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_asset_release",
+    "bloodName": "wl_asset_release",
+    "params": "mut a: [f32], cap: f32, h: f32",
+    "returns": "u32"
+   },
+   {
+    "name": "wl_asset_live_count",
+    "bloodName": "wl_asset_live_count",
+    "params": "a: [f32], cap: f32",
+    "returns": "u32"
+   },
+   {
     "name": "wl_state_get",
     "bloodName": "wl_state_get",
     "params": "r: [f32]",
@@ -188,7 +236,7 @@
   ],
   "wasm": "host/web/wl.wasm",
   "zeroImports": true,
-  "sizeBytes": 88339
+  "sizeBytes": 93053
  },
  "host": {
   "module": "host/web/wl.js",
