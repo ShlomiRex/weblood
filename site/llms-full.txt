@@ -294,6 +294,16 @@ node tools/convert/weblood-three.mjs games/<name>   # manifest + play-weblood-<n
 Proven B0 fixtures: `games-fps`, `cannon-fps`, `turbo-tour`, `catapult-blade`, `sunny-meadow`
 (5 games, 600+ frames 0 errors each).
 
+## W6.2/W6.3 slice 1 — conversion report + B2 scaffold (shipped)
+
+```sh
+node tools/convert/convert.mjs <three-project-dir> --out /tmp/conv [--mode report|scaffold]
+```
+Writes `conversion-report.{json,md}` (per-API auto/partial/manual status + counts + manual tasks), and in scaffold
+mode a valid `components.toml` (verified by `node scripts/gen_ecs.mjs --dir <out>`), `src/main.blood` with TODO
+comments for manual items, and a README. Example output on games-fps: auto 61.2% of 147 API uses, 4 manual APIs.
+This is the assistive scaffold only — full B1 JS codemod (W6.2 core) is still planned.
+
 ## B1 — ECS-native JS/TS (planned, W6.2)
 
 `weblood scan <dir>` (static compat report + score) then `weblood convert --mode native-js <dir>`
