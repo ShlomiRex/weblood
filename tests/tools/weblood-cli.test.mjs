@@ -6,7 +6,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const v = execFileSync(process.execPath, ['tools/weblood.mjs', 'version'], { encoding: 'utf8' });
-assert(v.includes('ABI 27') && v.includes('kernel '), 'version line: ' + v.trim());
+const abi = Number((fs.readFileSync('host/web/wl.js', 'utf8').match(/VERSION:\s*(\d+)/) || [])[1]);
+assert(v.includes('ABI ' + abi) && v.includes('kernel '), 'version line: ' + v.trim());
 const help = execFileSync(process.execPath, ['tools/weblood.mjs', '--help'], { encoding: 'utf8' });
 for (const c of ['version', 'new', 'scan', 'convert', 'three', 'verify']) assert(help.includes('  ' + c), 'help lists ' + c);
 const scan = execFileSync(process.execPath, ['tools/weblood.mjs', 'scan', 'games/games-fps', '--json'], { encoding: 'utf8' });
