@@ -2062,6 +2062,85 @@ export class Weblood {
     this._invalidateDlist();
     return this;
   }
+  /** Scene background image (three `scene.background = Texture | CubeTexture`).
+   *  bg = { kind: 'tex'|'cube', slot, aspect?, flipY?, intensity? } or null to clear. Drawn fullscreen after clear, before sky. */
+  setBackground(bg) { this.bg = bg || null; return this; }
+  _drawBackground() {
+    const gl = this.gl, bg = this.bg;
+    if (!bg) return;
+    const vs = `#version 300 es
+        out vec2 v_uv;
+        void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); v_uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+    const mk = (fs) => {
+      const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+      const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      const u = (n) => gl.getUniformLocation(prog, n); return { prog, u };
+    };
+    const e = this.camEye || [0, 0, 0], t = this.camTarget || [0, 0, -1], up = this.camUp || [0, 1, 0];
+    const inten = bg.intensity !== undefined ? bg.intensity : 1;
+    if (bg.kind === 'cube') {
+      const tex = this.cubeTextures && this.cubeTextures[bg.slot | 0];
+      if (!tex) return;
+      if (!this._bgCube) {
+        const m = mk(`#version 300 es
+        precision highp float; in vec2 v_uv; out vec4 o;
+        uniform samplerCube u_cube; uniform vec3 u_fwd; uniform vec3 u_right; uniform vec3 u_up; uniform vec2 u_tan; uniform float u_flip; uniform float u_int;
+        void main() {
+          vec2 ndc = v_uv * 2.0 - 1.0;
+          vec3 d = normalize(u_fwd + ndc.x * u_tan.x * u_right + ndc.y * u_tan.y * u_up);
+          if (u_flip > 0.5) d.y = -d.y;
+          o = vec4(texture(u_cube, d).rgb * u_int, 1.0);
+        }`);
+        m.loc = { cube: m.u('u_cube'), fwd: m.u('u_fwd'), right: m.u('u_right'), up: m.u('u_up'), tan: m.u('u_tan'), flip: m.u('u_flip'), int: m.u('u_int') };
+        m.vao = gl.createVertexArray(); this._bgCube = m;
+      }
+      const m = this._bgCube;
+      let f = [t[0] - e[0], t[1] - e[1], t[2] - e[2]]; let fl = Math.hypot(f[0], f[1], f[2]) || 1; f = f.map(v => v / fl);
+      let r = [f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0]]; let rl = Math.hypot(r[0], r[1], r[2]) || 1; r = r.map(v => v / rl);
+      const u2 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+      const tanH = Math.tan((this.camFov || 0.8) / 2), aspect = this.view[ABI.V_ASPECT] || 1.5;
+      gl.useProgram(m.prog);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_CUBE_MAP, tex);
+      gl.uniform1i(m.loc.cube, 2);
+      gl.uniform3f(m.loc.fwd, f[0], f[1], f[2]); gl.uniform3f(m.loc.right, r[0], r[1], r[2]); gl.uniform3f(m.loc.up, u2[0], u2[1], u2[2]);
+      gl.uniform2f(m.loc.tan, tanH * aspect, tanH);
+      gl.uniform1f(m.loc.flip, bg.flipY === false ? 0 : 1); gl.uniform1f(m.loc.int, inten);
+      gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.bindVertexArray(m.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null); gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_CUBE_MAP, null); gl.activeTexture(gl.TEXTURE1);
+      this._tu = null; this._curProg = null; gl.useProgram(this.prog); this._lastMat = -1;
+      return;
+    }
+    const tex = this.textures && this.textures[bg.slot | 0];
+    if (!tex) return;
+    if (!this._bgTex) {
+      const m = mk(`#version 300 es
+        precision highp float; in vec2 v_uv; out vec4 o;
+        uniform sampler2D u_tex; uniform vec2 u_scale; uniform float u_flip; uniform float u_int;
+        void main() {
+          vec2 uv = (v_uv - 0.5) * u_scale + 0.5;
+          if (u_flip > 0.5) uv.y = 1.0 - uv.y;
+          o = vec4(texture(u_tex, clamp(uv, 0.0, 1.0)).rgb * u_int, 1.0);
+        }`);
+      m.loc = { tex: m.u('u_tex'), scale: m.u('u_scale'), flip: m.u('u_flip'), int: m.u('u_int') };
+      m.vao = gl.createVertexArray(); this._bgTex = m;
+    }
+    const m = this._bgTex;
+    const viewAspect = this.view[ABI.V_ASPECT] || 1.5, texAspect = bg.aspect || 1;
+    const sc = texAspect > viewAspect ? [viewAspect / texAspect, 1] : [1, texAspect / viewAspect];
+    gl.useProgram(m.prog);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(m.loc.tex, 2);
+    gl.uniform2f(m.loc.scale, sc[0], sc[1]);
+    gl.uniform1f(m.loc.flip, bg.flipY === false ? 0 : 1); gl.uniform1f(m.loc.int, inten);
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.bindVertexArray(m.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null); gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE1);
+    this._tu = null; this._curProg = null; gl.useProgram(this.prog); this._lastMat = -1;
+  }
   _drawSky() {
     const gl = this.gl, sk = this.sky;
     if (!this._skyProg) {
@@ -2728,6 +2807,7 @@ void main() { vec3 c = texture(u_scene, v_uv).rgb + texture(u_tex, v_uv).rgb * u
     const _cc = this.clearCol;
     if (this._ccR !== _cc[0] || this._ccG !== _cc[1] || this._ccB !== _cc[2]) { gl.clearColor(_cc[0], _cc[1], _cc[2], 1.0); this._ccR = _cc[0]; this._ccG = _cc[1]; this._ccB = _cc[2]; }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (this.bg) this._drawBackground();
     if (this.sky) this._drawSky();
     if (n <= 0) { if (this._scissorWas) { gl.disable(gl.SCISSOR_TEST); this._scissorWas = false; } return 0; }
     const skinned = this.geo[ABI.G_SKIN_JOINTS] > 0.5;

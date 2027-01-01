@@ -527,3 +527,10 @@ blending sorted pass, morph) are explicitly deferred with dated reasons in GAPS 
   `onBeforeRender(renderer, scene, camera, geometry, material, group)` called for meshes/instanced/points during the shim's scene walk
   (default no-op alongside `onAfterRender`). Probe: added/removed/custom/has/off all pass; games Turbo Tour (95 frames) and
   Catapult & Blade (164 frames) run with 0 errors.
+
+
+- **Quick-wins item 3 — scene.background Texture | CubeTexture**: host `setBackground({kind:'tex'|'cube', slot, aspect, flipY, intensity})` +
+  lazily compiled fullscreen programs (`_drawBackground` 2D cover-fit sampler on unit 2; cube variant samples by camera-basis ray),
+  drawn right after clear and before sky; shim maps `scene.background` Color/Texture/CubeTexture; new `CubeTexture` shim class (6 face URLs
+  -> `addCubeTexture`). Default colour-clear path bit-identical (probe colour [16,32,48], texture/cube non-clear, gaps empty; Turbo 105,
+  Catapult 179 frames, 0 errors).

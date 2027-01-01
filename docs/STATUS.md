@@ -271,3 +271,8 @@ Pins 55/55 green, goldens match, games unmodified.
 games/three-compat/three.module.js: EventDispatcher mixin (add/remove/dispatch/has + on/off) on Object3D, Material, Texture, BufferGeometry;
 added/removed events from add/remove; userData on all four; onBeforeRender hook in the mesh sync walk. Probes green; Turbo 95 frames,
 Catapult 164 frames, 0 errors; games unmodified.
+
+
+## Quick-wins goal, item 3 — scene.background Texture/CubeTexture (2027-01-02)
+Host setBackground + _drawBackground (2D cover-fit / cube direction-sampled fullscreen, unit 2, lazy programs) drawn after clear before sky;
+shim scene.background Color/Texture/CubeTexture + new CubeTexture class. Probes: colour path exact, tex + cube draw, gaps empty; games clean.

@@ -733,6 +733,15 @@ export class Texture extends EventDispatcher {
   }
   get __slot_unused() { return 0; }
 }
+export class CubeTexture extends Texture {
+  constructor(images = [], mapping = 0) {
+    super(null);
+    this.isCubeTexture = true; this.images = images; this.mapping = mapping;
+    this.flipY = true; this.__cubeSlot = -1; this.__cubePending = false; this.__cubeRefs = images.join('|');
+  }
+  get urls() { return this.images.every((x) => typeof x === 'string') ? this.images : null; }
+  dispose() { return this; }
+}
 export class CanvasTexture extends Texture {
   constructor(canvas) {
     super(canvas); this.isCanvasTexture = true; this.needsUpdate = true;
@@ -1036,6 +1045,33 @@ export class WebGLRenderer {
     if (scene.background && scene.background.isColor) {
       const c = scene.background;
       if (!this._bg || this._bg[0] !== c.r || this._bg[1] !== c.g || this._bg[2] !== c.b) { this._bg = [c.r, c.g, c.b]; w.setClear(c.r, c.g, c.b); }
+    }
+    // scene.background = Texture | CubeTexture -> host fullscreen background (default colour-clear path untouched)
+    const bgO = scene.background;
+    let bgKey = null;
+    if (bgO && bgO.isTexture) {
+      if (bgO.isCubeTexture) {
+        if (bgO.__cubeSlot < 0 && !bgO.__cubePending && bgO.urls && w.addCubeTexture) {
+          bgO.__cubePending = true;
+          Promise.resolve(w.addCubeTexture(bgO.urls)).then((sl) => { bgO.__cubeSlot = sl | 0; bgO.__cubePending = false; }).catch(() => { bgO.__cubePending = false; this._gap('scene.background CubeTexture upload'); });
+        }
+        if (bgO.__cubeSlot >= 0) bgKey = 'cube:' + bgO.__cubeSlot;
+      } else {
+        const slot = bgO.__slot | 0;
+        const img = bgO.image || {};
+        const W = img.width || img.videoWidth || img.naturalWidth || 1, H = img.height || img.videoHeight || img.naturalHeight || 1;
+        bgKey = 'tex:' + slot + ':' + (W / H).toFixed(3) + ':' + (bgO.flipY === false ? 0 : 1);
+        if (slot && this._bgKey !== bgKey) {
+          try { w.setBackground({ kind: 'tex', slot, aspect: W / H, flipY: bgO.flipY !== false }); } catch (e) { this._gap('scene.background tex: ' + (e && e.message)); }
+        }
+      }
+      if (bgO.isCubeTexture && bgKey && this._bgKey !== bgKey) {
+        try { w.setBackground({ kind: 'cube', slot: bgO.__cubeSlot | 0, flipY: bgO.flipY !== false }); } catch (e) { this._gap('scene.background cube: ' + (e && e.message)); }
+      }
+    }
+    if (bgKey !== this._bgKey) {
+      this._bgKey = bgKey;
+      if (!bgKey && w.setBackground) { try { w.setBackground(null); } catch (e) {} }
     }
     if (scene.fog) {
       const f = scene.fog;

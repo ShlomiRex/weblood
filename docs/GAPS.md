@@ -152,7 +152,7 @@ Status columns: **GL** = WebGL2 host (`host/web/wl.js`), **WGPU** = `host/web/wl
 | Frustum culling | ✅ | kernel culling per entity (MESH_RADIUS) |
 | Helpers (GridHelper, AxesHelper, BoxHelper, CameraHelper …) | ❌ | — |
 | Events / userData / dispose patterns | ✅ | `EventDispatcher` exported from the shim (`addEventListener`/`removeEventListener`/`dispatchEvent`/`hasEventListener` + `on`/`off`), mixed into Object3D, Material, Texture, BufferGeometry; `added`/`removed` dispatched on add/remove; `userData` on all four; `onBeforeRender(renderer, scene, camera, geometry, material, group)` hook invoked in the shim's scene walk (default no-op, onAfterRender default present); `w.dispose()` + shim `dispose()` + `freeGeometry`/`freeTexture` LIFO wired (soak resident flat 0.31 MB) |
-| Scene background colour / texture / cube | ⚠ | clearCol (colour) only |
+| Scene background colour / texture / cube | ✅ | shim maps `scene.background = Color` → host clear, `Texture` → host `setBackground({kind:'tex', slot, aspect, flipY})` (fullscreen quad, cover-fit; colour clear beneath), `CubeTexture` (new shim class, 6 face URLs → `addCubeTexture`) → `setBackground({kind:'cube', slot})` sampled by camera-basis direction. Default colour-only path untouched (probe: clear [16,32,48] exact; tex non-clear; cube cyan face sampled) |
 | Fog / FogExp2 | ✅ GL | linear fog baked in kernel view (`setFog(far,r,g,b)`) + FogExp2 (`setFogExp2(density,r,g,b)`: FS `1-exp(-d^2·|cam-wp|^2)` distance fog, overrides linear when density>0; default off, golden-safe) |
 | scene.overrideMaterial / scene.environment | ❌ | env set globally via setEnv/setEnvMap |
 | Object visibility / remove / traverse | ⚠ | spawn/despawn entities; no remove/add tree |
